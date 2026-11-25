@@ -1,0 +1,42 @@
+[gd_scene format=3 uid="uid://cp6tk1y1gyfir"]
+
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
+[ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/desert_ground.gd" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/desert_tile.tscn" id="3"]
+
+[node name="Arena" type="Node3D" unique_id=1106873797]
+
+[node name="Player" parent="." unique_id=124430741 instance=ExtResource("1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+
+[node name="Camera3D" type="Camera3D" parent="Player" unique_id=228042313]
+transform = Transform3D(1, 0, 0, 0, 0.57357645, 0.81915206, 0, -0.81915206, 0.57357645, 0, 16, 11.2)
+projection = 1
+current = true
+size = 18.0
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=401540720]
+transform = Transform3D(0.8660254, 0.40957603, -0.28678823, 0, 0.57357645, 0.81915206, 0.5, -0.7094065, 0.49673176, 0, 0, 0)
+shadow_enabled = true
+
+[node name="DesertGround" type="Node3D" parent="." unique_id=860112978 node_paths=PackedStringArray("player")]
+script = ExtResource("2")
+player = NodePath("../Player")
+
+[node name="Tile1" parent="DesertGround" unique_id=1547186413 instance=ExtResource("3")]
+
+[node name="Tile2" parent="DesertGround" unique_id=1868195310 instance=ExtResource("3")]
+
+[node name="Tile3" parent="DesertGround" unique_id=476826207 instance=ExtResource("3")]
+
+[node name="Tile4" parent="DesertGround" unique_id=180504649 instance=ExtResource("3")]
+
+[node name="Tile5" parent="DesertGround" unique_id=1966648915 instance=ExtResource("3")]
+
+[node name="Tile6" parent="DesertGround" unique_id=292013551 instance=ExtResource("3")]
+
+[node name="Tile7" parent="DesertGround" unique_id=1829446443 instance=ExtResource("3")]
+
+[node name="Tile8" parent="DesertGround" unique_id=408374798 instance=ExtResource("3")]
+
+[node name="Tile9" parent="DesertGround" unique_id=1167595101 instance=ExtResource("3")]

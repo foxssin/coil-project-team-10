@@ -1,4 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://76xaqckagxwv"]
+
+[ext_resource type="Material" uid="uid://0v1js6msupj1" path="res://assets/tiles/desert_floor_01.tres" id="1_vf5sc"]
 
 [sub_resource type="StandardMaterial3D" id="Sand"]
 albedo_color = Color(0.76, 0.57, 0.33, 1)
@@ -10,12 +12,13 @@ size = Vector3(32, 0.4, 32)
 [sub_resource type="BoxShape3D" id="GroundShape"]
 size = Vector3(32, 0.4, 32)
 
-[node name="DesertTile" type="StaticBody3D"]
+[node name="DesertTile" type="StaticBody3D" unique_id=1268234546]
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.2, 0)
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1650582810]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 mesh = SubResource("GroundMesh")
+surface_material_override/0 = ExtResource("1_vf5sc")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-position = Vector3(0, -0.2, 0)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=345866653]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 shape = SubResource("GroundShape")

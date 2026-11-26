@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
 [ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/desert_ground.gd" id="2"]
-[ext_resource type="PackedScene" path="res://scenes/desert_tile.tscn" id="3"]
+[ext_resource type="PackedScene" uid="uid://76xaqckagxwv" path="res://scenes/desert_tile.tscn" id="3"]
 
 [node name="Arena" type="Node3D" unique_id=1106873797]
 

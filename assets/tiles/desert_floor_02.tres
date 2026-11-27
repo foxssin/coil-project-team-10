@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bm6y3yqlqyu7v"]
+
+[ext_resource type="Texture2D" uid="uid://crlciyaewel6t" path="res://assets/tiles/desert_floor_02.png" id="1_jqqyk"]
+
+[resource]
+albedo_texture = ExtResource("1_jqqyk")
+roughness = 0.95
+texture_filter = 0

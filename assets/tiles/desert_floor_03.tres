@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://dspv7vctd2jht"]
+
+[ext_resource type="Shader" uid="uid://gknta0ilmitb" path="res://assets/tiles/desert_warp.gdshader" id="1_cuuc6"]
+[ext_resource type="Texture2D" uid="uid://dfoopm2eikefb" path="res://assets/tiles/desert_floor_03.png" id="2_cuuc6"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_cuuc6"]
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_wt2f5"]
+noise = SubResource("FastNoiseLite_cuuc6")
+normalize = false
+seamless_blend_skirt = 0.215
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_cuuc6")
+shader_parameter/albedo_tex = ExtResource("2_cuuc6")
+shader_parameter/warp_noise = SubResource("NoiseTexture2D_wt2f5")
+shader_parameter/texture_scale = 0.065
+shader_parameter/warp_strength = 0.025
+shader_parameter/warp_scale = 0.01
+shader_parameter/roughness_val = 0.90000004275

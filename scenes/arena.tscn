@@ -2,9 +2,12 @@
 
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
 [ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/desert_ground.gd" id="2"]
-[ext_resource type="PackedScene" uid="uid://76xaqckagxwv" path="res://scenes/desert_tile.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/desert_tile.tscn" id="3"]
+[ext_resource type="Script" uid="uid://cj8b3u556y67l" path="res://scripts/arena.gd" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/game_over.tscn" id="5"]
 
 [node name="Arena" type="Node3D" unique_id=1106873797]
+script = ExtResource("4")
 
 [node name="Player" parent="." unique_id=124430741 instance=ExtResource("1")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
@@ -14,6 +17,20 @@ transform = Transform3D(1, 0, 0, 0, 0.57357645, 0.81915206, 0, -0.81915206, 0.57
 projection = 1
 current = true
 size = 18.0
+
+[node name="SpawnPoints" type="Node3D" parent="." unique_id=1596356124]
+
+[node name="EnemyWest" type="Marker3D" parent="SpawnPoints" unique_id=1589070083]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.302595, 0.05, 2.0029383)
+
+[node name="EnemyNorth" type="Marker3D" parent="SpawnPoints" unique_id=829495262]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46406364, 0.05, -21.590946)
+
+[node name="EnemyEast" type="Marker3D" parent="SpawnPoints" unique_id=163061521]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.958048, 0.05, 0.06721401)
+
+[node name="EnemySouth" type="Marker3D" parent="SpawnPoints" unique_id=41306987]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16592407, 0.05, 19.216976)
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=401540720]
 transform = Transform3D(0.8660254, 0.40957603, -0.28678823, 0, 0.57357645, 0.81915206, 0.5, -0.7094065, 0.49673176, 0, 0, 0)
@@ -40,3 +57,12 @@ player = NodePath("../Player")
 [node name="Tile8" parent="DesertGround" unique_id=408374798 instance=ExtResource("3")]
 
 [node name="Tile9" parent="DesertGround" unique_id=1167595101 instance=ExtResource("3")]
+
+[node name="Enemies" type="Node3D" parent="." unique_id=469207128]
+
+[node name="Bullets" type="Node3D" parent="." unique_id=375988882]
+
+[node name="GameUI" type="CanvasLayer" parent="." unique_id=516390658]
+
+[node name="GameOver" parent="GameUI" unique_id=1867273532 instance=ExtResource("5")]
+visible = false

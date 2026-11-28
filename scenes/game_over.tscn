@@ -69,6 +69,13 @@ layout_mode = 2
 text = "The undead caught you. Try again?"
 horizontal_alignment = 1
 
+[node name="Summary" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.65, 1)
+theme_override_font_sizes/font_size = 20
+text = "Time survived: 00:00\nZombies defeated: 0"
+horizontal_alignment = 1
+
 [node name="RestartButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
 custom_minimum_size = Vector2(320, 52)
 layout_mode = 2

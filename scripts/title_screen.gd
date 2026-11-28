@@ -10,11 +10,22 @@ const ARENA_PATH := "res://scenes/arena.tscn"
 # Each $ expression follows a node path relative to this TitleScreen node.
 # These paths must match the names and hierarchy in title_screen.tscn.
 @onready var start_button: Button = $MarginContainer/VBoxContainer/MenuButtons/NewGameButton
-@onready var controls_button: Button = $MarginContainer/VBoxContainer/MenuButtons/ControlsButton
+@onready var options_button: Button = $MarginContainer/VBoxContainer/MenuButtons/OptionsButton
 @onready var quit_button: Button = $MarginContainer/VBoxContainer/MenuButtons/QuitButton
+
+# OptionButton is a dropdown. Its item IDs match RunSession.Mode values,
+# so menu order can change without changing the meaning of a saved choice.
+@onready var mode_selector: OptionButton = $MarginContainer/VBoxContainer/MenuButtons/ModeRow/ModeSelector
 
 
 func _ready() -> void:
+	# Build the mode choices once. Restore the previous selection when
+	# returning from the arena; a fresh game process defaults to Endless.
+	# select() expects an item index, while get_item_index() resolves an ID.
+	mode_selector.clear()
+	mode_selector.add_item("Endless", RunSession.Mode.ENDLESS)
+	mode_selector.add_item("Survive 5 Minutes", RunSession.Mode.SURVIVAL)
+	mode_selector.select(mode_selector.get_item_index(RunSession.selected_mode))
 	# Godot calls _ready() after this node and its children are ready.
 	# Connect each button's pressed signal to the corresponding method.
 	# Connecting a signal registers the method for later; it does not
@@ -22,7 +33,7 @@ func _ready() -> void:
 	start_button.pressed.connect(_start_game)
 	quit_button.pressed.connect(_quit_game)
 
-	# The Controls button is cached above, but this script does not
+	# TODO: The Options button is cached above, but this script does not
 	# connect it to a method yet. Unless its signal is connected elsewhere,
 	# pressing it will currently do nothing.
 
@@ -33,9 +44,14 @@ func _ready() -> void:
 
 
 func _start_game() -> void:
+	# Persist only the selected mode in the autoload before replacing this
+	# scene. A new arena creates its own fresh timer, score and difficulty.
+	# Restart reads the same mode; Back to Title restores it in the dropdown.
+	RunSession.selected_mode = mode_selector.get_selected_id()
 	# Disable the Start button before requesting the scene change.
 	# This prevents repeated activation while Godot replaces the menu.
 	start_button.disabled = true
+	mode_selector.disabled = true
 
 	# Ask the SceneTree to load the arena from its resource path
 	# and replace the current title screen scene with it.
@@ -48,6 +64,7 @@ func _start_game() -> void:
 	# Report the error code in the debugger to help identify the problem.
 	if error != OK:
 		start_button.disabled = false
+		mode_selector.disabled = false
 		push_error("Could not open arena.tscn. Error: %s" % error)
 
 

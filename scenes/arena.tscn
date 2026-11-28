@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://scenes/desert_tile.tscn" id="3"]
 [ext_resource type="Script" uid="uid://cj8b3u556y67l" path="res://scripts/arena.gd" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/game_over.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/run_hud.tscn" id="6"]
 
 [node name="Arena" type="Node3D" unique_id=1106873797]
 script = ExtResource("4")
@@ -63,6 +64,8 @@ player = NodePath("../Player")
 [node name="Bullets" type="Node3D" parent="." unique_id=375988882]
 
 [node name="GameUI" type="CanvasLayer" parent="." unique_id=516390658]
+
+[node name="RunHUD" parent="GameUI" instance=ExtResource("6")]
 
 [node name="GameOver" parent="GameUI" unique_id=1867273532 instance=ExtResource("5")]
 visible = false

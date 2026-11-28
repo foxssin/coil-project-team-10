@@ -27,6 +27,20 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Spawning resumes when enemies die or are removed for being far away.
 @export var max_enemies: int = 80
 
+# Survival ends after this many active gameplay seconds. Inspector access
+# allows shorter test runs without editing code. The menu advertises the
+# default five minutes, so keep 300 for normal builds.
+@export var survival_duration: float = 300.0
+
+# Increase difficulty every 30 seconds. Each new level multiplies the
+# base interval by 0.85: 4.0 -> 3.4 -> 2.89 seconds. Clamp interval and
+# level so Endless mode cannot create an unbounded spawn rate.
+# This changes arrival frequency; the existing enemy speed stays intact.
+@export var difficulty_step_seconds: float = 30.0
+@export var spawn_interval_multiplier: float = 0.85
+@export var minimum_spawn_interval: float = 0.75
+@export var max_difficulty_level: int = 12
+
 # Cache the nodes used throughout the run. @onready waits until the
 # children are available, immediately before Godot calls _ready().
 # $ paths are relative to this Arena node and must match arena.tscn.
@@ -38,6 +52,15 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @onready var enemies: Node3D = $Enemies
 @onready var bullets: Node3D = $Bullets
 @onready var game_over: Control = $GameUI/GameOver
+@onready var hud: Control = $GameUI/RunHUD
+
+# RunSession persists only the mode choice. Store statistics here so a
+# reloaded Arena begins with zero elapsed time, zero kills and level 1.
+# Cache the mode at startup so the current run cannot change modes later.
+var is_survival := false
+var elapsed_time: float = 0.0
+var kill_count: int = 0
+var difficulty_level: int = 1
 
 # Guard against duplicate Game Over requests or late spawning signals.
 # Reloading the arena creates a new instance with this reset to false.
@@ -49,6 +72,10 @@ var spawn_timers: Array[Timer] = []
 
 
 func _ready() -> void:
+	# Initialize the HUD before the first frame: Survival starts at 05:00,
+	# while Endless starts at 00:00. Autoloads exist before normal scenes.
+	is_survival = RunSession.selected_mode == RunSession.Mode.SURVIVAL
+	_update_hud()
 	# Replace the normal arrow with a crosshair during gameplay. The
 	# (16, 16) hotspot puts the actual aiming point at the texture's center.
 	Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
@@ -73,6 +100,45 @@ func _ready() -> void:
 		timer.start(maxf(0.1, initial_spawn_delay + index * side_spawn_offset))
 
 
+func _process(delta: float) -> void:
+	# delta is elapsed frame time in seconds. Pausing the tree stops this
+	# callback, so only active gameplay counts. The guard also freezes
+	# results immediately while the deferred modal-opening call is pending.
+	if run_finished:
+		return
+	elapsed_time += delta
+	if is_survival:
+		# Clamp to the exact limit to avoid a result just above five minutes
+		# caused by the last frame crossing the deadline.
+		var limit := maxf(0.1, survival_duration)
+		elapsed_time = minf(elapsed_time, limit)
+		if elapsed_time >= limit:
+			_update_hud()
+			_finish_run(true)
+			return
+
+	# Derive difficulty from total elapsed time rather than a second timer.
+	# A long frame can cross several boundaries without losing a level.
+	var step := maxf(0.1, difficulty_step_seconds)
+	difficulty_level = mini(1 + floori(elapsed_time / step), maxi(1, max_difficulty_level))
+	_update_hud()
+
+
+func _update_hud() -> void:
+	# Let the HUD script own label paths and display formatting. The arena
+	# remains the single source of truth for statistics and the time limit.
+	hud.update_run(is_survival, elapsed_time, kill_count, difficulty_level, maxf(0.1, survival_duration))
+
+
+func _get_spawn_interval() -> float:
+	# Level 1 uses power 0 and therefore the original spawn interval.
+	# Guard exported values: a multiplier above 1 would reduce difficulty,
+	# and a nonpositive interval is invalid for Timer.start().
+	var multiplier := clampf(spawn_interval_multiplier, 0.1, 1.0)
+	var scaled := maxf(0.1, spawn_interval) * pow(multiplier, difficulty_level - 1)
+	return maxf(maxf(0.1, minimum_spawn_interval), scaled)
+
+
 func _spawn_enemy(side: int) -> void:
 	# Ignore any timeout delivered after the run has already ended.
 	if run_finished:
@@ -80,7 +146,9 @@ func _spawn_enemy(side: int) -> void:
 
 	# Restart this side even when the population cap has been reached.
 	# The cap avoids unbounded growth if a player survives for a long time.
-	spawn_timers[side].start(maxf(0.1, spawn_interval))
+	# Use the latest difficulty for this side's next arrival. Do not reset
+	# all timers at a level boundary: that would remove their stagger.
+	spawn_timers[side].start(_get_spawn_interval())
 	if enemies.get_child_count() >= max_enemies:
 		return
 
@@ -90,6 +158,9 @@ func _spawn_enemy(side: int) -> void:
 	var enemy := ENEMY_SCENE.instantiate()
 	enemy.player = player
 	enemy.player_touched.connect(_on_player_touched)
+	# take_hit() emits defeated once; distance-based despawning does not.
+	# Only actual kills should increase the run's score.
+	enemy.defeated.connect(_on_enemy_defeated)
 	enemies.add_child(enemy)
 	enemy.global_position = _get_spawn_position(side)
 
@@ -151,6 +222,20 @@ func _spawn_bullet(origin: Vector3, direction: Vector3) -> void:
 
 
 func _on_player_touched() -> void:
+	# Enemy contact ends either mode in defeat.
+	_finish_run(false)
+
+
+func _on_enemy_defeated() -> void:
+	# Freeze the score after the outcome is decided. The enemy's is_dead
+	# guard already prevents multiple bullets counting the same kill twice.
+	if run_finished:
+		return
+	kill_count += 1
+	_update_hud()
+
+
+func _finish_run(victory: bool) -> void:
 	# Several enemies can touch the player during the same physics step.
 	# Mark the run immediately, then open the UI outside the physics query.
 	if run_finished:
@@ -158,23 +243,25 @@ func _on_player_touched() -> void:
 	run_finished = true
 	# call_deferred() schedules the method outside the active physics
 	# callback, rather than changing the paused state inside an area query.
-	_show_game_over.call_deferred()
+	# Contact and timeout may occur very close together. Only the first
+	# accepted outcome wins; a late signal cannot overwrite that result.
+	_show_result.call_deferred(victory)
 
 
-func _show_game_over() -> void:
+func _show_result(victory: bool) -> void:
 	# Stop the spawn schedule explicitly before pausing the scene tree.
 	for timer in spawn_timers:
 		timer.stop()
 	# Menu interaction uses the normal arrow, not the aiming crosshair.
 	Input.set_custom_mouse_cursor(null)
-	game_over.show()
+	# Reuse the existing modal for defeat and victory. It formats the
+	# final statistics and focuses Restart after becoming visible.
+	game_over.show_result(victory, elapsed_time, kill_count)
 
 	# The arena, player, enemies and bullets inherit pausable processing.
 	# GameOver is configured as Always in game_over.tscn, so its buttons
 	# remain interactive even though the gameplay beneath it is frozen.
 	get_tree().paused = true
-	# Give keyboard users an immediate action without requiring a click.
-	game_over.get_node("CenterContainer/PanelContainer/MarginContainer/VBoxContainer/RestartButton").grab_focus()
 
 
 func _exit_tree() -> void:

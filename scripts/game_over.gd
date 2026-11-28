@@ -12,12 +12,39 @@ const TITLE_PATH := "res://scenes/title_screen.tscn"
 @onready var restart_button: Button = $CenterContainer/PanelContainer/MarginContainer/VBoxContainer/RestartButton
 @onready var title_button: Button = $CenterContainer/PanelContainer/MarginContainer/VBoxContainer/TitleButton
 
+# Reuse the same modal layout for defeat and victory instead of maintaining
+# two scenes with identical restart/title buttons. Cache its text fields
+# once the scene's children are available, just like the button references.
+@onready var heading: Label = $CenterContainer/PanelContainer/MarginContainer/VBoxContainer/Heading
+@onready var message: Label = $CenterContainer/PanelContainer/MarginContainer/VBoxContainer/Message
+@onready var summary: Label = $CenterContainer/PanelContainer/MarginContainer/VBoxContainer/Summary
+
 
 func _ready() -> void:
 	# Register callbacks for the pressed signals. Connecting does not call
 	# these methods immediately; a mouse or keyboard activation does.
 	restart_button.pressed.connect(_restart)
 	title_button.pressed.connect(_back_to_title)
+
+
+func show_result(victory: bool, elapsed: float, kills: int) -> void:
+	# The arena passes frozen statistics after deciding the outcome.
+	# Change both text and heading color so success is easy to distinguish
+	# from defeat without altering the shared scene-change behavior.
+	heading.text = "VICTORY" if victory else "GAME OVER"
+	message.text = "You survived the dunes!" if victory else "The undead caught you. Try again?"
+	var heading_color := Color(1.0, 0.83, 0.49) if victory else Color(1.0, 0.5, 0.35)
+	heading.add_theme_color_override("font_color", heading_color)
+
+	# Use the same formatter as the HUD. Only complete elapsed seconds
+	# are displayed; the arena clamps a Survival victory to exactly 300.
+	summary.text = "Time survived: %s\nZombies defeated: %d" % [
+		RunSession.format_time(floori(elapsed)), kills
+	]
+	show()
+	# This root processes Always, including while the arena is paused.
+	# Focus after show() so keyboard activation immediately works.
+	restart_button.grab_focus()
 
 
 func _restart() -> void:

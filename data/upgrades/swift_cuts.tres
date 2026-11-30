@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"swift_cuts"
+display_name = "SWIFT CUTS"
+description = "Shorter pause between swings."
+category = 0
+character_tags = PackedStringArray("desert_reaper")
+max_rank = 5
+weight = 1.0
+rank_values = {
+"interval_mult": PackedFloat32Array(0.92, 0.85, 0.78, 0.72, 0.66)
+}

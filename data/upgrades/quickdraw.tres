@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"quickdraw"
+display_name = "QUICKDRAW"
+description = "Shorter pause between shots."
+category = 0
+character_tags = PackedStringArray("gunslinger")
+max_rank = 5
+weight = 1.0
+rank_values = {
+"interval_mult": PackedFloat32Array(0.9, 0.81, 0.73, 0.66, 0.6)
+}

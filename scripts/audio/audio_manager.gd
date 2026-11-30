@@ -27,14 +27,24 @@ extends Node
 #
 # CACHING
 # Every SFX is rendered once in _ready() and cached as an AudioStreamWAV.
-# The music loops (16 s title, 57.6 s arena theme) are rendered on
-# WorkerThreadPool threads so the first frame is not delayed. Startup
-# prefetch renders them ONE AT A TIME in SoundBank.MUSIC_CUES order (title
-# first), so at most one background render competes with the game; a scene
-# that asks for a cue that is not even queued yet starts it immediately.
-# play_music() calls made before a cue is ready are remembered and start
-# automatically when the render finishes. Cached music costs about 3.2 MB
-# (16-bit mono PCM: 0.7 MB title + 2.5 MB arena) and is never re-rendered.
+# The music loops (16 s title, 57.6 s arena theme, 21.3 s game-over loop)
+# are rendered on WorkerThreadPool threads so the first frame is not
+# delayed. Startup prefetch renders them ONE AT A TIME in
+# SoundBank.MUSIC_CUES order (title first, game over last), so at most one
+# background render competes with the game and the title is never queued
+# behind a longer cue; a scene that asks for a cue that is not even queued
+# yet starts it immediately. play_music() calls made before a cue is ready
+# are remembered and start automatically when the render finishes. Cached
+# music costs about 4.1 MB (16-bit mono PCM: 0.7 MB title + 2.5 MB arena +
+# 0.94 MB game over) and is never re-rendered.
+#
+# DELAYED HANDOVER (game-over loop after the defeat stinger)
+# play_music_after(cue, delay, fade_in) remembers the music generation at
+# the moment of the request and starts the cue only if no other play/stop
+# happened in between. Restart (arena play_music), Back to Title (title
+# play_music) or a pause-menu transition (stop_music) therefore cancel it
+# automatically, without any timer bookkeeping in the scenes. The render is
+# kicked off immediately so the cue is usually cached by the time it fires.
 #
 # MUSIC OWNERSHIP (one player, no stale playback)
 # _current_cue is the cue the game currently WANTS. A render that finishes
@@ -87,6 +97,10 @@ var sfx_volume: float = DEFAULT_SFX_VOLUME: set = set_sfx_volume
 # was full and does not steal, "stolen" means an older voice was restarted,
 # "dropped" means every voice was busy with higher-priority sounds.
 var stats := {"played": 0, "throttled": 0, "voice_limited": 0, "stolen": 0, "dropped": 0, "unknown": 0}
+# Started voices per sound ID (StringName -> int), cleared by reset_stats().
+# Lets validation assert "exactly one saber_swing for this swing" even when
+# hit/death sounds of the struck enemies start in the same frame.
+var sfx_counts: Dictionary = {}
 # Music diagnostics for the validation scripts: how many times a music
 # stream actually started, the worker render time per cue, and the
 # Time.get_ticks_msec() at which each cue became playable.
@@ -108,6 +122,12 @@ var _music_generation: int = 0
 var _fade_db: float = 0.0
 var _duck_db: float = 0.0
 var _music_ducked := false
+# Fade-in to use when the wanted cue starts (immediately or after a render).
+var _pending_fade_in: float = MUSIC_FADE_IN_SECONDS
+# Diagnostics: delayed requests made / started / cancelled by a newer one.
+var scheduled_music_requests: int = 0
+var scheduled_music_started: int = 0
+var scheduled_music_cancelled: int = 0
 
 # Parallel arrays describing the voice pool.
 var _voices: Array[AudioStreamPlayer] = []
@@ -186,7 +206,7 @@ func _process(_delta: float) -> void:
 		# rendering and still wants it. A late result for a cue the game has
 		# moved away from stays cached and silent (see MUSIC OWNERSHIP).
 		if _current_cue == cue and not _music_player.playing:
-			_start_music_stream(_music_streams[cue])
+			_start_music_stream(_music_streams[cue], _pending_fade_in)
 	_prefetch_next_music()
 	if _music_tasks.is_empty():
 		set_process(false)
@@ -273,10 +293,12 @@ func _ensure_bus(bus_name: StringName, add_limiter: bool) -> void:
 
 # ------------------------------------------------------------------ music --
 
-func play_music(cue: StringName) -> void:
+func play_music(cue: StringName, fade_in_seconds: float = MUSIC_FADE_IN_SECONDS) -> void:
 	# Idempotent: requesting the cue that is already playing (or rendering)
 	# does nothing, which is what keeps the title theme continuous between
 	# the title and selection screens without duplicates or restarts.
+	# fade_in_seconds defaults to the near-instant anti-click fade; the
+	# game-over handover passes a long, audible fade instead.
 	if cue == &"":
 		stop_music()
 		return
@@ -289,16 +311,49 @@ func play_music(cue: StringName) -> void:
 		return
 	_current_cue = cue
 	_music_generation += 1
+	_pending_fade_in = maxf(MUSIC_FADE_IN_SECONDS, fade_in_seconds)
 	_kill_music_tween()
 	# A new cue means a new scene: never carry an upgrade duck into it.
 	_reset_music_duck()
 	_music_player.stop()
 	_set_music_fade_db(0.0)
 	if _music_streams.has(cue):
-		_start_music_stream(_music_streams[cue])
+		_start_music_stream(_music_streams[cue], _pending_fade_in)
 	elif not _music_tasks.has(cue):
 		_start_music_render(cue)
 	# Otherwise the render is in flight; _process() starts the cue later.
+
+
+func play_music_after(cue: StringName, delay_seconds: float, fade_in_seconds: float = MUSIC_FADE_IN_SECONDS) -> void:
+	# Schedule `cue` to replace whatever the music is doing after a delay
+	# (see DELAYED HANDOVER in the header). The callback carries the current
+	# generation; any play_music()/stop_music() before it fires makes the
+	# request stale, and a stale request does nothing. The timer processes
+	# while the tree is paused (result screens pause gameplay).
+	if not SoundBank.has_music(cue):
+		_warn_once(cue, "GameAudio: unknown music cue %s." % cue)
+		return
+	scheduled_music_requests += 1
+	# Start rendering now (no-op if cached or in flight), so a slow cue is
+	# usually ready when the delay ends. It is never started by the render
+	# itself unless the request below is still current.
+	_start_music_render(cue)
+	var generation := _music_generation
+	if not is_inside_tree() or delay_seconds <= 0.0:
+		_on_scheduled_music(cue, generation, fade_in_seconds)
+		return
+	get_tree().create_timer(delay_seconds, true).timeout.connect(
+		_on_scheduled_music.bind(cue, generation, fade_in_seconds))
+
+
+func _on_scheduled_music(cue: StringName, generation: int, fade_in_seconds: float) -> void:
+	# Ignore a handover that a newer play/stop request has superseded, e.g.
+	# the player pressed Restart while the defeat stinger was still ringing.
+	if generation != _music_generation:
+		scheduled_music_cancelled += 1
+		return
+	scheduled_music_started += 1
+	play_music(cue, fade_in_seconds)
 
 
 func stop_music(fade_seconds: float = 0.4) -> void:
@@ -408,17 +463,21 @@ func _apply_music_gain() -> void:
 		_music_player.volume_db = _fade_db + _duck_db
 
 
-func _start_music_stream(stream: AudioStreamWAV) -> void:
+func _start_music_stream(stream: AudioStreamWAV, fade_in_seconds: float = MUSIC_FADE_IN_SECONDS) -> void:
 	# The only place that starts the music player. A loop may begin on a
-	# non-zero sample (wrapped note tails), so it fades in over 50 ms from
-	# the floor instead of jumping to full level with a click.
+	# non-zero sample (wrapped note tails), so it fades in (50 ms by default)
+	# from the floor instead of jumping to full level with a click.
 	_kill_music_tween()
 	_music_player.stream = stream
 	_set_music_fade_db(FADE_FLOOR_DB)
 	_music_player.play()
 	music_start_count += 1
+	if not is_inside_tree():
+		# No SceneTree for a tween (private test instances): full level now.
+		_set_music_fade_db(0.0)
+		return
 	_music_tween = create_tween()
-	_music_tween.tween_method(_set_music_fade_db, FADE_FLOOR_DB, 0.0, MUSIC_FADE_IN_SECONDS)
+	_music_tween.tween_method(_set_music_fade_db, FADE_FLOOR_DB, 0.0, maxf(MUSIC_FADE_IN_SECONDS, fade_in_seconds))
 
 
 func _prefetch_next_music() -> void:
@@ -507,6 +566,7 @@ func play_sfx(id: StringName, pitch_scale: float = 1.0) -> bool:
 	_voice_started_msec[voice_index] = now
 	_last_group_start_msec[group] = now
 	stats["played"] += 1
+	sfx_counts[id] = int(sfx_counts.get(id, 0)) + 1
 	return true
 
 
@@ -547,6 +607,7 @@ func get_sfx_stream(id: StringName) -> AudioStreamWAV:
 func reset_stats() -> void:
 	for key in stats.keys():
 		stats[key] = 0
+	sfx_counts.clear()
 	_last_group_start_msec.clear()
 
 

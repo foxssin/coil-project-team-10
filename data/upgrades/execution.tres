@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"execution"
+display_name = "EXECUTION"
+description = "Bonus damage to wounded enemies. Never an instant kill."
+category = 0
+character_tags = PackedStringArray("gunslinger")
+max_rank = 3
+weight = 0.8
+prerequisites = {
+"heavy_rounds": 1
+}
+rank_values = {
+"execute_threshold": PackedFloat32Array(0.5, 0.6, 0.7),
+"execute_mult": PackedFloat32Array(1.5, 1.75, 2.0)
+}

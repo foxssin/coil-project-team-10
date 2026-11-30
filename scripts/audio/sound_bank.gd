@@ -237,6 +237,84 @@ const SFX := {
 			{"wave": "noise", "f0": 22050.0, "lp0": 800.0, "lp1": 150.0, "at": 0.72, "len": 0.7, "vol": 0.2, "attack": 0.05, "release": 0.3},
 		],
 	},
+
+	# ---------------- Upgrade abilities (package 0) -----------------------
+	# All are "gameplay" sounds (cut on Restart/Title) and throttled per
+	# group, so procs that can fire many times per second (crits, ricochets,
+	# bleed ticks) collapse into an occasional cue instead of a buzz.
+	&"sand_step": {
+		# Sand Step dash: a falling filtered-noise "fwoosh" of kicked sand
+		# with a soft low thump, clearly unlike the rising saber whoosh.
+		"volume_db": -10.0, "pitch_jitter": 0.05, "group": &"dash", "max_voices": 1,
+		"min_interval": 0.05, "steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 3500.0, "lp1": 500.0, "len": 0.24, "vol": 0.9, "attack": 0.008, "release": 0.1},
+			{"wave": "noise", "short": true, "f0": 6000.0, "len": 0.12, "vol": 0.15, "decay": 20.0, "attack": 0.002},
+			{"wave": "triangle", "f0": 240.0, "f1": 90.0, "len": 0.14, "vol": 0.35, "attack": 0.004},
+		],
+	},
+	&"sand_step_ready": {
+		# Very quiet two-note blip when the dash cooldown completes.
+		"volume_db": -19.0, "group": &"dash_ready", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "note": 81, "at": 0.0, "len": 0.05, "vol": 0.4, "release": 0.02},
+			{"wave": "pulse", "duty": 0.125, "note": 88, "at": 0.05, "len": 0.08, "vol": 0.4, "decay": 12.0, "release": 0.03},
+		],
+	},
+	&"whirlwind": {
+		# Replaces saber_swing on the radial swing (still ONE sound per
+		# attack): the cutoff sweeps up and back down like a full turn, with
+		# a warbling triangle underneath. Shares the melee voice group.
+		"volume_db": -8.0, "pitch_jitter": 0.05, "group": &"melee", "max_voices": 2,
+		"min_interval": 0.0, "steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 400.0, "lp1": 5200.0, "at": 0.0, "len": 0.18, "vol": 0.85, "attack": 0.03, "release": 0.04},
+			{"wave": "noise", "f0": 22050.0, "lp0": 5200.0, "lp1": 600.0, "at": 0.16, "len": 0.2, "vol": 0.75, "attack": 0.02, "release": 0.1, "seed": 0x4B1D},
+			{"wave": "triangle", "f0": 180.0, "f1": 420.0, "len": 0.36, "vol": 0.22, "vib_rate": 18.0, "vib_depth": 0.08, "attack": 0.02, "release": 0.08},
+		],
+	},
+	&"crit_hit": {
+		# Bright metallic "tink" above the pistol's 1.1 kHz chirp. One per
+		# critical projectile at most, and the group allows one start per 60 ms.
+		"volume_db": -14.0, "pitch_jitter": 0.04, "group": &"crit", "max_voices": 1,
+		"min_interval": 0.06, "steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "note": 93, "at": 0.0, "len": 0.12, "vol": 0.5, "decay": 18.0, "attack": 0.001},
+			{"wave": "pulse", "duty": 0.25, "note": 100, "at": 0.015, "len": 0.08, "vol": 0.3, "decay": 25.0, "attack": 0.001},
+			{"wave": "noise", "f0": 15000.0, "len": 0.03, "vol": 0.35, "decay": 90.0, "attack": 0.001},
+		],
+	},
+	&"ricochet": {
+		# Classic falling "pt-wiing" with a fast wobble. Drops (no stealing)
+		# when two are already ringing.
+		"volume_db": -16.0, "pitch_jitter": 0.08, "group": &"ricochet", "max_voices": 2,
+		"min_interval": 0.05, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "f0": 2600.0, "f1": 1100.0, "len": 0.16, "vol": 0.4, "vib_rate": 32.0, "vib_depth": 0.03, "attack": 0.001, "release": 0.05},
+			{"wave": "noise", "short": true, "f0": 12000.0, "len": 0.025, "vol": 0.3, "decay": 100.0, "attack": 0.001},
+		],
+	},
+	&"bleed_tick": {
+		# Dull wet tick for bleed damage. Enemy priority, one voice, at most
+		# about five per second for the WHOLE crowd.
+		"volume_db": -21.0, "pitch_jitter": 0.12, "group": &"bleed", "max_voices": 1,
+		"min_interval": 0.18, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 900.0, "lp1": 300.0, "len": 0.09, "vol": 0.7, "attack": 0.004, "release": 0.04},
+			{"wave": "pulse", "duty": 0.5, "f0": 240.0, "f1": 140.0, "len": 0.07, "vol": 0.3, "attack": 0.002, "release": 0.02},
+		],
+	},
+	&"double_blast": {
+		# The follow-up volley: a shorter, lighter cousin of shotgun_blast in
+		# the same voice group, so the two never pile up beyond two voices.
+		"volume_db": -11.0, "pitch_jitter": 0.04, "group": &"shotgun", "max_voices": 2,
+		"min_interval": 0.0, "steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 7000.0, "len": 0.2, "vol": 0.75, "decay": 16.0, "attack": 0.001, "release": 0.04, "seed": 0x6A5D},
+			{"wave": "pulse", "duty": 0.5, "f0": 130.0, "f1": 50.0, "len": 0.13, "vol": 0.6, "decay": 18.0, "attack": 0.001},
+		],
+	},
 }
 
 # ---------------------------------------------------------------------------
@@ -446,10 +524,80 @@ const COMBAT_SECTIONS := [
 	},
 ]
 
+# ---------------------------------------------------------------------------
+# GAME OVER THEME "Bleached Bones" (original composition for this project)
+# 8 bars of 4/4 at 90 BPM = 21.33 s, looped seamlessly behind the defeat
+# screen. One step (a sixteenth note) lasts 60 / 90 / 4 = 1/6 s = exactly
+# 3675 samples at 22.05 kHz, so every note starts on a whole sample and the
+# loop is 470,400 samples (8 bars * 16 steps * 3675).
+#
+# ROLE AND HANDOVER
+# The existing 1.6 s "defeat" stinger (A F D C#->G#, a falling diminished
+# line) still plays first. arena.gd asks GameAudio to start this cue 1.35 s
+# later with a 1.6 s fade-in, so the loop rises out of the stinger's last
+# held note instead of cutting it. Victory never starts this cue.
+#
+# KEY AND COLOR ("retro desert horror")
+# A minor with the Phrygian flat second (Bb) and the E major dominant (G#):
+# the same Phrygian family as the title (D Phrygian dominant) and combat
+# (E Phrygian) cues, but slower, sparser and darker. Over the Bb chord the
+# lead passes through E, a tritone away (the "devil's interval"), and the
+# high bells always answer each bar's root with its tritone.
+#
+# FORM (one chord per bar)
+#   Am  Bb  Am  Gm | F  Dm  E  E7
+# The bass climbs E -> G# in the last bar, a leading tone back into the
+# A of bar 1, so the loop point resolves instead of restarting abruptly.
+#
+# VOICES (all RetroSynth; no samples, no quoted melodies)
+#   lament lead   25% pulse, slow wide vibrato, dotted-eighth echo
+#   organ pad     soft 50% pulse chord tones with slow swells
+#   bass          triangle half notes
+#   heartbeat     triangle "lub-dub" thumps, quickening in the last two bars
+#   bells         thin 12.5% pulse pings: root, then its tritone
+#   toll          deep triangle + pulse overtone on bars 1 and 5
+#   wind          long low-passed noise swells sweeping up and down
+# Mono 22.05 kHz like every other cue; normalized to GAME_OVER_PEAK.
+# ---------------------------------------------------------------------------
+const GAME_OVER_CUE := &"game_over"
+const GAME_OVER_BPM := 90.0
+const GAME_OVER_BARS := 8
+const GAME_OVER_STEP_FRAMES := 3675
+const GAME_OVER_STEP_SECONDS := 60.0 / 90.0 / 4.0
+const GAME_OVER_PEAK := 0.5
+
+# Chord name -> [bass root (octave 2), pad tones (octave 3-4)].
+const GAME_OVER_CHORDS := {
+	&"Am": [45, [57, 60, 64]],
+	&"Bb": [46, [58, 62, 65]],
+	&"Gm": [43, [55, 58, 62]],
+	&"F": [41, [57, 60, 65]],
+	&"Dm": [38, [57, 62, 65]],
+	&"E": [40, [56, 59, 64]],
+	&"E7": [40, [56, 62, 64]],
+}
+const GAME_OVER_PROGRESSION := [&"Am", &"Bb", &"Am", &"Gm", &"F", &"Dm", &"E", &"E7"]
+
+# Lament lead, [start step, length in steps, MIDI note], steps from bar 1.
+# Long notes on the downbeats, falling phrases; the last bar climbs
+# G# B D F so the flat-ninth F resolves onto the E of bar 1 across the loop.
+const GAME_OVER_LEAD := [
+	[0, 8, 76], [8, 4, 74], [12, 4, 72],
+	[16, 6, 74], [22, 2, 77], [24, 4, 76], [28, 4, 74],
+	[32, 8, 72], [40, 4, 71], [44, 4, 69],
+	[48, 8, 70], [56, 4, 69], [60, 4, 67],
+	[64, 4, 69], [68, 4, 72], [72, 8, 77],
+	[80, 4, 76], [84, 4, 74], [88, 4, 72], [92, 4, 69],
+	[96, 8, 68], [104, 4, 69], [108, 4, 71],
+	[112, 4, 68], [116, 4, 71], [120, 4, 74], [124, 4, 77],
+]
+
 # Background prefetch order: GameAudio renders these one after another at
 # startup, so the title (needed on the very first screen) gets the CPU first
-# and the arena loop is usually cached long before a run starts.
-const MUSIC_CUES := [&"title", COMBAT_CUE]
+# and the arena loop is usually cached long before a run starts. The short
+# game-over loop comes last: it is only needed after a defeat, and if a run
+# ends before it is cached, play_music() simply starts it when ready.
+const MUSIC_CUES := [&"title", COMBAT_CUE, GAME_OVER_CUE]
 
 
 static func has_sfx(id: StringName) -> bool:
@@ -486,6 +634,9 @@ static func render_music(cue: StringName) -> PackedFloat32Array:
 	if cue == COMBAT_CUE:
 		var buffer := mix_layers(build_combat_layers(), get_music_loop_frames(cue), true)
 		return Synth.normalize(buffer, COMBAT_PEAK)
+	if cue == GAME_OVER_CUE:
+		var game_over := mix_layers(build_game_over_layers(), get_music_loop_frames(cue), true)
+		return Synth.normalize(game_over, GAME_OVER_PEAK)
 	return PackedFloat32Array()
 
 
@@ -498,6 +649,8 @@ static func get_music_loop_frames(cue: StringName) -> int:
 		return roundi(TITLE_BARS * 16 * (60.0 / TITLE_BPM / 4.0) * Synth.SAMPLE_RATE)
 	if cue == COMBAT_CUE:
 		return COMBAT_BARS * 16 * COMBAT_STEP_FRAMES
+	if cue == GAME_OVER_CUE:
+		return GAME_OVER_BARS * 16 * GAME_OVER_STEP_FRAMES
 	return 0
 
 
@@ -788,3 +941,107 @@ static func _render_title_theme() -> PackedFloat32Array:
 			}, true)
 
 	return Synth.normalize(buffer, MUSIC_PEAK)
+
+
+static func game_over_step_time(step: float) -> float:
+	# Seconds at which a game-over step starts, with the same quarter-sample
+	# bias as combat_step_time() so truncation lands exactly on the grid.
+	return (step * GAME_OVER_STEP_FRAMES + 0.25) / Synth.SAMPLE_RATE
+
+
+static func build_game_over_layers() -> Array:
+	# Converts the GAME OVER data above into RetroSynth layers (about 170
+	# notes). Kept separate from rendering, like build_combat_layers(), so the
+	# validation script can inspect the events and build an unrolled render.
+	var layers: Array = []
+	var step_seconds := GAME_OVER_STEP_SECONDS
+
+	# Lament lead plus a hollow dotted-eighth echo. Slow, wide vibrato on every
+	# held note makes the pulse "waver" like a voice failing in the heat.
+	for note in GAME_OVER_LEAD:
+		var start: int = int(note[0])
+		var steps: int = int(note[1])
+		var lead := {
+			"wave": "pulse", "duty": 0.25, "note": note[2], "at": game_over_step_time(start),
+			"len": steps * step_seconds * 0.92, "vol": 0.16, "attack": 0.02, "release": 0.12,
+		}
+		if steps >= 4:
+			lead["vib_rate"] = 4.5
+			lead["vib_depth"] = 0.012
+		layers.append(lead)
+		var echo := lead.duplicate()
+		echo["at"] = game_over_step_time(start + 3)
+		echo["vol"] = 0.16 * 0.35
+		echo["duty"] = 0.5
+		layers.append(echo)
+
+	for bar in range(GAME_OVER_BARS):
+		var chord: Array = GAME_OVER_CHORDS[GAME_OVER_PROGRESSION[bar]]
+		var root: int = chord[0]
+		var bar_step := bar * 16
+
+		# Bass: two triangle half notes. The final bar walks E -> G#, the
+		# leading tone into bar 1's A.
+		for half in range(2):
+			var bass_note := root
+			if bar == GAME_OVER_BARS - 1 and half == 1:
+				bass_note = root + 4
+			layers.append({
+				"wave": "triangle", "note": bass_note, "at": game_over_step_time(bar_step + half * 8),
+				"len": 8 * step_seconds * 0.9, "vol": 0.32, "attack": 0.01, "release": 0.1,
+			})
+
+		# Organ pad: each chord tone swells in and out across the bar.
+		for tone in chord[1]:
+			layers.append({
+				"wave": "pulse", "duty": 0.5, "note": int(tone), "at": game_over_step_time(bar_step),
+				"len": 16 * step_seconds * 0.98, "vol": 0.032, "attack": 0.4, "release": 0.6,
+				"vib_rate": 3.2, "vib_depth": 0.004,
+			})
+
+		# Heartbeat: "lub-dub" twice per bar, quickening to four in the last
+		# two bars as the dread builds towards the loop point.
+		var beats: Array = [0, 2, 8, 10]
+		if bar >= GAME_OVER_BARS - 2:
+			beats = [0, 2, 4, 6, 8, 10, 12, 14]
+		for index in range(beats.size()):
+			var lub: bool = index % 2 == 0
+			layers.append({
+				"wave": "triangle", "f0": 120.0 if lub else 100.0, "f1": 42.0,
+				"at": game_over_step_time(bar_step + int(beats[index])), "len": 0.13,
+				"vol": 0.42 if lub else 0.28, "decay": 16.0, "attack": 0.002, "release": 0.03,
+			})
+
+		# Bells: a thin high ping on the root, answered by its tritone.
+		for bell in [[4, 36], [12, 42]]:
+			layers.append({
+				"wave": "pulse", "duty": 0.125, "note": root + int(bell[1]),
+				"at": game_over_step_time(bar_step + int(bell[0])), "len": 1.0,
+				"vol": 0.045, "decay": 3.5, "attack": 0.002, "release": 0.2,
+			})
+
+	# Funeral toll on bars 1 and 5: a deep triangle with a faint pulse
+	# overtone, both decaying slowly.
+	for bar in [0, 4]:
+		var toll_root: int = int(GAME_OVER_CHORDS[GAME_OVER_PROGRESSION[bar]][0]) - 12
+		var toll_at := game_over_step_time(bar * 16)
+		layers.append({
+			"wave": "triangle", "note": toll_root, "at": toll_at, "len": 2.4,
+			"vol": 0.3, "decay": 1.2, "attack": 0.004, "release": 0.3,
+		})
+		layers.append({
+			"wave": "pulse", "duty": 0.125, "note": toll_root + 24, "at": toll_at, "len": 2.4,
+			"vol": 0.08, "decay": 1.6, "attack": 0.004, "release": 0.3,
+		})
+
+	# Desert wind: four overlapping low-passed noise swells (6 s each, every
+	# 5.33 s). The cutoff alternately rises and falls, so the bed breathes.
+	# wrap_around folds the last swell's tail onto the loop start.
+	for index in range(4):
+		var rising: bool = index % 2 == 0
+		layers.append({
+			"wave": "noise", "f0": 22050.0, "lp0": 350.0 if rising else 1500.0, "lp1": 1500.0 if rising else 350.0,
+			"at": game_over_step_time(index * 32), "len": 36 * step_seconds, "vol": 0.09,
+			"attack": 1.6, "release": 2.2, "seed": 0x1F00 + index * 0x0123,
+		})
+	return layers

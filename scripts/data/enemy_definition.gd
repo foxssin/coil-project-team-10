@@ -25,8 +25,14 @@ extends Resource
 @export var display_name: String = "Walker"
 # World units per second while chasing the player.
 @export var movement_speed: float = 2.0
-# Number of damage points before death; 1 means any hit kills.
+# Number of damage points before death; 1 means any hit kills. Damage is a
+# float since package 0, so 3 health can take 1.5 + 1.5 from upgraded hits.
 @export var max_health: int = 1
+# Fraction of knockback ignored (0 = full push, 0.6 = keeps 40%). The
+# shipped Walker/Runner/Tank keep 0 so the existing saber push is unchanged.
+# Future bosses should use a high value (about 0.75) so Stopping Power and
+# Heavy Slash stay a reduced effect on them, as the roadmap requires.
+@export_range(0.0, 0.95) var knockback_resistance: float = 0.0
 @export var radius: float = 0.45
 @export var height: float = 1.8
 # Base albedo; the white emission flash on hit is shared by all variants.

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"wide_sweep"
+display_name = "WIDE SWEEP"
+description = "Wider frontal arc."
+category = 1
+character_tags = PackedStringArray("desert_reaper")
+max_rank = 3
+weight = 0.8
+rank_values = {
+"arc_add": PackedFloat32Array(25.0, 50.0, 75.0)
+}

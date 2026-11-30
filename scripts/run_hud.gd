@@ -15,6 +15,13 @@ extends Control
 @onready var upgrade_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/UpgradeProgress
 @onready var character_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/CharacterLabel
 
+# Ability feedback (package 0): Sand Step readiness/cooldown and the
+# Whirlwind countdown. Both stay hidden until an upgrade unlocks them.
+@onready var ability_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/AbilityLabel
+@onready var dash_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/DashProgress
+const DASH_READY_COLOR := Color(1.0, 0.86, 0.6)
+const DASH_COOLDOWN_COLOR := Color(0.62, 0.55, 0.45)
+
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
 	# The arena owns the run state and sends a snapshot here. The HUD only
@@ -46,6 +53,20 @@ func update_weapon(level: int, next_threshold: int, kills: int) -> void:
 		upgrade_label.text = "All upgrades claimed"
 		upgrade_progress.max_value = 1.0
 		upgrade_progress.value = 1.0
+
+
+func update_abilities(text: String, dash_ratio: float) -> void:
+	# text: one line per unlocked ability ("" hides the label).
+	# dash_ratio: 0..1 cooldown progress, 1 = ready; negative hides the bar.
+	# The label turns bright when Sand Step is ready and dim while cooling.
+	ability_label.visible = text != ""
+	if ability_label.text != text:
+		ability_label.text = text
+	dash_progress.visible = dash_ratio >= 0.0
+	if dash_ratio >= 0.0:
+		dash_progress.value = dash_ratio
+		var dash_ready := dash_ratio >= 1.0
+		ability_label.add_theme_color_override("font_color", DASH_READY_COLOR if dash_ready else DASH_COOLDOWN_COLOR)
 
 
 func update_character(character: String, weapon: String) -> void:

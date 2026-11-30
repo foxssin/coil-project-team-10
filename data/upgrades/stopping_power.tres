@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"stopping_power"
+display_name = "STOPPING POWER"
+description = "Pellets shove survivors back."
+category = 1
+character_tags = PackedStringArray("scattergunner")
+max_rank = 3
+weight = 0.8
+rank_values = {
+"knockback_add": PackedFloat32Array(4.0, 6.5, 9.0)
+}

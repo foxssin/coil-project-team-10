@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"extra_pellets"
+display_name = "EXTRA PELLETS"
+description = "More pellets inside the same spread."
+category = 0
+character_tags = PackedStringArray("scattergunner")
+max_rank = 3
+weight = 0.8
+rank_values = {
+"extra_projectiles": PackedFloat32Array(2.0, 4.0, 6.0)
+}

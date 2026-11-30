@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"dune_mastery"
+display_name = "DUNE MASTERY"
+description = "Every other upgrade is maxed. Modest extra damage."
+category = 2
+character_tags = PackedStringArray("*")
+max_rank = 0
+weight = 1.0
+uncapped_stats = PackedStringArray("damage_mult")
+uncapped_base = 1.0
+uncapped_step = 0.1
+requires_exhausted_pool = true

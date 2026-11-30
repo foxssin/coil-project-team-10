@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"double_blast"
+display_name = "DOUBLE BLAST"
+description = "Chance to fire one weaker follow-up volley."
+category = 0
+character_tags = PackedStringArray("scattergunner")
+max_rank = 3
+weight = 0.8
+prerequisites = {
+"fast_pump": 1
+}
+rank_values = {
+"double_blast_chance": PackedFloat32Array(0.15, 0.25, 0.35)
+}

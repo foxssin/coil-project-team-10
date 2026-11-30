@@ -7,7 +7,7 @@ extends Resource
 # OWNERSHIP
 # A .tres file in res://data/weapons/ holds one instance of this Resource.
 # CharacterDefinition references it, and Player reads it at runtime. Player
-# owns the mutable state (cooldown and upgrade ranks); this Resource must
+# owns the mutable state (cooldowns and its UpgradeState); this Resource must
 # never be modified during a run because every Player, menu and future scene
 # loading the same .tres file shares a single cached instance.
 #
@@ -19,11 +19,15 @@ extends Resource
 # CharacterDefinition. No script edit is needed unless the weapon needs a new
 # AttackStyle (see EXTENSION POINT below).
 #
-# UPGRADE SLOTS
-# The upgrade menu always offers three slots that match Player.Upgrade:
-#   0 = cadence (interval multiplier), 1 = "multishot" slot, 2 = damage.
-# Slot 1 means extra projectiles for PROJECTILE weapons and extra reach for
-# MELEE_ARC weapons. upgrade_names supplies the label shown for each slot.
+# BASE VALUES VERSUS UPGRADES (package 0 change)
+# This file now only holds the rank-0 weapon and its CAPS. The old fixed
+# three upgrade slots (upgrade_names, *_per_rank fields) were removed: rank
+# gains live in UpgradeDefinition resources (data/upgrades/*.tres), and
+# scripts/upgrades/weapon_stats.gd combines "base + upgrades" and clamps the
+# result to the caps below. A cap therefore bounds every upgrade, including
+# Mastery and any future shared upgrade, without an extra check elsewhere.
+# WeaponStats also has absolute HARD_* limits so even a mistyped cap here
+# cannot create unbounded projectiles, ricochets or attack speed.
 #
 # EXTENSION POINT
 # AttackStyle lists the attack behaviors that Player knows how to perform.
@@ -48,40 +52,77 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 @export_group("Cadence")
 # Seconds between attacks at rank 0 while the attack button is held.
 @export var base_interval: float = 0.5
-# Each cadence rank multiplies the interval: interval * multiplier^rank.
-@export var interval_multiplier_per_rank: float = 0.85
 # Absolute floor so stacked upgrades cannot reach an unbounded attack speed.
 @export var minimum_interval: float = 0.1
 
 @export_group("Damage")
-# Damage per projectile or per enemy hit by a melee sweep.
-@export var damage: int = 1
-@export var damage_per_rank: int = 1
+# Damage per projectile or per enemy hit by a melee sweep. Damage is a float
+# since package 0: enemy health is a float too, so a +25% rank on a 1-damage
+# pistol really is 1.25 and a 3-health Tank then needs fewer hits once the
+# fractions add up (see enemy.gd take_hit()).
+@export var damage: float = 1.0
+# Critical hits multiply one projectile's damage. The chance starts at 0 and
+# is raised by upgrades such as Deadeye, never beyond max_crit_chance.
+@export var crit_multiplier: float = 2.0
+@export_range(0.0, 0.5) var max_crit_chance: float = 0.3
 
 @export_group("Projectiles")
 # Ignored by MELEE_ARC weapons.
 @export var projectiles: int = 1
-@export var projectiles_per_rank: int = 2
+# Hard upper bound for base count + Split Shot / Extra Pellets ranks.
 @export var max_projectiles: int = 7
 @export var spread_mode: SpreadMode = SpreadMode.FAN_STEP
 # FAN_STEP: degrees between neighbors. FIXED_TOTAL: total fan width.
 @export var spread_degrees: float = 12.0
-# Bullet travels at 32 units/s (bullet.gd), so lifetime controls range:
-# 2.0 s is long range, 0.28 s is shotgun range (about 9 units).
+# Narrowing upgrades (Tight Choke) stop at this angle.
+@export var min_spread_degrees: float = 12.0
+# Seconds a projectile lives at rank 0. Range = speed * lifetime.
+# 2.0 s at 32 units/s is long range; 0.28 s is shotgun range (about 9 units).
 @export var projectile_lifetime: float = 2.0
+# World units per second. bullet.gd sweeps each step with a ray, so a fast
+# projectile cannot tunnel through a capsule between physics frames.
+@export var projectile_speed: float = 32.0
+@export var max_projectile_speed: float = 48.0
+# Range (speed * lifetime) never exceeds this; longer shots are shortened.
+@export var max_projectile_range: float = 80.0
+# Extra enemies one projectile may pass through (Piercing Rounds, Breach).
+@export var max_pierce: int = 3
+# Damage kept after each pierce at rank 0 of the pierce upgrades (0.65 = the
+# next target receives 65% of the previous target's damage).
+@export_range(0.1, 1.0) var pierce_damage_keep: float = 0.65
+# Redirects to NEW nearby targets after the pierce budget is spent.
+@export var max_ricochets: int = 3
+# Horizontal search radius (world units) for the next ricochet target.
+@export var ricochet_range: float = 7.0
+@export_range(0.1, 1.0) var ricochet_damage_keep: float = 0.75
+# Double Blast: a weaker follow-up volley that can never trigger itself.
+# "Weaker" means FEWER pellets (this fraction of the volley, rounded up) at
+# full damage, so every follow-up pellet can still kill a 1-health Walker.
+@export_range(0.0, 0.5) var max_double_blast_chance: float = 0.35
+@export_range(0.1, 1.0) var double_blast_pellet_fraction: float = 0.6
+# Seconds between the main volley and the follow-up volley.
+@export var double_blast_delay: float = 0.12
 
 @export_group("Melee")
 # Ignored by PROJECTILE weapons. Reach is a horizontal radius in world units
 # measured from the player's capsule center; arc is the full sector angle.
 @export var melee_reach: float = 2.8
-@export var reach_per_rank: float = 0.4
+@export var max_melee_reach: float = 4.4
 @export var arc_degrees: float = 120.0
-# Horizontal impulse applied to survivors; enemy.gd clamps it to 12.
-@export var knockback: float = 6.0
+@export var max_arc_degrees: float = 200.0
+# Bleeding Edge: maximum simultaneous stacks per enemy, and how long one
+# stack takes to deal its total damage.
+@export var max_bleed_stacks: int = 3
+@export var bleed_duration: float = 2.0
+# Whirlwind: the shortest allowed "every Nth swing" period.
+@export var min_whirlwind_every: int = 3
 
-@export_group("Upgrades")
-# Exactly three labels, in Player.Upgrade order (cadence, slot 1, damage).
-@export var upgrade_names: PackedStringArray = PackedStringArray(["FIRE RATE", "MULTISHOT", "DAMAGE"])
+@export_group("Knockback")
+# Horizontal impulse applied to survivors. Projectile weapons use it per
+# pellet hit (0 = none, raised by Stopping Power); melee uses it per swing.
+# enemy.gd scales it by the enemy's resistance and clamps it to 12.
+@export var knockback: float = 6.0
+@export var max_knockback: float = 12.0
 
 @export_group("Presentation")
 # Placeholder weapon box built by Player. Z is the barrel/blade length.
@@ -95,10 +136,7 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 # shots even after fire-rate upgrades shorten the cadence.
 @export var follow_up_sound: StringName = &""
 @export_range(0.05, 0.95) var follow_up_delay_fraction: float = 0.45
-
-
-func get_upgrade_name(slot: int) -> String:
-	# Missing labels fall back to a generic name instead of crashing the menu.
-	if slot >= 0 and slot < upgrade_names.size():
-		return upgrade_names[slot]
-	return "UPGRADE %d" % (slot + 1)
+# Played once per Double Blast follow-up volley (not per pellet).
+@export var double_blast_sound: StringName = &"double_blast"
+# Played instead of attack_sound when a melee swing is a Whirlwind.
+@export var whirlwind_sound: StringName = &"whirlwind"

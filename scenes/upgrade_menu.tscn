@@ -73,13 +73,13 @@ theme_override_styles/panel = SubResource("Panel")
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/PanelContainer"]
 layout_mode = 2
 theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 20
+theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_bottom = 16
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="Heading" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
 layout_mode = 2
@@ -91,35 +91,36 @@ horizontal_alignment = 1
 [node name="MilestoneLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "20 kills reached!\nChoose one upgrade. The run is paused."
+text = "20 kills reached!
+Choose one upgrade. The run is paused."
 horizontal_alignment = 1
 
-[node name="FireRateButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-custom_minimum_size = Vector2(470, 76)
+[node name="ChoiceButton1" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(540, 112)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("Card")
 theme_override_styles/focus = SubResource("Focus")
 theme_override_styles/hover = SubResource("Focus")
 theme_override_styles/pressed = SubResource("Focus")
-text = "FIRE RATE"
+text = "UPGRADE"
 
-[node name="MultishotButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-custom_minimum_size = Vector2(470, 76)
+[node name="ChoiceButton2" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(540, 112)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("Card")
 theme_override_styles/focus = SubResource("Focus")
 theme_override_styles/hover = SubResource("Focus")
 theme_override_styles/pressed = SubResource("Focus")
-text = "MULTISHOT"
+text = "UPGRADE"
 
-[node name="DamageButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-custom_minimum_size = Vector2(470, 76)
+[node name="ChoiceButton3" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(540, 112)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("Card")
 theme_override_styles/focus = SubResource("Focus")
 theme_override_styles/hover = SubResource("Focus")
 theme_override_styles/pressed = SubResource("Focus")
-text = "DAMAGE"
+text = "UPGRADE"

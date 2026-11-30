@@ -1,19 +1,56 @@
 extends CharacterBody3D
 
 # Character and weapon data come from CharacterDefinition/WeaponDefinition
-# resources (data/characters, data/weapons) listed by the catalog. Player no
-# longer contains "if this is the Scattergunner" branches: every difference
+# resources (data/characters, data/weapons) listed by the catalog. Player
+# no longer contains "if this is the Scattergunner" branches: every difference
 # between the pistol, saber and shotgun is a value in a .tres file.
 # Signals request gameplay objects from the arena; they are not parented
 # to the moving player, so projectiles and slashes stay in world space.
+#
+# UPGRADES (package 0)
+# The old three fixed upgrade slots are gone. Player owns one UpgradeState
+# (scripts/upgrades/upgrade_state.gd) holding this run's ranks; its
+# WeaponStats are the final, capped numbers every attack uses. Each attack
+# copies those numbers into an AttackPayload SNAPSHOT that travels with the
+# signal, so an upgrade chosen mid-flight never alters existing projectiles.
+# Upgrade-specific behavior is driven by stat values, not by upgrade IDs:
+#   crit_chance > 0            roll a critical hit per projectile
+#   double_blast_chance > 0    maybe schedule ONE weaker follow-up volley
+#   whirlwind_every > 0        every Nth swing becomes a 360-degree swing
+#   dash_cooldown > 0          Sand Step dash on the "dash" action (Space)
 const CHARACTERS := preload("res://scripts/character_catalog.gd")
-signal shot_requested(origin: Vector3, direction: Vector3, damage: int, lifetime: float)
-signal melee_requested(origin: Vector3, direction: Vector3, damage: int, reach: float, arc: float, push: float)
+signal shot_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
+signal melee_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
+# Sand Step feedback for the HUD/tests, and the end of contact protection so
+# the arena can re-check enemies that are still overlapping the player.
+signal dash_started(direction: Vector3)
+signal contact_protection_ended
 
-# The middle slot means Multishot for firearms and Long Reach for the saber.
-# Keeping IDs consistent lets one shared menu display nine named upgrades.
-enum Upgrade { FIRE_RATE, MULTISHOT, DAMAGE }
-const MAX_UPGRADE_RANK := 3
+# SAND STEP TIMING (seconds). The dash itself lasts DASH_DURATION and moves
+# dash_distance units (about 28-34 units/s instead of the normal 8). Contact
+# is ignored during the dash plus DASH_GRACE afterwards: 0.28 s in total, a
+# short, readable "slip through the crowd" window, not invulnerability. When
+# it ends, the arena immediately checks for enemies still overlapping the
+# player, so ending a dash INSIDE a zombie is still instant contact death.
+const DASH_DURATION := 0.16
+const DASH_GRACE := 0.12
+const DASH_TIME_MARGIN := 0.05
+const DASH_ACTION := &"dash"
+const DASH_COLOR := Color(1.0, 0.78, 0.42)
+
+# MOVEMENT PHASE (a deliberately tiny state machine)
+#   NORMAL   -> DASHING  request_dash() succeeded (Sand Step owned and ready)
+#   DASHING  -> GRACE    dash distance used up (or its safety timer ran out)
+#   GRACE    -> NORMAL   DASH_GRACE elapsed; emits contact_protection_ended
+# Contact protection is simply "phase != NORMAL". Making the end of
+# protection ONE explicit transition is the point: the arena's overlap
+# re-check hangs off that edge, so a missed timer branch can no longer leave
+# the player immune until they leave and re-enter a zombie. Combat
+# enable/disable is NOT part of this machine: it is the arena's flow state
+# (pause/upgrade/result) projected onto the player and is orthogonal to
+# movement; the dash cooldown is an independent timer for the same reason.
+enum MovePhase { NORMAL, DASHING, GRACE }
+
 @export var movement_speed: float = 8.0
 
 # Only this Player owns ranks and cooldowns. A new scene always resets them,
@@ -21,13 +58,15 @@ const MAX_UPGRADE_RANK := 3
 var character_id: int = 0
 var character: CharacterDefinition
 var weapon: WeaponDefinition
-var fire_rate_rank: int = 0
-var multishot_rank: int = 0
-var damage_rank: int = 0
+var upgrades: UpgradeState
+# All gameplay randomness of this player (critical hits, Double Blast).
+# Validation seeds it (combat_rng.seed = ...) for reproducible checks.
+var combat_rng := RandomNumberGenerator.new()
 var shot_cooldown: float = 0.0
 var weapon_pivot: Node3D
 var weapon_mesh: MeshInstance3D
 var weapon_tween: Tween
+var body_material: StandardMaterial3D
 
 # The arena switches this off while an upgrade modal is being opened and
 # permanently once the run has a result. It blocks new attacks and freezes
@@ -42,17 +81,49 @@ var combat_enabled := true
 # this live Player and run instead of to a global timer that could outlive it.
 var follow_up_remaining: float = -1.0
 
+# DOUBLE BLAST: at most ONE pending follow-up volley. It is a snapshot with
+# is_follow_up = true, and only non-follow-up attacks may roll a new one, so
+# a follow-up can never trigger itself. Like the pump cue it freezes with
+# pause/upgrade selection and dies with this node.
+var pending_volley: AttackPayload = null
+var pending_volley_direction := Vector3.ZERO
+var pending_volley_remaining: float = -1.0
+var double_blast_count: int = 0
+
+# WHIRLWIND: counts ordinary swings; the Nth swing is radial and resets it.
+var swing_counter: int = 0
+var whirlwind_count: int = 0
+
+# SAND STEP state. dash_cooldown_remaining counts from the START of a dash.
+var move_phase: MovePhase = MovePhase.NORMAL
+var dash_time_remaining: float = 0.0
+var dash_protection_remaining: float = 0.0
+var dash_cooldown_remaining: float = 0.0
+var dash_direction := Vector3.ZERO
+var dash_speed: float = 0.0
+var dash_distance_left: float = 0.0
+var dash_count: int = 0
+# Last non-zero movement input, the final fallback direction for a dash.
+var last_move_direction := Vector3.FORWARD
+var _dash_action_available := false
+
 
 func _ready() -> void:
 	character_id = clampi(RunSession.selected_character, 0, CHARACTERS.count() - 1)
 	character = CHARACTERS.get_definition(character_id)
 	weapon = character.weapon
+	# A fresh, empty rank table for this run (see UpgradeState).
+	upgrades = UpgradeState.new(character)
+	combat_rng.randomize()
+	# Guard against a project without the action, which would otherwise spam
+	# errors every physics step instead of simply disabling the key.
+	_dash_action_available = InputMap.has_action(DASH_ACTION)
 	# Duplicate material before tinting: selecting a character must not
 	# recolor shared resources used by another scene or future instance.
 	var body_mesh := $MeshInstance3D as MeshInstance3D
-	var material := StandardMaterial3D.new()
-	material.albedo_color = character.body_color
-	body_mesh.material_override = material
+	body_material = StandardMaterial3D.new()
+	body_material.albedo_color = character.body_color
+	body_mesh.material_override = body_material
 	_build_weapon_placeholder()
 
 
@@ -79,20 +150,43 @@ func _physics_process(delta: float) -> void:
 	# Input.get_vector() normalizes diagonal input. Map its Y axis to world
 	# Z because the arena is horizontal on X/Z, with world Y reserved for height.
 	var input_direction := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	velocity.x = input_direction.x * movement_speed
-	velocity.z = input_direction.y * movement_speed
-	if not is_on_floor():
-		velocity += get_gravity() * delta
-	move_and_slide()
+	var move_direction := Vector3(input_direction.x, 0.0, input_direction.y)
+	if move_direction.length_squared() > 0.0001:
+		last_move_direction = move_direction.normalized()
 
 	# Aim even between attacks. A direction of zero means the mouse ray
 	# has no useful intersection, so skip aiming/firing safely in that case.
 	var direction := _get_aim_direction(get_viewport().get_mouse_position())
+
+	# Dash timers run before movement so a dash started this step moves now.
+	# A new dash needs combat enabled: no dashing out of a result screen or
+	# during the frame in which an upgrade modal is being opened.
+	_update_dash_timers(delta)
+	if combat_enabled and _dash_action_available and Input.is_action_just_pressed(DASH_ACTION):
+		request_dash(choose_dash_direction(move_direction, direction))
+
+	if move_phase == MovePhase.DASHING:
+		# Move by the remaining distance at most, so the dash covers exactly
+		# dash_distance regardless of how physics steps divide its duration.
+		var step_speed := minf(dash_speed, dash_distance_left / maxf(delta, 0.0001))
+		dash_distance_left = maxf(0.0, dash_distance_left - step_speed * delta)
+		velocity.x = dash_direction.x * step_speed
+		velocity.z = dash_direction.z * step_speed
+		if dash_distance_left <= 0.0001:
+			_end_dash()
+	else:
+		velocity.x = input_direction.x * movement_speed
+		velocity.z = input_direction.y * movement_speed
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+	move_and_slide()
+
 	if direction != Vector3.ZERO:
 		weapon_pivot.look_at(weapon_pivot.global_position + direction, Vector3.UP)
 	if not combat_enabled:
 		return
 	_update_follow_up(delta)
+	_update_pending_volley(delta)
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	if Input.is_action_pressed("shoot") and shot_cooldown <= 0.0 and direction != Vector3.ZERO:
 		_perform_attack(direction)
@@ -108,122 +202,256 @@ func _update_follow_up(delta: float) -> void:
 		GameAudio.play_sfx(weapon.follow_up_sound)
 
 
+func _update_pending_volley(delta: float) -> void:
+	# Release the Double Blast follow-up once its short delay has passed.
+	# It leaves from the player's CURRENT position (the player may have moved
+	# a little) in the direction snapshotted at the trigger.
+	if pending_volley == null:
+		return
+	pending_volley_remaining -= delta
+	if pending_volley_remaining > 0.0:
+		return
+	var volley := pending_volley
+	pending_volley = null
+	pending_volley_remaining = -1.0
+	double_blast_count += 1
+	_fire_volley(global_position + Vector3.UP * 0.9, pending_volley_direction, volley)
+	# One sound for the whole follow-up volley, never one per pellet.
+	GameAudio.play_sfx(weapon.double_blast_sound)
+
+
 func _perform_attack(direction: Vector3) -> void:
 	# This method resolves one attack request, not the held-input cadence.
-	# Snapshot current damage/reach into signals, so an upgrade cannot change
+	# Snapshot current stats into a payload, so an upgrade cannot change
 	# a projectile already in flight or an attack already being resolved.
+	var stats := upgrades.get_stats()
 	var origin := global_position + Vector3.UP * 0.9
+	var payload := AttackPayload.from_stats(stats)
+	var sound := weapon.attack_sound
 	match weapon.attack_style:
 		WeaponDefinition.AttackStyle.MELEE_ARC:
-			melee_requested.emit(origin, direction, get_damage(), get_melee_reach(), weapon.arc_degrees, weapon.knockback)
-			# A quick blade rotation complements the arena's visible sector.
-			if weapon_tween != null and weapon_tween.is_valid():
-				weapon_tween.kill()
-			weapon_mesh.rotation.y = -PI / 3.0
-			weapon_tween = create_tween()
-			weapon_tween.tween_property(weapon_mesh, "rotation:y", PI / 3.0, 0.12)
-			weapon_tween.tween_property(weapon_mesh, "rotation:y", 0.0, 0.05)
+			if stats.whirlwind_every > 0:
+				# Count swings; the Nth one is radial and counts as ONE attack
+				# (one sound, one hit per enemy, one cooldown).
+				swing_counter += 1
+				if swing_counter >= stats.whirlwind_every:
+					swing_counter = 0
+					payload.is_whirlwind = true
+					whirlwind_count += 1
+					if weapon.whirlwind_sound != &"":
+						sound = weapon.whirlwind_sound
+			melee_requested.emit(origin, direction, payload, _roll_critical(payload))
+			_animate_blade(payload.is_whirlwind)
 		_:
-			var count := get_projectile_count()
-			for index in range(count):
-				var angle := _projectile_angle(index, count)
-				shot_requested.emit(origin, direction.rotated(Vector3.UP, angle), get_damage(), weapon.projectile_lifetime)
-	# Exactly ONE attack sound per trigger, outside the pellet loop above:
+			_fire_volley(origin, direction, payload)
+			# Double Blast: roll only for a primary trigger, only when no
+			# follow-up is already pending. Bounded to one extra volley.
+			if stats.double_blast_chance > 0.0 and pending_volley == null \
+					and combat_rng.randf() < stats.double_blast_chance:
+				pending_volley = payload.make_follow_up(stats.double_blast_pellet_fraction)
+				pending_volley_direction = direction
+				pending_volley_remaining = stats.double_blast_delay
+	# Exactly ONE attack sound per trigger, outside the pellet loop:
 	# a five-pellet shotgun blast must not play five overlapping blasts.
-	GameAudio.play_sfx(weapon.attack_sound)
-	shot_cooldown = get_shot_interval()
+	GameAudio.play_sfx(sound)
+	shot_cooldown = stats.interval
 	# Schedule the optional pump/reload cue inside the existing cooldown.
 	# A fraction below 1.0 guarantees it lands before the next shot is
-	# allowed, even after fire-rate upgrades shorten the interval.
+	# allowed, even after Fast Pump ranks shorten the interval.
 	if weapon.follow_up_sound != &"":
 		follow_up_remaining = shot_cooldown * weapon.follow_up_delay_fraction
 
 
-func _projectile_angle(index: int, count: int) -> float:
+func _fire_volley(origin: Vector3, direction: Vector3, payload: AttackPayload) -> void:
+	# Count and spread come from the snapshot too, so a follow-up volley
+	# matches the trigger it belongs to.
+	var count := maxi(1, payload.projectile_count)
+	for index in range(count):
+		var angle := _projectile_angle(index, count, payload.spread_degrees)
+		shot_requested.emit(origin, direction.rotated(Vector3.UP, angle), payload, _roll_critical(payload))
+
+
+func _roll_critical(payload: AttackPayload) -> bool:
+	# Consume RNG only when a chance exists, so characters without Deadeye
+	# keep identical random sequences for Double Blast tests.
+	return payload.crit_chance > 0.0 and combat_rng.randf() < payload.crit_chance
+
+
+func _animate_blade(whirlwind: bool) -> void:
+	# A quick blade rotation complements the arena's visible sector. The
+	# Whirlwind swing spins the blade once around instead.
+	if weapon_tween != null and weapon_tween.is_valid():
+		weapon_tween.kill()
+	weapon_tween = create_tween()
+	if whirlwind:
+		weapon_mesh.rotation.y = 0.0
+		weapon_tween.tween_property(weapon_mesh, "rotation:y", TAU, 0.2)
+		weapon_tween.tween_callback(func() -> void: weapon_mesh.rotation.y = 0.0)
+		return
+	weapon_mesh.rotation.y = -PI / 3.0
+	weapon_tween.tween_property(weapon_mesh, "rotation:y", PI / 3.0, 0.12)
+	weapon_tween.tween_property(weapon_mesh, "rotation:y", 0.0, 0.05)
+
+
+func _projectile_angle(index: int, count: int, spread: float) -> float:
 	# FAN_STEP (pistol) broadens a fan by spread_degrees per extra slot.
 	# FIXED_TOTAL (shotgun) adds density within a fixed total spread.
 	# A single projectile always flies straight ahead in either mode.
 	if count <= 1:
 		return 0.0
 	if weapon.spread_mode == WeaponDefinition.SpreadMode.FIXED_TOTAL:
-		return deg_to_rad(-weapon.spread_degrees * 0.5 + weapon.spread_degrees * float(index) / float(count - 1))
-	return deg_to_rad((float(index) - float(count - 1) * 0.5) * weapon.spread_degrees)
+		return deg_to_rad(-spread * 0.5 + spread * float(index) / float(count - 1))
+	return deg_to_rad((float(index) - float(count - 1) * 0.5) * spread)
 
+
+# ------------------------------------------------------------- Sand Step --
+
+func has_dash() -> bool:
+	return upgrades.get_stats().has_dash()
+
+
+func is_dashing() -> bool:
+	return move_phase == MovePhase.DASHING
+
+
+func is_contact_protected() -> bool:
+	# True during the dash and its short grace period (see DASH_GRACE).
+	return move_phase != MovePhase.NORMAL
+
+
+func _set_move_phase(next: MovePhase) -> void:
+	# The only place the movement phase changes (see MOVEMENT PHASE above).
+	# Entry effects keep the glow, timers and the protection-ended signal in
+	# one spot, so protection can never be left on by a missed code path.
+	if next == move_phase:
+		return
+	var previous := move_phase
+	move_phase = next
+	match next:
+		MovePhase.DASHING:
+			# A warm glow on the private body material marks the protected window.
+			body_material.emission_enabled = true
+			body_material.emission = DASH_COLOR
+			body_material.emission_energy_multiplier = 1.4
+		MovePhase.GRACE:
+			# Dash finished: the grace window starts in the same step, so the
+			# protection is continuous rather than flickering off for a frame.
+			dash_time_remaining = 0.0
+			dash_distance_left = 0.0
+			dash_protection_remaining = DASH_GRACE
+		MovePhase.NORMAL:
+			dash_time_remaining = 0.0
+			dash_distance_left = 0.0
+			dash_protection_remaining = 0.0
+			body_material.emission_enabled = false
+			if previous != MovePhase.NORMAL:
+				# The arena re-checks enemies still overlapping the player.
+				contact_protection_ended.emit()
+
+
+func get_dash_cooldown_total() -> float:
+	return upgrades.get_stats().dash_cooldown
+
+
+func choose_dash_direction(move_direction: Vector3, aim_direction: Vector3) -> Vector3:
+	# Movement keys first (dash where you are running), else towards the
+	# mouse aim, else the last direction the player moved in.
+	if move_direction.length_squared() > 0.0001:
+		return move_direction.normalized()
+	if aim_direction.length_squared() > 0.0001:
+		return aim_direction.normalized()
+	return last_move_direction
+
+
+func request_dash(direction: Vector3) -> bool:
+	# Starts a dash if Sand Step is owned and ready. Returns false otherwise
+	# (locked, cooling down, already dashing, or no usable direction).
+	# Only from NORMAL: no dash chaining out of a dash or its grace window.
+	var stats := upgrades.get_stats()
+	if not stats.has_dash() or dash_cooldown_remaining > 0.0 or move_phase != MovePhase.NORMAL:
+		return false
+	direction.y = 0.0
+	if direction.length_squared() < 0.0001:
+		return false
+	dash_direction = direction.normalized()
+	dash_speed = stats.dash_distance / DASH_DURATION
+	dash_distance_left = stats.dash_distance
+	# The distance normally ends the dash after DASH_DURATION; the timer is a
+	# safety net with a small margin (for example when a wall blocks it).
+	dash_time_remaining = DASH_DURATION + DASH_TIME_MARGIN
+	dash_cooldown_remaining = stats.dash_cooldown
+	dash_count += 1
+	_set_move_phase(MovePhase.DASHING)
+	GameAudio.play_sfx(&"sand_step")
+	dash_started.emit(dash_direction)
+	return true
+
+
+func _end_dash() -> void:
+	# Called when the dash distance is used up (or its safety timer ends).
+	if move_phase == MovePhase.DASHING:
+		_set_move_phase(MovePhase.GRACE)
+
+
+func _update_dash_timers(delta: float) -> void:
+	# Phase timers (DASHING safety timer, GRACE window) and the independent
+	# cooldown. Physics processing stops while the tree is paused, so all of
+	# them freeze under pause/upgrade/result screens.
+	match move_phase:
+		MovePhase.DASHING:
+			dash_time_remaining = maxf(0.0, dash_time_remaining - delta)
+			if dash_time_remaining <= 0.0:
+				_end_dash()
+		MovePhase.GRACE:
+			dash_protection_remaining = maxf(0.0, dash_protection_remaining - delta)
+			if dash_protection_remaining <= 0.0:
+				_set_move_phase(MovePhase.NORMAL)
+	if dash_cooldown_remaining > 0.0:
+		dash_cooldown_remaining = maxf(0.0, dash_cooldown_remaining - delta)
+		if dash_cooldown_remaining <= 0.0 and has_dash():
+			# A soft cue tells the player Sand Step is ready again.
+			GameAudio.play_sfx(&"sand_step_ready")
+
+
+# -------------------------------------------------------------- upgrades --
 
 func is_melee() -> bool:
 	return weapon.attack_style == WeaponDefinition.AttackStyle.MELEE_ARC
 
 
-func get_shot_interval() -> float:
-	return _interval_at_rank(fire_rate_rank)
-
-
-func _interval_at_rank(rank: int) -> float:
-	# Weapon-specific multipliers and absolute floors bound attack speed.
-	# With the normal three choices, rank 3 is the maximum investment.
-	return maxf(weapon.minimum_interval, weapon.base_interval * pow(weapon.interval_multiplier_per_rank, rank))
-
-
-func get_projectile_count() -> int:
-	if is_melee():
-		return 0
-	return _projectiles_at_rank(multishot_rank)
-
-
-func _projectiles_at_rank(rank: int) -> int:
-	return mini(weapon.max_projectiles, weapon.projectiles + rank * weapon.projectiles_per_rank)
-
-
-func get_melee_reach() -> float:
-	return weapon.melee_reach + weapon.reach_per_rank * multishot_rank
-
-
-func get_damage() -> int:
-	return weapon.damage + damage_rank * weapon.damage_per_rank
+func get_stats() -> WeaponStats:
+	return upgrades.get_stats()
 
 
 func get_weapon_level() -> int:
-	return 1 + fire_rate_rank + multishot_rank + damage_rank
+	# 1 + every bought rank, like before (three ranks => level 4).
+	return 1 + upgrades.get_total_ranks()
 
 
-func get_upgrade_rank(upgrade: int) -> int:
-	match upgrade:
-		Upgrade.FIRE_RATE: return fire_rate_rank
-		Upgrade.MULTISHOT: return multishot_rank
-		Upgrade.DAMAGE: return damage_rank
-	# Invalid IDs are treated as capped and rejected by apply_upgrade().
-	return MAX_UPGRADE_RANK
+func get_upgrade_rank(id: StringName) -> int:
+	return upgrades.get_rank(id)
 
 
-func get_upgrade_name(upgrade: int) -> String:
-	return weapon.get_upgrade_name(upgrade)
+func get_whirlwind_swings_left() -> int:
+	# -1 without Whirlwind; 0 means "the next swing is a Whirlwind".
+	var every := upgrades.get_stats().whirlwind_every
+	if every <= 0:
+		return -1
+	return maxi(0, every - swing_counter - 1)
 
 
-func get_upgrade_description(upgrade: int) -> String:
-	# Build previews from the same formulas used by attacks. Do not mutate
-	# ranks just to preview them: a menu redraw must never grant an upgrade.
-	match upgrade:
-		Upgrade.FIRE_RATE:
-			return "Attack interval: %.2fs -> %.2fs" % [get_shot_interval(), _interval_at_rank(fire_rate_rank + 1)]
-		Upgrade.MULTISHOT:
-			if is_melee():
-				return "Attack range: %.1f -> %.1f" % [get_melee_reach(), get_melee_reach() + weapon.reach_per_rank]
-			return "Projectiles: %d -> %d" % [get_projectile_count(), _projectiles_at_rank(multishot_rank + 1)]
-		Upgrade.DAMAGE:
-			return "Damage per hit: %d -> %d" % [get_damage(), get_damage() + weapon.damage_per_rank]
-	return ""
-
-
-func apply_upgrade(upgrade: int) -> bool:
-	# UI caps are not enough: validate at the gameplay boundary as well.
-	# Only a successful rank change lets the arena consume a milestone.
-	if get_upgrade_rank(upgrade) >= MAX_UPGRADE_RANK:
+func apply_upgrade(id: StringName) -> bool:
+	# UI checks are not enough: validate at the gameplay boundary as well.
+	# UpgradeState.apply() re-checks pool, cap, prerequisites and effect;
+	# only a successful rank change lets the arena consume a milestone.
+	var had_dash := has_dash()
+	if not upgrades.apply(id):
 		return false
-	match upgrade:
-		Upgrade.FIRE_RATE: fire_rate_rank += 1
-		Upgrade.MULTISHOT: multishot_rank += 1
-		Upgrade.DAMAGE: damage_rank += 1
-		_: return false
+	if not had_dash and has_dash():
+		# Unlocking Sand Step makes it ready immediately.
+		dash_cooldown_remaining = 0.0
+	# (A shorter Whirlwind period needs no counter fix: the ">=" test in
+	# _perform_attack simply makes the next swing the Whirlwind.)
 	return true
 
 

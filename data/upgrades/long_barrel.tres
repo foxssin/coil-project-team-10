@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"long_barrel"
+display_name = "LONG BARREL"
+description = "Faster bullets that reach further."
+category = 1
+character_tags = PackedStringArray("gunslinger")
+max_rank = 5
+weight = 1.0
+rank_values = {
+"speed_mult": PackedFloat32Array(1.1, 1.2, 1.3, 1.4, 1.5)
+}

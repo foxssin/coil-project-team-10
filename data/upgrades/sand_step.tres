@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"sand_step"
+display_name = "SAND STEP"
+description = "Dash with Space. Brief contact protection."
+category = 1
+character_tags = PackedStringArray("desert_reaper")
+max_rank = 3
+weight = 0.9
+rank_values = {
+"dash_cooldown": PackedFloat32Array(3.0, 2.4, 1.8),
+"dash_distance": PackedFloat32Array(4.5, 5.0, 5.5)
+}

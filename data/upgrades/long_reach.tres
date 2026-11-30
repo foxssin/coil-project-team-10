@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"long_reach"
+display_name = "LONG REACH"
+description = "The blade reaches further."
+category = 1
+character_tags = PackedStringArray("desert_reaper")
+max_rank = 5
+weight = 1.0
+rank_values = {
+"reach_add": PackedFloat32Array(0.3, 0.6, 0.9, 1.2, 1.5)
+}

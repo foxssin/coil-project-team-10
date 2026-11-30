@@ -11,6 +11,12 @@ enum Mode { ENDLESS, SURVIVAL }
 # fresh process defaults to Endless because no menu choice was made yet.
 var selected_mode: Mode = Mode.ENDLESS
 
+# Persist the chosen character as well as the game mode across scene
+# changes. Weapon ranks still live on each fresh Player and never persist.
+# The value is an index into CharacterCatalog.DEFINITIONS (catalog order,
+# not menu display order); 0 is the default Gunslinger.
+var selected_character: int = 0
+
 
 func format_time(total_seconds: int) -> String:
 	# Share one MM:SS formatter between HUD and result screen. Clamp below

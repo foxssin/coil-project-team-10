@@ -3,7 +3,11 @@ extends Control
 # Store the arena scene's resource path in one place.
 # res:// refers to the root folder of the Godot project.
 # const prevents this value from being reassigned while the game runs.
-const ARENA_PATH := "res://scenes/arena.tscn"
+const CHARACTER_SELECT_PATH := "res://scenes/character_select.tscn"
+
+# Closing is asynchronous so the final UI cue and music fade can finish.
+# This guard prevents repeated clicks from scheduling several quit timers.
+var quitting := false
 
 # Cache the menu buttons once their nodes are available in the scene tree.
 # @onready delays these assignments until just before _ready() runs.
@@ -42,12 +46,32 @@ func _ready() -> void:
 	# and navigate between focusable buttons using the UI actions.
 	start_button.grab_focus()
 
+	# Audio: GameAudio is an autoload, so it outlives this scene. Returning
+	# from a run cuts any leftover result stinger, then (re)starts the title
+	# theme. play_music() is idempotent, so coming back from the character
+	# selection keeps the already-running loop instead of restarting it.
+	# UI blips are connected after grab_focus() above; programmatic focus
+	# never makes a sound, only mouse hover and navigation keys do.
+	GameAudio.stop_gameplay_sfx()
+	GameAudio.play_music(&"title")
+	GameAudio.connect_ui_sounds(self)
+	# select() above does not emit item_selected, so connecting afterwards
+	# means only a real dropdown choice by the player plays the click.
+	mode_selector.item_selected.connect(_on_mode_selected)
+
+
+func _on_mode_selected(_index: int) -> void:
+	GameAudio.play_sfx(&"ui_select")
+
 
 func _start_game() -> void:
 	# Persist only the selected mode in the autoload before replacing this
 	# scene. A new arena creates its own fresh timer, score and difficulty.
 	# Restart reads the same mode; Back to Title restores it in the dropdown.
 	RunSession.selected_mode = mode_selector.get_selected_id()
+	# The confirm blip is played by the autoload, so it keeps sounding
+	# after this scene is freed by the transition below.
+	GameAudio.play_sfx(&"ui_confirm")
 	# Disable the Start button before requesting the scene change.
 	# This prevents repeated activation while Godot replaces the menu.
 	start_button.disabled = true
@@ -57,7 +81,8 @@ func _start_game() -> void:
 	# and replace the current title screen scene with it.
 	# The returned Error value tells us whether the request succeeded;
 	# it does not contain a reference to the newly loaded scene.
-	var error := get_tree().change_scene_to_file(ARENA_PATH)
+	# Choose a character before constructing the fresh gameplay arena.
+	var error := get_tree().change_scene_to_file(CHARACTER_SELECT_PATH)
 
 	# OK means Godot accepted the scene change successfully.
 	# If the request fails, keep the menu usable by enabling Start again.
@@ -65,11 +90,23 @@ func _start_game() -> void:
 	if error != OK:
 		start_button.disabled = false
 		mode_selector.disabled = false
-		push_error("Could not open arena.tscn. Error: %s" % error)
+		push_error("Could not open character selection. Error: %s" % error)
 
 
 func _quit_game() -> void:
-	# Ask the SceneTree to shut down the running game.
-	# When testing from the editor, this stops the game instance;
-	# the Godot editor itself stays open.
+	if quitting:
+		return
+	quitting = true
+	start_button.disabled = true
+	quit_button.disabled = true
+	options_button.disabled = true
+	mode_selector.disabled = true
+	# Stop old effects, play a short closing cue and fade the loop. Give
+	# the audio mixer time to release playback references before shutdown;
+	# quitting on the same frame can leave AudioStreamPlaybackWAV warnings.
+	GameAudio.stop_all_sfx()
+	GameAudio.play_sfx(&"ui_back")
+	GameAudio.stop_music(0.12)
+	await get_tree().create_timer(0.24, true).timeout
+	# This closes only the game instance, never the Godot editor.
 	get_tree().quit()

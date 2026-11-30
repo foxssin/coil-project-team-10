@@ -1,0 +1,38 @@
+class_name MapDefinition
+extends Resource
+
+# ---------------------------------------------------------------------------
+# MapDefinition: per-map rules that used to be hardcoded inside arena.gd.
+#
+# CURRENT SCOPE (deliberately small)
+# - which enemy variants appear, and when (spawn_stages)
+# - which music cue the arena requests (music_cue; empty = no arena music)
+# The ground tiles, light and spawn markers are still nodes in arena.tscn.
+# A visually different map is therefore: an inherited/duplicated arena scene
+# with different ground nodes + a different MapDefinition assigned to the
+# Arena node's "map" property. A map-selection menu is future work; see
+# ARCHITECTURE_REVIEW.md for the suggested path.
+# ---------------------------------------------------------------------------
+
+@export var display_name: String = "Map"
+# Stages may be listed in any order; the latest start_time <= elapsed wins.
+@export var spawn_stages: Array[EnemySpawnStage] = []
+# Music cue ID from scripts/audio/sound_bank.gd. Empty keeps the arena quiet
+# apart from sound effects (the title theme fades out when a run begins).
+@export var music_cue: StringName = &""
+
+
+func get_stage(elapsed: float) -> EnemySpawnStage:
+	var best: EnemySpawnStage = null
+	for stage in spawn_stages:
+		if stage == null or stage.start_time > elapsed:
+			continue
+		if best == null or stage.start_time >= best.start_time:
+			best = stage
+	return best
+
+
+func choose_enemy(elapsed: float, roll: float) -> EnemyDefinition:
+	# Returning null is allowed: Enemy falls back to its default Walker data.
+	var stage := get_stage(elapsed)
+	return stage.choose(roll) if stage != null else null

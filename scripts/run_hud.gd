@@ -13,6 +13,7 @@ extends Control
 @onready var weapon_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/WeaponLabel
 @onready var upgrade_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/UpgradeLabel
 @onready var upgrade_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/UpgradeProgress
+@onready var character_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/CharacterLabel
 
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
@@ -45,3 +46,8 @@ func update_weapon(level: int, next_threshold: int, kills: int) -> void:
 		upgrade_label.text = "All upgrades claimed"
 		upgrade_progress.max_value = 1.0
 		upgrade_progress.value = 1.0
+
+
+func update_character(character: String, weapon: String) -> void:
+	# The label reflects the live Player, not just the remembered menu ID.
+	character_label.text = "%s / %s" % [character, weapon]

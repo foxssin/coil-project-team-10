@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CharacterDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/character_definition.gd" id="1_character"]
+[ext_resource type="Resource" path="res://data/weapons/shotgun.tres" id="2_weapon"]
+
+[resource]
+script = ExtResource("1_character")
+id = &"scattergunner"
+display_name = "Scattergunner"
+card_title = "Scattergunner\nShotgun (Medium)"
+menu_order = 1
+body_color = Color(0.7, 0.34, 0.14, 1)
+style_text = "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
+weapon = ExtResource("2_weapon")

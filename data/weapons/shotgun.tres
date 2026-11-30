@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_definition.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+display_name = "Shotgun"
+attack_style = 0
+base_interval = 0.85
+interval_multiplier_per_rank = 0.85
+minimum_interval = 0.3
+damage = 1
+damage_per_rank = 1
+projectiles = 5
+projectiles_per_rank = 2
+max_projectiles = 11
+spread_mode = 1
+spread_degrees = 50.0
+projectile_lifetime = 0.28
+upgrade_names = PackedStringArray("QUICK RELOAD", "MORE PELLETS", "BUCKSHOT")
+model_size = Vector3(0.24, 0.22, 1.0)
+model_color = Color(0.18, 0.18, 0.2, 1)
+attack_sound = &"shotgun_blast"
+follow_up_sound = &"shotgun_pump"
+follow_up_delay_fraction = 0.45

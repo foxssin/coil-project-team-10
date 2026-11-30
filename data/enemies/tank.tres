@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"tank"
+display_name = "Tank"
+movement_speed = 1.2
+max_health = 3
+radius = 0.7
+height = 2.3
+color = Color(0.55, 0.16, 0.8, 1)
+spawn_sound = &"tank_roar"
+spawn_sound_chance = 1.0
+hit_sound = &"enemy_hit"
+death_sound = &"tank_death"

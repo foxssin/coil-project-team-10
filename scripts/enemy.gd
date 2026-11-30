@@ -1,12 +1,15 @@
 extends CharacterBody3D
 
-# All variants share enemy.tscn. The arena sets kind before add_child(),
-# letting _ready() configure independent stats, geometry and materials.
-enum Kind { WALKER, RUNNER, TANK }
+# All variants share enemy.tscn. The arena assigns an EnemyDefinition
+# (data/enemies/*.tres) before add_child(), letting _ready() configure
+# independent stats, geometry, materials and sounds. The former Kind enum
+# and its match statement became data, so a new variant needs no edit here.
+# A scene placed by hand (or an F6 test) without a definition becomes a Walker.
+const DEFAULT_DEFINITION := preload("res://data/enemies/walker.tres")
 signal player_touched
 signal defeated
 
-@export var kind: Kind = Kind.WALKER
+@export var definition: EnemyDefinition
 @export var despawn_distance: float = 70.0
 
 # Stats belong to this instance and are filled from its variant at startup.
@@ -16,6 +19,10 @@ var max_health: int = 1
 var health: int = 1
 var player: Node3D
 var is_dead := false
+
+# Saber hits can temporarily push a surviving enemy away. Keeping this
+# separate from pursuit lets it decay smoothly without changing base speed.
+var knockback_velocity := Vector3.ZERO
 
 # A private material prevents one enemy's flash recoloring the whole crowd.
 # Replace the feedback tween on each hit so old callbacks cannot interfere.
@@ -28,30 +35,23 @@ func _ready() -> void:
 	_configure_variant()
 	# The area selects player layer 2; the callback checks body identity too.
 	$ContactArea.body_entered.connect(_on_body_entered)
+	# Announce the arrival. The chance keeps common Walkers from groaning on
+	# every spawn; GameAudio additionally throttles the shared voice group.
+	if randf() < definition.spawn_sound_chance:
+		GameAudio.play_sfx(definition.spawn_sound)
 
 
 func _configure_variant() -> void:
 	# Match visible and collision sizes. Roots remain at floor level.
 	# All capsules intersect the player's horizontal firing plane at Y=0.9.
-	var radius := 0.45
-	var height := 1.8
-	var color := Color(0.85, 0.08, 0.07)
-	match kind:
-		Kind.RUNNER:
-			movement_speed = 3.5
-			max_health = 1
-			radius = 0.32
-			height = 1.5
-			color = Color(1.0, 0.48, 0.06)
-		Kind.TANK:
-			movement_speed = 1.2
-			max_health = 3
-			radius = 0.7
-			height = 2.3
-			color = Color(0.55, 0.16, 0.8)
-		_:
-			movement_speed = 2.0
-			max_health = 1
+	# The values come from the shared, read-only EnemyDefinition resource.
+	if definition == null:
+		definition = DEFAULT_DEFINITION
+	movement_speed = definition.movement_speed
+	max_health = maxi(1, definition.max_health)
+	var radius := definition.radius
+	var height := definition.height
+	var color := definition.color
 	health = max_health
 
 	# PackedScene instances can share mesh/shape resources. Duplicate them
@@ -92,8 +92,9 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	direction = direction.normalized()
-	velocity.x = direction.x * movement_speed
-	velocity.z = direction.z * movement_speed
+	velocity.x = direction.x * movement_speed + knockback_velocity.x
+	velocity.z = direction.z * movement_speed + knockback_velocity.z
+	knockback_velocity = knockback_velocity.move_toward(Vector3.ZERO, 18.0 * delta)
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 	# move_and_slide() applies the physics timestep internally.
@@ -106,6 +107,15 @@ func can_take_damage() -> bool:
 	return not is_dead
 
 
+func apply_knockback(direction: Vector3, strength: float) -> void:
+	# A dead enemy only plays its existing flash. Ignore pushes then, and
+	# keep impulses horizontal so they cannot launch capsules off the floor.
+	if is_dead:
+		return
+	direction.y = 0.0
+	knockback_velocity = direction.normalized() * clampf(strength, 0.0, 12.0)
+
+
 func take_hit(damage: int = 1) -> void:
 	# Reject invalid damage rather than healing or producing a false hit.
 	# The default also keeps simple take_hit() calls useful in editor tests.
@@ -114,6 +124,9 @@ func take_hit(damage: int = 1) -> void:
 	health = maxi(0, health - damage)
 	if health > 0:
 		_play_hit_feedback(false)
+		# Audible confirmation that a Tank absorbed the hit. Several pellets
+		# landing in one frame are merged by GameAudio's per-group throttle.
+		GameAudio.play_sfx(definition.hit_sound)
 		return
 
 	# Guard immediately, before listeners react and before animation ends.
@@ -125,6 +138,9 @@ func take_hit(damage: int = 1) -> void:
 	# Monitoring changes must be deferred if physics is flushing queries.
 	# Contact callbacks are also protected by is_dead in the meantime.
 	$ContactArea.set_deferred("monitoring", false)
+	# The is_dead guard above means each enemy requests its death sound once.
+	# A shotgun kill of five Walkers is still limited by the death group cap.
+	GameAudio.play_sfx(definition.death_sound)
 	defeated.emit()
 	# Short visual hit feedback before removal
 	_play_hit_feedback(true)

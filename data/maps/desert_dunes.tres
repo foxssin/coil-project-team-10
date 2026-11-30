@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="MapDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/map_definition.gd" id="1_map"]
+[ext_resource type="Script" path="res://scripts/data/enemy_spawn_stage.gd" id="2_stage"]
+[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="3_enemy_script"]
+[ext_resource type="Resource" path="res://data/enemies/walker.tres" id="4_walker"]
+[ext_resource type="Resource" path="res://data/enemies/runner.tres" id="5_runner"]
+[ext_resource type="Resource" path="res://data/enemies/tank.tres" id="6_tank"]
+
+[sub_resource type="Resource" id="Stage_walkers_only"]
+script = ExtResource("2_stage")
+start_time = 0.0
+enemies = Array[ExtResource("3_enemy_script")]([ExtResource("4_walker")])
+weights = PackedFloat32Array(1)
+
+[sub_resource type="Resource" id="Stage_runners_join"]
+script = ExtResource("2_stage")
+start_time = 60.0
+enemies = Array[ExtResource("3_enemy_script")]([ExtResource("5_runner"), ExtResource("4_walker")])
+weights = PackedFloat32Array(0.3, 0.7)
+
+[sub_resource type="Resource" id="Stage_full_mix"]
+script = ExtResource("2_stage")
+start_time = 120.0
+enemies = Array[ExtResource("3_enemy_script")]([ExtResource("6_tank"), ExtResource("5_runner"), ExtResource("4_walker")])
+weights = PackedFloat32Array(0.2, 0.35, 0.45)
+
+[resource]
+script = ExtResource("1_map")
+display_name = "Desert Dunes"
+spawn_stages = Array[ExtResource("2_stage")]([SubResource("Stage_walkers_only"), SubResource("Stage_runners_join"), SubResource("Stage_full_mix")])
+music_cue = &""

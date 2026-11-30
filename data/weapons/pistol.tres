@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_definition.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+display_name = "Pistol"
+attack_style = 0
+base_interval = 0.2
+interval_multiplier_per_rank = 0.8
+minimum_interval = 0.08
+damage = 1
+damage_per_rank = 1
+projectiles = 1
+projectiles_per_rank = 2
+max_projectiles = 7
+spread_mode = 0
+spread_degrees = 12.0
+projectile_lifetime = 2.0
+upgrade_names = PackedStringArray("RAPID FIRE", "MULTISHOT", "HEAVY ROUNDS")
+model_size = Vector3(0.18, 0.18, 0.7)
+model_color = Color(0.18, 0.18, 0.2, 1)
+attack_sound = &"gun_shot"

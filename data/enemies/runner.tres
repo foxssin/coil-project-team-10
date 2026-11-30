@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"runner"
+display_name = "Runner"
+movement_speed = 3.5
+max_health = 1
+radius = 0.32
+height = 1.5
+color = Color(1, 0.48, 0.06, 1)
+spawn_sound = &"runner_shriek"
+spawn_sound_chance = 0.7
+hit_sound = &"enemy_hit"
+death_sound = &"runner_death"

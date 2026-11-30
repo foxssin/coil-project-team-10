@@ -1,113 +1,188 @@
 extends CharacterBody3D
 
-# The arena creates the projectile so bullets are not children of the
-# moving player. Signals pass the firing position and direction to it.
-# The direction is a normalized world-space vector on the X/Z plane.
-# This script requests a shot; arena.gd chooses which scene to instantiate.
-signal shot_requested(origin: Vector3, direction: Vector3, damage: int)
+# Character and weapon data come from CharacterDefinition/WeaponDefinition
+# resources (data/characters, data/weapons) listed by the catalog. Player no
+# longer contains "if this is the Scattergunner" branches: every difference
+# between the pistol, saber and shotgun is a value in a .tres file.
+# Signals request gameplay objects from the arena; they are not parented
+# to the moving player, so projectiles and slashes stay in world space.
+const CHARACTERS := preload("res://scripts/character_catalog.gd")
+signal shot_requested(origin: Vector3, direction: Vector3, damage: int, lifetime: float)
+signal melee_requested(origin: Vector3, direction: Vector3, damage: int, reach: float, arc: float, push: float)
 
-# Card IDs correspond to these choices. Ranks live on this Player instance
-# instead of RunSession, so restarting the arena resets the entire weapon.
+# The middle slot means Multishot for firearms and Long Reach for the saber.
+# Keeping IDs consistent lets one shared menu display nine named upgrades.
 enum Upgrade { FIRE_RATE, MULTISHOT, DAMAGE }
 const MAX_UPGRADE_RANK := 3
-
-# Movement speed in Godot units per second.
-# @export lets us tune this value in the Inspector on the Player scene.
 @export var movement_speed: float = 8.0
 
-# Holding the left mouse button fires repeatedly at this interval.
-# The value is in seconds: 0.2 allows approximately five shots per second.
-@export var shot_interval: float = 0.2
-
-# Each multishot rank adds two shots, keeping a central aiming projectile.
-# Damage and fan spacing are base values editable in the Inspector.
-@export var base_damage: int = 1
-@export var fan_spacing_degrees: float = 12.0
+# Only this Player owns ranks and cooldowns. A new scene always resets them,
+# while RunSession remembers just the character and Endless/Survival choice.
+var character_id: int = 0
+var character: CharacterDefinition
+var weapon: WeaponDefinition
 var fire_rate_rank: int = 0
 var multishot_rank: int = 0
 var damage_rank: int = 0
+var shot_cooldown: float = 0.0
+var weapon_pivot: Node3D
+var weapon_mesh: MeshInstance3D
+var weapon_tween: Tween
 
-# Remaining wait before the next shot. Starting at zero allows an
-# immediate first shot, with no initial delay when a run begins.
-var shot_cooldown := 0.0
+# The arena switches this off while an upgrade modal is being opened and
+# permanently once the run has a result. It blocks new attacks and freezes
+# the delayed follow-up cue below, so no sound or shot can belong to a run
+# that has already ended. Scene reload creates a new Player set to true.
+var combat_enabled := true
+
+# Seconds until the weapon's delayed follow-up sound (shotgun pump), or a
+# negative value when nothing is scheduled. It is counted down inside
+# _physics_process, which Godot stops while the tree is paused, and it is
+# destroyed with this node on Restart or Back to Title. That ties the cue to
+# this live Player and run instead of to a global timer that could outlive it.
+var follow_up_remaining: float = -1.0
+
+
+func _ready() -> void:
+	character_id = clampi(RunSession.selected_character, 0, CHARACTERS.count() - 1)
+	character = CHARACTERS.get_definition(character_id)
+	weapon = character.weapon
+	# Duplicate material before tinting: selecting a character must not
+	# recolor shared resources used by another scene or future instance.
+	var body_mesh := $MeshInstance3D as MeshInstance3D
+	var material := StandardMaterial3D.new()
+	material.albedo_color = character.body_color
+	body_mesh.material_override = material
+	_build_weapon_placeholder()
+
+
+func _build_weapon_placeholder() -> void:
+	# Rotate this pivot to aim, not the CharacterBody3D itself. The arena's
+	# camera is a child of Player and must not orbit whenever the mouse moves.
+	weapon_pivot = Node3D.new()
+	add_child(weapon_pivot)
+	weapon_pivot.position = Vector3(0, 0.95, 0)
+	weapon_mesh = MeshInstance3D.new()
+	# The box dimensions and color are presentation data on the weapon. Its
+	# local -Z axis is "forward" because look_at() points -Z at the target.
+	var shape := BoxMesh.new()
+	shape.size = weapon.model_size
+	var material := StandardMaterial3D.new()
+	material.albedo_color = weapon.model_color
+	shape.material = material
+	weapon_mesh.mesh = shape
+	weapon_pivot.add_child(weapon_mesh)
+	weapon_mesh.position.z = -shape.size.z * 0.5 - 0.3
 
 
 func _physics_process(delta: float) -> void:
-	# Read the four movement actions defined in project.godot.
-	# The resulting Vector2 uses X for left/right and Y for forward/back.
-	# Input.get_vector() limits the vector length to 1, which keeps
-	# diagonal movement at the same maximum speed as straight movement.
-	var input_direction := Input.get_vector(
-		"move_left", "move_right", "move_forward", "move_back"
-	)
-
-	# The arena floor lies on the X/Z plane. Map the input's Y component
-	# to world Z, where negative Z is forward. World Y is vertical and
-	# is handled separately by gravity.
+	# Input.get_vector() normalizes diagonal input. Map its Y axis to world
+	# Z because the arena is horizontal on X/Z, with world Y reserved for height.
+	var input_direction := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	velocity.x = input_direction.x * movement_speed
 	velocity.z = input_direction.y * movement_speed
-
-	# is_on_floor() reflects the floor contact recorded by the last
-	# move_and_slide() call. While airborne, apply the project's gravity.
-	# Multiplying by delta converts acceleration into a change in velocity
-	# for this physics step.
 	if not is_on_floor():
 		velocity += get_gravity() * delta
-
-	# Move using the current velocity and resolve collisions with the arena.
-	# move_and_slide() handles the physics timestep internally and updates
-	# contact information such as is_on_floor() for the next step.
 	move_and_slide()
 
-	# Read shooting after movement so every shot uses the latest position.
-	# The cooldown limits the firing rate independently of the frame rate.
-	# maxf() clamps the countdown at zero, and is_action_pressed() stays
-	# true while held. The shoot action is mapped to the left mouse button
-	# in project.godot, keeping the binding separate from this behavior.
-	shot_cooldown = maxf(0.0, shot_cooldown - delta)
-	if Input.is_action_pressed("shoot") and shot_cooldown <= 0.0:
-		_try_shoot()
-
-
-func _try_shoot() -> void:
-	# Mouse position is measured in viewport pixels. The helper projects
-	# it onto the arena plane and returns a world-space firing direction.
+	# Aim even between attacks. A direction of zero means the mouse ray
+	# has no useful intersection, so skip aiming/firing safely in that case.
 	var direction := _get_aim_direction(get_viewport().get_mouse_position())
-	# A zero direction means there was no valid target. In particular,
-	# clicking at the player's exact projected center must not create
-	# a stationary projectile or consume the firing cooldown.
-	if direction == Vector3.ZERO:
+	if direction != Vector3.ZERO:
+		weapon_pivot.look_at(weapon_pivot.global_position + direction, Vector3.UP)
+	if not combat_enabled:
 		return
-	# The player scene's capsule is 1.8 units tall, centered 0.9 units
-	# above its root. Fire from that center height toward the target.
-	# Center a symmetric fan around the mouse direction. With three shots,
-	# offsets are -12/0/+12 degrees. World-Y rotation keeps bullets level.
-	var count := get_projectile_count()
-	for index in range(count):
-		var offset := float(index) - float(count - 1) * 0.5
-		var angle := deg_to_rad(clampf(fan_spacing_degrees, 0.0, 20.0) * offset)
-		shot_requested.emit(global_position + Vector3.UP * 0.9, direction.rotated(Vector3.UP, angle), get_damage())
-	# Keep a small positive interval even if an Inspector value is zero
-	# or negative. This avoids treating an invalid interval as intentional.
+	_update_follow_up(delta)
+	shot_cooldown = maxf(0.0, shot_cooldown - delta)
+	if Input.is_action_pressed("shoot") and shot_cooldown <= 0.0 and direction != Vector3.ZERO:
+		_perform_attack(direction)
+
+
+func _update_follow_up(delta: float) -> void:
+	# Fire the pending mechanical cue once when its countdown crosses zero.
+	if follow_up_remaining < 0.0:
+		return
+	follow_up_remaining -= delta
+	if follow_up_remaining <= 0.0:
+		follow_up_remaining = -1.0
+		GameAudio.play_sfx(weapon.follow_up_sound)
+
+
+func _perform_attack(direction: Vector3) -> void:
+	# This method resolves one attack request, not the held-input cadence.
+	# Snapshot current damage/reach into signals, so an upgrade cannot change
+	# a projectile already in flight or an attack already being resolved.
+	var origin := global_position + Vector3.UP * 0.9
+	match weapon.attack_style:
+		WeaponDefinition.AttackStyle.MELEE_ARC:
+			melee_requested.emit(origin, direction, get_damage(), get_melee_reach(), weapon.arc_degrees, weapon.knockback)
+			# A quick blade rotation complements the arena's visible sector.
+			if weapon_tween != null and weapon_tween.is_valid():
+				weapon_tween.kill()
+			weapon_mesh.rotation.y = -PI / 3.0
+			weapon_tween = create_tween()
+			weapon_tween.tween_property(weapon_mesh, "rotation:y", PI / 3.0, 0.12)
+			weapon_tween.tween_property(weapon_mesh, "rotation:y", 0.0, 0.05)
+		_:
+			var count := get_projectile_count()
+			for index in range(count):
+				var angle := _projectile_angle(index, count)
+				shot_requested.emit(origin, direction.rotated(Vector3.UP, angle), get_damage(), weapon.projectile_lifetime)
+	# Exactly ONE attack sound per trigger, outside the pellet loop above:
+	# a five-pellet shotgun blast must not play five overlapping blasts.
+	GameAudio.play_sfx(weapon.attack_sound)
 	shot_cooldown = get_shot_interval()
+	# Schedule the optional pump/reload cue inside the existing cooldown.
+	# A fraction below 1.0 guarantees it lands before the next shot is
+	# allowed, even after fire-rate upgrades shorten the interval.
+	if weapon.follow_up_sound != &"":
+		follow_up_remaining = shot_cooldown * weapon.follow_up_delay_fraction
+
+
+func _projectile_angle(index: int, count: int) -> float:
+	# FAN_STEP (pistol) broadens a fan by spread_degrees per extra slot.
+	# FIXED_TOTAL (shotgun) adds density within a fixed total spread.
+	# A single projectile always flies straight ahead in either mode.
+	if count <= 1:
+		return 0.0
+	if weapon.spread_mode == WeaponDefinition.SpreadMode.FIXED_TOTAL:
+		return deg_to_rad(-weapon.spread_degrees * 0.5 + weapon.spread_degrees * float(index) / float(count - 1))
+	return deg_to_rad((float(index) - float(count - 1) * 0.5) * weapon.spread_degrees)
+
+
+func is_melee() -> bool:
+	return weapon.attack_style == WeaponDefinition.AttackStyle.MELEE_ARC
 
 
 func get_shot_interval() -> float:
-	# A rank shortens the interval by 20%. The absolute floor protects
-	# performance even if the Inspector base value is unusually small.
-	return maxf(0.08, shot_interval * pow(0.8, fire_rate_rank))
+	return _interval_at_rank(fire_rate_rank)
+
+
+func _interval_at_rank(rank: int) -> float:
+	# Weapon-specific multipliers and absolute floors bound attack speed.
+	# With the normal three choices, rank 3 is the maximum investment.
+	return maxf(weapon.minimum_interval, weapon.base_interval * pow(weapon.interval_multiplier_per_rank, rank))
 
 
 func get_projectile_count() -> int:
-	return mini(7, 1 + multishot_rank * 2)
+	if is_melee():
+		return 0
+	return _projectiles_at_rank(multishot_rank)
+
+
+func _projectiles_at_rank(rank: int) -> int:
+	return mini(weapon.max_projectiles, weapon.projectiles + rank * weapon.projectiles_per_rank)
+
+
+func get_melee_reach() -> float:
+	return weapon.melee_reach + weapon.reach_per_rank * multishot_rank
 
 
 func get_damage() -> int:
-	return maxi(1, base_damage) + damage_rank
+	return weapon.damage + damage_rank * weapon.damage_per_rank
 
 
 func get_weapon_level() -> int:
-	# Each accepted card raises the weapon level once, regardless of type.
 	return 1 + fire_rate_rank + multishot_rank + damage_rank
 
 
@@ -116,12 +191,32 @@ func get_upgrade_rank(upgrade: int) -> int:
 		Upgrade.FIRE_RATE: return fire_rate_rank
 		Upgrade.MULTISHOT: return multishot_rank
 		Upgrade.DAMAGE: return damage_rank
+	# Invalid IDs are treated as capped and rejected by apply_upgrade().
 	return MAX_UPGRADE_RANK
 
 
+func get_upgrade_name(upgrade: int) -> String:
+	return weapon.get_upgrade_name(upgrade)
+
+
+func get_upgrade_description(upgrade: int) -> String:
+	# Build previews from the same formulas used by attacks. Do not mutate
+	# ranks just to preview them: a menu redraw must never grant an upgrade.
+	match upgrade:
+		Upgrade.FIRE_RATE:
+			return "Attack interval: %.2fs -> %.2fs" % [get_shot_interval(), _interval_at_rank(fire_rate_rank + 1)]
+		Upgrade.MULTISHOT:
+			if is_melee():
+				return "Attack range: %.1f -> %.1f" % [get_melee_reach(), get_melee_reach() + weapon.reach_per_rank]
+			return "Projectiles: %d -> %d" % [get_projectile_count(), _projectiles_at_rank(multishot_rank + 1)]
+		Upgrade.DAMAGE:
+			return "Damage per hit: %d -> %d" % [get_damage(), get_damage() + weapon.damage_per_rank]
+	return ""
+
+
 func apply_upgrade(upgrade: int) -> bool:
-	# Validate again even though capped cards are disabled. The arena must
-	# consume a threshold only when a rank actually changed successfully.
+	# UI caps are not enough: validate at the gameplay boundary as well.
+	# Only a successful rank change lets the arena consume a milestone.
 	if get_upgrade_rank(upgrade) >= MAX_UPGRADE_RANK:
 		return false
 	match upgrade:
@@ -133,35 +228,18 @@ func apply_upgrade(upgrade: int) -> bool:
 
 
 func _get_aim_direction(mouse_position: Vector2) -> Vector3:
-	# Use the active camera registered with the viewport. The reusable
-	# Player scene itself does not require a camera child; arena.tscn
-	# supplies it. Return a safe value if used without an active camera.
+	# Project a camera ray onto the horizontal plane through capsule centers.
+	# This compensates for the tilted orthographic view while keeping every
+	# shot horizontal. The same direction drives a saber's angular hit test.
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return Vector3.ZERO
-
-	# Convert the mouse's 2D position into a ray through the 3D world.
-	# Intersect it with a horizontal plane at the capsule's center height.
-	# Enemies have the same height, so aiming at their center lines up
-	# with the projectile even though the camera views the arena at an angle.
 	var origin := global_position + Vector3.UP * 0.9
-	var aim_plane := Plane(Vector3.UP, origin.y)
-	# project_ray_origin() and project_ray_normal() work with the arena's
-	# orthographic camera as well as a perspective camera. Intersecting
-	# this ray with the plane compensates for the tilted camera view.
-	var target = aim_plane.intersects_ray(
-		camera.project_ray_origin(mouse_position),
-		camera.project_ray_normal(mouse_position)
+	var target = Plane(Vector3.UP, origin.y).intersects_ray(
+		camera.project_ray_origin(mouse_position), camera.project_ray_normal(mouse_position)
 	)
-	# Plane.intersects_ray() can return null for a parallel ray or an
-	# intersection behind its origin. The caller treats this as no shot.
 	if target == null:
 		return Vector3.ZERO
-	# Subtract the source from the target to obtain the aiming vector.
-	# Explicitly clear Y so projectiles remain horizontal, then reject
-	# an almost-zero vector before normalizing it to unit length.
 	var direction: Vector3 = target - origin
 	direction.y = 0.0
-	if direction.length_squared() < 0.001:
-		return Vector3.ZERO
-	return direction.normalized()
+	return direction.normalized() if direction.length_squared() >= 0.001 else Vector3.ZERO

@@ -25,6 +25,10 @@ func _ready() -> void:
 	# these methods immediately; a mouse or keyboard activation does.
 	restart_button.pressed.connect(_restart)
 	title_button.pressed.connect(_back_to_title)
+	# Hover and arrow-key focus blips. GameAudio processes Always, like this
+	# modal, so they work while the arena below is paused. The victory or
+	# defeat stinger is played by arena.gd, which decides the outcome.
+	GameAudio.connect_ui_sounds(self)
 
 
 func show_result(victory: bool, elapsed: float, kills: int) -> void:
@@ -49,11 +53,15 @@ func show_result(victory: bool, elapsed: float, kills: int) -> void:
 
 func _restart() -> void:
 	# Use the shared transition method, requesting a fresh current scene.
+	# UI sounds are not "gameplay" sounds, so the new arena's cleanup
+	# (GameAudio.stop_gameplay_sfx) lets this click finish.
+	GameAudio.play_sfx(&"ui_confirm")
 	_change_scene(true)
 
 
 func _back_to_title() -> void:
 	# The false argument selects the title screen instead of a reload.
+	GameAudio.play_sfx(&"ui_back")
 	_change_scene(false)
 
 

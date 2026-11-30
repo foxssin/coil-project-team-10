@@ -18,6 +18,12 @@ func _ready() -> void:
 	# bind() supplies the ID when a button's argument-free pressed fires.
 	for index in range(choices.size()):
 		choices[index].pressed.connect(_choose.bind(index))
+	# Hover/arrow-key blips only. present() redraws the cards and calls
+	# grab_focus() programmatically, which GameAudio deliberately ignores,
+	# so re-presenting after a burst of milestones makes no extra noise.
+	# The unlock jingle and the accepted-choice sound are played by
+	# arena.gd, which owns pausing and validates the choice.
+	GameAudio.connect_ui_sounds(self)
 
 
 func present(player: Node, milestone: int) -> void:
@@ -26,19 +32,14 @@ func present(player: Node, milestone: int) -> void:
 	# keyboard navigation work while gameplay below the modal is paused.
 	selection_submitted = false
 	milestone_label.text = "%d kills reached!\nChoose one upgrade. The run is paused." % milestone
-	var next_interval := maxf(0.08, player.get_shot_interval() * 0.8)
-	var details: Array[String] = [
-		"20%% shorter shot interval: %.2fs -> %.2fs" % [player.get_shot_interval(), next_interval],
-		"Two more projectiles: %d -> %d" % [player.get_projectile_count(), mini(7, player.get_projectile_count() + 2)],
-		"One more damage per bullet: %d -> %d" % [player.get_damage(), player.get_damage() + 1]
-	]
-	var names := ["FIRE RATE", "MULTISHOT", "DAMAGE"]
+	# Player supplies weapon-specific names and previews from its actual
+	# formulas. The middle card is Long Reach for the saber, never Multishot.
 	var first_available: Button
 	for index in range(choices.size()):
 		var rank: int = player.get_upgrade_rank(index)
 		choices[index].disabled = rank >= player.MAX_UPGRADE_RANK
-		var description := "MAXED OUT" if choices[index].disabled else details[index]
-		choices[index].text = "%s  [%d/%d]\n%s" % [names[index], rank, player.MAX_UPGRADE_RANK, description]
+		var description: String = "MAXED OUT" if choices[index].disabled else player.get_upgrade_description(index)
+		choices[index].text = "%s  [%d/%d]\n%s" % [player.get_upgrade_name(index), rank, player.MAX_UPGRADE_RANK, description]
 		if first_available == null and not choices[index].disabled:
 			first_available = choices[index]
 	show()

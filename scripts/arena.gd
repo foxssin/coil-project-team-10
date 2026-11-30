@@ -6,28 +6,22 @@ extends Node3D
 # creates a separate node hierarchy from a PackedScene whenever needed.
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const BULLET_SCENE := preload("res://scenes/bullet.tscn")
-
-# Reuse the enemy script's named enum instead of repeating numeric IDs.
-const ENEMY_TYPES := preload("res://scripts/enemy.gd")
 const UPGRADE_MILESTONES := [20, 50, 90]
+const MELEE_SLASH := preload("res://scripts/melee_slash.gd")
 
 # The crosshair texture is 32 by 32 pixels. Its center will be used as
 # the cursor hotspot, which is the exact point reported as mouse position.
 const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 
-# Seconds between later arrivals from the same side. Each side has its
-# own timer, so changing this value affects four independent streams.
-# @export exposes these tuning values in the Arena node's Inspector.
-@export var spawn_interval: float = 4.0
+# Seconds between global arrivals. The previous four streams each used
+# 4.0 seconds; one 1.0-second stream preserves their combined spawn rate.
+# @export exposes tuning values in the Arena node's Inspector.
+@export var spawn_interval: float = 1.0
 
-# Delay before the first enemy arrives from the first side (west).
+# Delay before the first arrival at a randomly selected marker.
 @export var initial_spawn_delay: float = 1.0
 
-# Additional first-spawn delay for each following side. With defaults,
-# west/north/east/south start after 1/2/3/4 seconds respectively.
-@export var side_spawn_offset: float = 1.0
-
-# Limit the total number of live enemy nodes across all four sides.
+# Limit the total number of live enemy nodes across all twelve points.
 # Spawning resumes when enemies die or are removed for being far away.
 @export var max_enemies: int = 80
 
@@ -37,13 +31,20 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @export var survival_duration: float = 300.0
 
 # Increase difficulty every 30 seconds. Each new level multiplies the
-# base interval by 0.85: 4.0 -> 3.4 -> 2.89 seconds. Clamp interval and
+# base interval by 0.85: 1.0 -> 0.85 -> 0.7225 seconds. Clamp interval and
 # level so Endless mode cannot create an unbounded spawn rate.
 # This changes arrival frequency; the existing enemy speed stays intact.
 @export var difficulty_step_seconds: float = 30.0
 @export var spawn_interval_multiplier: float = 0.85
-@export var minimum_spawn_interval: float = 0.75
+@export var minimum_spawn_interval: float = 0.1875
 @export var max_difficulty_level: int = 12
+
+# Per-map rules: which enemy variants arrive at which run time, and the
+# optional arena music cue. The default Desert Dunes data reproduces the
+# previous hardcoded mixture exactly (Walkers only, Runners from 60 s,
+# Tanks from 120 s). Assign another MapDefinition in the Inspector of an
+# inherited arena scene to build a new map without editing this script.
+@export var map: MapDefinition = preload("res://data/maps/desert_dunes.tres")
 
 # Cache the nodes used throughout the run. @onready waits until the
 # children are available, immediately before Godot calls _ready().
@@ -58,6 +59,8 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @onready var game_over: Control = $GameUI/GameOver
 @onready var hud: Control = $GameUI/RunHUD
 @onready var upgrade_menu: Control = $GameUI/UpgradeMenu
+@onready var spawn_timer: Timer = $SpawnTimer
+@onready var effects: Node3D = $Effects
 
 # Track how many thresholds were consumed, not just the latest kill count.
 # Several kills in one physics step may cross a threshold together; the
@@ -66,7 +69,7 @@ var upgrades_claimed: int = 0
 var upgrade_pending := false
 var spawn_rng := RandomNumberGenerator.new()
 
-# RunSession persists only the mode choice. Store statistics here so a
+# RunSession persists mode and character choices. Store statistics here so a
 # reloaded Arena begins with zero elapsed time, zero kills and level 1.
 # Cache the mode at startup so the current run cannot change modes later.
 var is_survival := false
@@ -78,40 +81,38 @@ var difficulty_level: int = 1
 # Reloading the arena creates a new instance with this reset to false.
 var run_finished := false
 
-# Keep the timers in the same order as the SpawnPoints children:
-# west = 0, north = 1, east = 2, south = 3. The side index links them.
-var spawn_timers: Array[Timer] = []
+# A single global schedule replaces four per-side schedules. Base 1.0s
+# and minimum 0.1875s preserve the old total rates (4.0/4 and 0.75/4).
+# Remember the last marker to avoid consecutive spawns at the same point.
+var last_spawn_index: int = -1
 
 
 func _ready() -> void:
+	# Player._ready() has already applied the persistent character choice.
+	# Statistics and ranks remain local and are reset by scene reload.
 	spawn_rng.randomize()
 	upgrade_menu.upgrade_chosen.connect(_on_upgrade_chosen)
-	# Initialize the HUD before the first frame: Survival starts at 05:00,
-	# while Endless starts at 00:00. Autoloads exist before normal scenes.
 	is_survival = RunSession.selected_mode == RunSession.Mode.SURVIVAL
 	_update_hud()
-	# Replace the normal arrow with a crosshair during gameplay. The
-	# (16, 16) hotspot puts the actual aiming point at the texture's center.
 	Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
-
-	# The player calculates where to shoot and emits a signal. The arena
-	# receives its origin/direction and owns the projectile it creates.
 	player.shot_requested.connect(_spawn_bullet)
+	player.melee_requested.connect(_perform_melee)
+	spawn_points.update_positions(camera, player.global_position.y)
 
-	# Create one timer per marker. one_shot stops each timer on timeout;
-	# _spawn_enemy() manually restarts it with the regular spawn interval.
-	# This allows the first delay to differ from all subsequent delays.
-	for index in range(spawn_points.get_child_count()):
-		var timer := Timer.new()
-		timer.one_shot = true
-		add_child(timer)
-		# bind(index) appends this side's index to the signal callback.
-		# timeout itself has no arguments, so the callback receives only index.
-		timer.timeout.connect(_spawn_enemy.bind(index))
-		spawn_timers.append(timer)
-		# Clamp the delay above zero so an invalid Inspector value cannot
-		# accidentally use Timer.start()'s default interval behavior.
-		timer.start(maxf(0.1, initial_spawn_delay + index * side_spawn_offset))
+	# One-shot mode lets each arrival schedule its next interval from the
+	# current difficulty. More markers change direction variety, not volume.
+	spawn_timer.timeout.connect(_spawn_enemy)
+	spawn_timer.start(maxf(0.1, initial_spawn_delay))
+
+	# GameAudio is an autoload, so it survives this scene. Cut stingers or
+	# enemy sounds left over from a previous run (Restart reloads this scene
+	# while a result stinger may still be ringing), then hand the music over:
+	# the title theme fades out unless this map requests its own cue.
+	GameAudio.stop_gameplay_sfx()
+	if map != null and map.music_cue != &"":
+		GameAudio.play_music(map.music_cue)
+	else:
+		GameAudio.stop_music(0.6)
 
 
 func _process(delta: float) -> void:
@@ -121,6 +122,7 @@ func _process(delta: float) -> void:
 	if run_finished or upgrade_pending:
 		return
 	elapsed_time += delta
+	spawn_points.update_positions(camera, player.global_position.y)
 	if is_survival:
 		# Clamp to the exact limit to avoid a result just above five minutes
 		# caused by the last frame crossing the deadline.
@@ -143,6 +145,7 @@ func _update_hud() -> void:
 	# remains the single source of truth for statistics and the time limit.
 	hud.update_run(is_survival, elapsed_time, kill_count, difficulty_level, maxf(0.1, survival_duration))
 	hud.update_weapon(player.get_weapon_level(), _next_upgrade_threshold(), kill_count)
+	hud.update_character(player.character.display_name, player.weapon.display_name)
 
 
 func _get_spawn_interval() -> float:
@@ -154,107 +157,96 @@ func _get_spawn_interval() -> float:
 	return maxf(maxf(0.1, minimum_spawn_interval), scaled)
 
 
-func _spawn_enemy(side: int) -> void:
-	# Ignore any timeout delivered after the run has already ended.
+func _spawn_enemy() -> void:
 	if run_finished:
 		return
 	if upgrade_pending:
-		# A timeout can arrive during the short deferred-opening window.
-		# Keep this side scheduled rather than permanently losing its timer.
-		spawn_timers[side].start(0.1)
+		# Preserve a pending timeout during deferred upgrade opening.
+		spawn_timer.start(0.1)
+		return
+	spawn_timer.start(_get_spawn_interval())
+	if enemies.get_child_count() >= max_enemies or spawn_points.get_child_count() == 0:
 		return
 
-	# Restart this side even when the population cap has been reached.
-	# The cap avoids unbounded growth if a player survives for a long time.
-	# Use the latest difficulty for this side's next arrival. Do not reset
-	# all timers at a level boundary: that would remove their stagger.
-	spawn_timers[side].start(_get_spawn_interval())
-	if enemies.get_child_count() >= max_enemies:
-		return
-
-	# Assign the target and connect the contact signal before add_child().
-	# Adding the enemy to an active scene runs its _ready() method.
-	# Set global_position afterward, once the enemy is inside the tree.
+	# Choose a marker uniformly except the one used immediately before.
+	# Typed variants and their time-based mixture remain independent of it.
+	var index := _choose_spawn_index()
+	last_spawn_index = index
 	var enemy := ENEMY_SCENE.instantiate()
-	enemy.kind = _choose_enemy_kind(spawn_rng.randf())
+	enemy.definition = _choose_enemy_definition(spawn_rng.randf())
 	enemy.player = player
 	enemy.player_touched.connect(_on_player_touched)
-	# take_hit() emits defeated once; distance-based despawning does not.
-	# Only actual kills should increase the run's score.
 	enemy.defeated.connect(_on_enemy_defeated)
 	enemies.add_child(enemy)
-	enemy.global_position = _get_spawn_position(side)
+	enemy.global_position = _get_spawn_position(index)
 
 
-func _choose_enemy_kind(roll: float) -> int:
+func _choose_spawn_index() -> int:
+	var count := spawn_points.get_child_count()
+	if count <= 1:
+		return 0
+	if last_spawn_index < 0:
+		return spawn_rng.randi_range(0, count - 1)
+	# Draw from one fewer entry, then skip the excluded index. This avoids
+	# retry loops and gives every other marker the same probability.
+	var index := spawn_rng.randi_range(0, count - 2)
+	return index + 1 if index >= last_spawn_index else index
+
+
+func _choose_enemy_definition(roll: float) -> EnemyDefinition:
 	# Mix variants using active run time, which freezes during upgrades.
-	# Walkers remain present in every stage. Before 60s: only Walkers.
-	# 60-120s: 30% Runners. After 120s: 20% Tanks, 35% Runners, 45% Walkers.
-	if elapsed_time >= 120.0:
-		if roll < 0.2:
-			return ENEMY_TYPES.Kind.TANK
-		if roll < 0.55:
-			return ENEMY_TYPES.Kind.RUNNER
-	elif elapsed_time >= 60.0 and roll < 0.3:
-		return ENEMY_TYPES.Kind.RUNNER
-	return ENEMY_TYPES.Kind.WALKER
+	# The timeline now lives in the MapDefinition's spawn stages. For Desert
+	# Dunes: before 60s only Walkers; 60-120s 30% Runners; after 120s 20%
+	# Tanks, 35% Runners, 45% Walkers. Null makes the enemy a Walker.
+	if map == null:
+		return null
+	return map.choose_enemy(elapsed_time, roll)
 
 
-func _get_spawn_position(side: int) -> Vector3:
-	# Preserve the four original placeholder offsets, but center them on
-	# the moving player so enemies keep arriving from all four directions.
-	# marker.position is treated as an offset, not a fixed world location.
-	# This assumes SpawnPoints remains unrotated and unscaled, as authored.
-	var marker := spawn_points.get_child(side) as Marker3D
-	var spawn_position := player.global_position + marker.position
-	spawn_position.y = player.global_position.y
-
-	# A wide window can expose a position that was off-screen at 16:9.
-	# If necessary, push that spawn beyond the corresponding screen edge.
-	# unproject_position() converts a world point into viewport pixels.
-	# Add 0.9 because the capsule center is above its ground-level root.
-	var screen_position := camera.unproject_position(spawn_position + Vector3.UP * 0.9)
-	var screen_size := get_viewport().get_visible_rect().size
-
-	# Include a 64-pixel margin around the viewport in the unsafe area.
-	# This prevents a capsule from appearing partially at a screen edge.
-	var safe_rect := Rect2(Vector2(-64, -64), screen_size + Vector2(128, 128))
-	if safe_rect.has_point(screen_position):
-		# Change only the coordinate corresponding to this spawn side.
-		# The other coordinate retains the marker's projected position.
-		match side:
-			0: screen_position.x = -80.0
-			1: screen_position.y = -80.0
-			2: screen_position.x = screen_size.x + 80.0
-			3: screen_position.y = screen_size.y + 80.0
-
-		# Convert that adjusted screen position back into a world position.
-		# A horizontal plane at capsule-center height intersects the camera
-		# ray at the place where the enemy's center should appear.
-		var plane := Plane(Vector3.UP, spawn_position.y + 0.9)
-		var intersection = plane.intersects_ray(
-			camera.project_ray_origin(screen_position),
-			camera.project_ray_normal(screen_position)
-		)
-		# No intersection is possible for a parallel ray or a hit behind
-		# the ray origin. In that case keep the original marker-based value.
-		if intersection != null:
-			# Convert capsule-center height back to the enemy root position.
-			spawn_position = intersection - Vector3.UP * 0.9
-	return spawn_position
+func _get_spawn_position(index: int) -> Vector3:
+	# The helper projects a jittered screen-edge point through the camera.
+	# Keep projection math separate from enemy creation and difficulty.
+	return spawn_points.get_spawn_position(index, camera, player.global_position.y, spawn_rng)
 
 
-func _spawn_bullet(origin: Vector3, direction: Vector3, damage: int = 1) -> void:
-	# A shot signal must not create new projectiles after Game Over.
+func _spawn_bullet(origin: Vector3, direction: Vector3, damage: int = 1, lifetime: float = 2.0) -> void:
 	if run_finished or upgrade_pending:
 		return
-	# direction was normalized by the player. Parenting to Bullets keeps
-	# the shot independent of later player movement or camera movement.
+	# Shotgun pellets use the existing cyan visuals and collision sweep,
+	# but expire quickly to limit their range. Each pellet can damage one
+	# enemy; different pellets may legitimately hit the same Tank.
 	var bullet := BULLET_SCENE.instantiate()
 	bullet.direction = direction
 	bullet.damage = damage
+	bullet.lifetime = lifetime
 	bullets.add_child(bullet)
 	bullet.global_position = origin
+
+
+func _perform_melee(origin: Vector3, direction: Vector3, damage: int, reach: float, arc: float, push: float) -> void:
+	if run_finished or upgrade_pending:
+		return
+	# Use one angular/distance test per living enemy, once per swing.
+	# Animation is visual only, so lingering in the slash never adds hits.
+	var slash := MELEE_SLASH.new()
+	effects.add_child(slash)
+	slash.configure(origin, direction, reach, arc)
+	var minimum_dot := cos(deg_to_rad(arc * 0.5))
+	for enemy in enemies.get_children():
+		if enemy.is_dead or absf(enemy.global_position.y - player.global_position.y) > 1.0:
+			continue
+		var offset: Vector3 = enemy.global_position - player.global_position
+		offset.y = 0.0
+		if offset.length_squared() > reach * reach:
+			continue
+		var away := offset.normalized()
+		if offset.length_squared() > 0.001 and direction.dot(away) < minimum_dot:
+			continue
+		enemy.take_hit(damage)
+		# Surviving targets retreat briefly; dead targets keep their squash.
+		# Continue the whole swing even if one kill queues an upgrade menu.
+		if not enemy.is_dead:
+			enemy.apply_knockback(away, push)
 
 
 func _on_player_touched() -> void:
@@ -285,7 +277,10 @@ func _check_upgrade_threshold() -> void:
 	var threshold := _next_upgrade_threshold()
 	if threshold > 0 and kill_count >= threshold:
 		# Set the guard now; pause/open outside the active physics callback.
+		# Disarm the player too: until the deferred pause applies, a shot in
+		# this frame would be rejected here but could still play its sound.
 		upgrade_pending = true
+		player.combat_enabled = false
 		_open_upgrade.call_deferred()
 
 
@@ -296,6 +291,9 @@ func _open_upgrade() -> void:
 		return
 	Input.set_custom_mouse_cursor(null)
 	get_tree().paused = true
+	# GameAudio processes Always, so this jingle plays although the tree is
+	# paused. It plays once per opening, not on every menu redraw.
+	GameAudio.play_sfx(&"upgrade_unlock")
 	upgrade_menu.present(player, _next_upgrade_threshold())
 
 
@@ -307,6 +305,8 @@ func _on_upgrade_chosen(upgrade: int) -> void:
 		upgrade_menu.present(player, _next_upgrade_threshold())
 		return
 	upgrades_claimed += 1
+	# Confirm only accepted choices; a rejected/capped click stays silent.
+	GameAudio.play_sfx(&"upgrade_choose")
 	_update_hud()
 	var next_threshold := _next_upgrade_threshold()
 	if next_threshold > 0 and kill_count >= next_threshold:
@@ -316,6 +316,7 @@ func _on_upgrade_chosen(upgrade: int) -> void:
 		return
 	upgrade_menu.hide()
 	upgrade_pending = false
+	player.combat_enabled = true
 	Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
 	get_tree().paused = false
 
@@ -327,6 +328,9 @@ func _finish_run(victory: bool) -> void:
 		return
 	run_finished = true
 	upgrade_pending = false
+	# Permanently disarm this run's player: no more shots, and a pending
+	# shotgun pump is frozen so it can never sound over the result screen.
+	player.combat_enabled = false
 	upgrade_menu.hide()
 	# call_deferred() schedules the method outside the active physics
 	# callback, rather than changing the paused state inside an area query.
@@ -337,13 +341,16 @@ func _finish_run(victory: bool) -> void:
 
 func _show_result(victory: bool) -> void:
 	# Stop the spawn schedule explicitly before pausing the scene tree.
-	for timer in spawn_timers:
-		timer.stop()
+	spawn_timer.stop()
 	# Menu interaction uses the normal arrow, not the aiming crosshair.
 	Input.set_custom_mouse_cursor(null)
 	# Reuse the existing modal for defeat and victory. It formats the
 	# final statistics and focuses Restart after becoming visible.
 	game_over.show_result(victory, elapsed_time, kill_count)
+	# One result stinger per run (the run_finished guard ensures this method
+	# runs once). Fade any map music so the stinger is clearly audible.
+	GameAudio.stop_music(0.3)
+	GameAudio.play_sfx(&"victory" if victory else &"defeat")
 
 	# The arena, player, enemies and bullets inherit pausable processing.
 	# GameOver is configured as Always in game_over.tscn, so its buttons

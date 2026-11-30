@@ -74,6 +74,7 @@ func _configure_variant() -> void:
 
 	# Preserve the existing emission flash and give each type a base color.
 	# Fall back safely if a future scene revision removes the material.
+	# Duplicate material once, so that only the hit enemy blinks
 	var source := mesh.get_active_material(0) as StandardMaterial3D
 	hit_material = source.duplicate() if source != null else StandardMaterial3D.new()
 	hit_material.albedo_color = color
@@ -125,6 +126,7 @@ func take_hit(damage: int = 1) -> void:
 	# Contact callbacks are also protected by is_dead in the meantime.
 	$ContactArea.set_deferred("monitoring", false)
 	defeated.emit()
+	# Short visual hit feedback before removal
 	_play_hit_feedback(true)
 
 
@@ -138,6 +140,8 @@ func _play_hit_feedback(lethal: bool) -> void:
 	hit_material.emission_energy_multiplier = 4.0
 	hit_tween = create_tween()
 	if lethal:
+		# Upset (compress) it until it is short and wide/flat, while it is
+		# glowing white-hot.tet
 		hit_tween.tween_property(mesh, "scale", Vector3(1.35, 0.5, 1.35), 0.08)
 		hit_tween.tween_callback(queue_free)
 	else:

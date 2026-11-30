@@ -25,6 +25,9 @@ var player: Node3D
 # Track death separately to reject hits or contact during that delay.
 var is_dead := false
 
+# Reference to the mesh for visual hit feedback (hit flash & squash).
+@onready var mesh: MeshInstance3D = $MeshInstance3D
+
 
 func _ready() -> void:
 	# Only the player's physics layer is monitored by this contact area.
@@ -79,7 +82,29 @@ func take_hit() -> void:
 	# react immediately, while actual removal is deferred by queue_free().
 	is_dead = true
 	defeated.emit()
+	
+	# Kurzes visuelles Treffer-Feedback vor dem Entfernen
+	await _play_death_flash()
 	queue_free()
+
+
+func _play_death_flash() -> void:
+	if not is_instance_valid(mesh):
+		return
+		
+	# Material einmalig duplizieren, damit nur dieser getroffene Gegner blinkt
+	var mat := mesh.get_active_material(0)
+	if mat:
+		var flash_mat: StandardMaterial3D = mat.duplicate()
+		flash_mat.emission_enabled = true
+		flash_mat.emission = Color.WHITE
+		flash_mat.emission_energy_multiplier = 4.0
+		mesh.set_surface_override_material(0, flash_mat)
+	
+	# Kurz breit/flach stauchen, während er weiß leuchtet
+	var tween := create_tween()
+	tween.tween_property(mesh, "scale", Vector3(1.35, 0.5, 1.35), 0.08)
+	await tween.finished
 
 
 func _on_body_entered(body: Node3D) -> void:

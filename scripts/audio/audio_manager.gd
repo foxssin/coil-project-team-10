@@ -27,9 +27,29 @@ extends Node
 #
 # CACHING
 # Every SFX is rendered once in _ready() and cached as an AudioStreamWAV.
-# The 16 s title loop is rendered on a WorkerThreadPool thread so the first
-# frame is not delayed; play_music() calls made before it is ready are
-# remembered and start automatically when the render finishes.
+# The music loops (16 s title, 57.6 s arena theme) are rendered on
+# WorkerThreadPool threads so the first frame is not delayed. Startup
+# prefetch renders them ONE AT A TIME in SoundBank.MUSIC_CUES order (title
+# first), so at most one background render competes with the game; a scene
+# that asks for a cue that is not even queued yet starts it immediately.
+# play_music() calls made before a cue is ready are remembered and start
+# automatically when the render finishes. Cached music costs about 3.2 MB
+# (16-bit mono PCM: 0.7 MB title + 2.5 MB arena) and is never re-rendered.
+#
+# MUSIC OWNERSHIP (one player, no stale playback)
+# _current_cue is the cue the game currently WANTS. A render that finishes
+# for any other cue (the player went back to the title, or a result screen
+# called stop_music) is cached but never started. Every play/stop also
+# bumps _music_generation, and a fade-out only stops the player if no newer
+# request happened meanwhile, so an old fade can never silence new music.
+#
+# MUSIC GAIN = fade + duck (both in dB, added onto the player volume)
+#   fade  short fade-in on every start (no click when a loop begins on a
+#         non-zero sample) and the fade-out of stop_music()
+#   duck  a temporary dip while the upgrade modal pauses the run, so the
+#         unlock jingle and menu blips stand out; the music keeps running
+# The two are tweened separately, so a fade never cancels a duck or the
+# other way round. A new cue (scene change) always starts un-ducked.
 #
 # POLYPHONY
 # A fixed pool of VOICE_COUNT AudioStreamPlayers on the SFX bus plays all
@@ -47,6 +67,12 @@ const DEFAULT_MUSIC_VOLUME := 0.45
 const DEFAULT_SFX_VOLUME := 0.8
 # Volume the music fades toward before stopping (effectively silent).
 const FADE_FLOOR_DB := -40.0
+# Fade-in applied to every music start; too short to hear as a fade.
+const MUSIC_FADE_IN_SECONDS := 0.05
+# Upgrade-modal duck: depth and ramp times (down fast, back up gently).
+const MUSIC_DUCK_DB := -8.0
+const MUSIC_DUCK_IN_SECONDS := 0.15
+const MUSIC_DUCK_OUT_SECONDS := 0.4
 
 # Navigation actions that may voice a focus change (see _input()).
 const NAVIGATION_ACTIONS := [&"ui_up", &"ui_down", &"ui_left", &"ui_right", &"ui_focus_next", &"ui_focus_prev"]
@@ -60,15 +86,27 @@ var sfx_volume: float = DEFAULT_SFX_VOLUME: set = set_sfx_volume
 # was full and does not steal, "stolen" means an older voice was restarted,
 # "dropped" means every voice was busy with higher-priority sounds.
 var stats := {"played": 0, "throttled": 0, "voice_limited": 0, "stolen": 0, "dropped": 0, "unknown": 0}
+# Music diagnostics for the validation scripts: how many times a music
+# stream actually started, the worker render time per cue, and the
+# Time.get_ticks_msec() at which each cue became playable.
+var music_start_count: int = 0
+var music_render_msec: Dictionary = {}  # StringName -> int
+var music_ready_msec: Dictionary = {}   # StringName -> int
 
 var _sfx_streams: Dictionary = {}      # StringName -> AudioStreamWAV
 var _music_streams: Dictionary = {}    # StringName -> AudioStreamWAV (looping)
 var _music_tasks: Dictionary = {}      # StringName -> WorkerThreadPool task ID
-var _music_results: Dictionary = {}    # StringName -> PackedByteArray, filled by workers
+var _music_results: Dictionary = {}    # StringName -> {"pcm", "msec"}, filled by workers
+var _music_failed: Dictionary = {}     # StringName -> true; prefetch skips these
 var _results_mutex := Mutex.new()
 var _music_player: AudioStreamPlayer
-var _music_tween: Tween
+var _music_tween: Tween                # fade-in / fade-out (owns _fade_db)
+var _duck_tween: Tween                 # upgrade duck (owns _duck_db)
 var _current_cue: StringName = &""
+var _music_generation: int = 0
+var _fade_db: float = 0.0
+var _duck_db: float = 0.0
+var _music_ducked := false
 
 # Parallel arrays describing the voice pool.
 var _voices: Array[AudioStreamPlayer] = []
@@ -107,14 +145,16 @@ func _ready() -> void:
 		var pcm := Synth.to_pcm16(SoundBank.render_sfx(id))
 		_sfx_streams[id] = Synth.make_stream(pcm, false)
 
-	# Start the long music render immediately in the background.
-	for cue in SoundBank.MUSIC_CUES:
-		_start_music_render(cue)
+	# Start the music renders in the background, one cue at a time (title
+	# first); _process() queues the next cue when one finishes.
+	_prefetch_next_music()
 
 
 func _exit_tree() -> void:
-	# Never leave a worker running past the autoload (e.g. quitting during
-	# the first second); waiting also releases the task IDs cleanly.
+	# Never leave a worker running past the autoload; waiting also releases
+	# the task IDs cleanly. Quitting within the first few seconds therefore
+	# waits for the remaining part of the arena-loop render (renders cannot
+	# be interrupted half-way; the validation report lists the measured time).
 	for task_id in _music_tasks.values():
 		WorkerThreadPool.wait_for_task_completion(task_id)
 	_music_tasks.clear()
@@ -129,16 +169,23 @@ func _process(_delta: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(task_id)
 		_music_tasks.erase(cue)
 		_results_mutex.lock()
-		var pcm: PackedByteArray = _music_results.get(cue, PackedByteArray())
+		var result: Dictionary = _music_results.get(cue, {})
 		_music_results.erase(cue)
 		_results_mutex.unlock()
+		var pcm: PackedByteArray = result.get("pcm", PackedByteArray())
 		if pcm.is_empty():
+			_music_failed[cue] = true
 			push_warning("GameAudio: music cue %s rendered no samples." % cue)
 			continue
 		_music_streams[cue] = Synth.make_stream(pcm, true)
-		# Start it now if a scene asked for this cue while it was rendering.
+		music_render_msec[cue] = int(result.get("msec", 0))
+		music_ready_msec[cue] = Time.get_ticks_msec()
+		# Start it now only if a scene asked for THIS cue while it was
+		# rendering and still wants it. A late result for a cue the game has
+		# moved away from stays cached and silent (see MUSIC OWNERSHIP).
 		if _current_cue == cue and not _music_player.playing:
 			_start_music_stream(_music_streams[cue])
+	_prefetch_next_music()
 	if _music_tasks.is_empty():
 		set_process(false)
 
@@ -213,8 +260,12 @@ func play_music(cue: StringName) -> void:
 	if cue == _current_cue and (_music_player.playing or _music_tasks.has(cue)):
 		return
 	_current_cue = cue
+	_music_generation += 1
 	_kill_music_tween()
+	# A new cue means a new scene: never carry an upgrade duck into it.
+	_reset_music_duck()
 	_music_player.stop()
+	_set_music_fade_db(0.0)
 	if _music_streams.has(cue):
 		_start_music_stream(_music_streams[cue])
 	elif not _music_tasks.has(cue):
@@ -224,18 +275,48 @@ func play_music(cue: StringName) -> void:
 
 func stop_music(fade_seconds: float = 0.4) -> void:
 	_current_cue = &""
+	_music_generation += 1
 	_kill_music_tween()
 	if not _music_player.playing:
+		_set_music_fade_db(0.0)
 		return
 	if fade_seconds <= 0.0:
 		_music_player.stop()
-		_music_player.volume_db = 0.0
+		_set_music_fade_db(0.0)
 		return
 	# The tween belongs to this Always-processing node, so it also runs
 	# while the arena is paused (e.g. a result screen fading map music).
+	# It starts from the current fade level, so calling stop_music() again
+	# during a fade (or a fade-in) continues smoothly instead of jumping.
+	# The callback carries this request's generation: if play_music() or
+	# another stop_music() happens first, the old callback does nothing.
 	_music_tween = create_tween()
-	_music_tween.tween_property(_music_player, "volume_db", FADE_FLOOR_DB, fade_seconds)
-	_music_tween.tween_callback(_finish_fade_out)
+	_music_tween.tween_method(_set_music_fade_db, _fade_db, FADE_FLOOR_DB, fade_seconds)
+	_music_tween.tween_callback(_finish_fade_out.bind(_music_generation))
+
+
+func set_music_ducked(ducked: bool) -> void:
+	# Called by arena.gd when the upgrade modal opens (true) and when play
+	# resumes (false). The music keeps playing underneath at a lower level.
+	# Repeated calls with the same value (a burst of milestones re-presenting
+	# the modal) do nothing.
+	if ducked == _music_ducked:
+		return
+	_music_ducked = ducked
+	_kill_duck_tween()
+	var target := MUSIC_DUCK_DB if ducked else 0.0
+	if not is_inside_tree():
+		# No SceneTree for a tween (e.g. during shutdown): apply directly.
+		_set_music_duck_db(target)
+		return
+	# Always-processing node: the ramp runs although the tree is paused.
+	_duck_tween = create_tween()
+	_duck_tween.tween_method(_set_music_duck_db, _duck_db, target,
+		MUSIC_DUCK_IN_SECONDS if ducked else MUSIC_DUCK_OUT_SECONDS)
+
+
+func is_music_ducked() -> bool:
+	return _music_ducked
 
 
 func is_music_playing(cue: StringName = &"") -> bool:
@@ -256,23 +337,72 @@ func get_music_stream(cue: StringName) -> AudioStreamWAV:
 	return _music_streams.get(cue, null)
 
 
-func _finish_fade_out() -> void:
+func _finish_fade_out(generation: int) -> void:
+	# Ignore a fade that a newer play_music()/stop_music() has superseded.
+	if generation != _music_generation:
+		return
 	_music_player.stop()
-	_music_player.volume_db = 0.0
+	_set_music_fade_db(0.0)
 
 
 func _kill_music_tween() -> void:
+	# Only stops the running fade; callers decide which level to continue
+	# from (stop_music fades from wherever the old fade was).
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
 	_music_tween = null
+
+
+func _kill_duck_tween() -> void:
+	if _duck_tween != null and _duck_tween.is_valid():
+		_duck_tween.kill()
+	_duck_tween = null
+
+
+func _reset_music_duck() -> void:
+	_kill_duck_tween()
+	_music_ducked = false
+	_set_music_duck_db(0.0)
+
+
+func _set_music_fade_db(value: float) -> void:
+	_fade_db = value
+	_apply_music_gain()
+
+
+func _set_music_duck_db(value: float) -> void:
+	_duck_db = value
+	_apply_music_gain()
+
+
+func _apply_music_gain() -> void:
 	if _music_player != null:
-		_music_player.volume_db = 0.0
+		_music_player.volume_db = _fade_db + _duck_db
 
 
 func _start_music_stream(stream: AudioStreamWAV) -> void:
+	# The only place that starts the music player. A loop may begin on a
+	# non-zero sample (wrapped note tails), so it fades in over 50 ms from
+	# the floor instead of jumping to full level with a click.
+	_kill_music_tween()
 	_music_player.stream = stream
-	_music_player.volume_db = 0.0
+	_set_music_fade_db(FADE_FLOOR_DB)
 	_music_player.play()
+	music_start_count += 1
+	_music_tween = create_tween()
+	_music_tween.tween_method(_set_music_fade_db, FADE_FLOOR_DB, 0.0, MUSIC_FADE_IN_SECONDS)
+
+
+func _prefetch_next_music() -> void:
+	# Background prefetch keeps at most one render of its own in flight and
+	# goes through SoundBank.MUSIC_CUES in order. Failed cues are skipped so
+	# a broken cue can never cause an endless render loop.
+	if not _music_tasks.is_empty():
+		return
+	for cue in SoundBank.MUSIC_CUES:
+		if not _music_streams.has(cue) and not _music_failed.has(cue):
+			_start_music_render(cue)
+			return
 
 
 func _start_music_render(cue: StringName) -> void:
@@ -285,9 +415,13 @@ func _start_music_render(cue: StringName) -> void:
 func _render_music_task(cue: StringName) -> void:
 	# WORKER THREAD: pure computation only, no nodes and no AudioServer.
 	# The mutex protects the shared results dictionary from the main thread.
+	# The arena loop takes a few seconds of GDScript work, the title well
+	# under one; the measured time is kept for the validation report.
+	var started := Time.get_ticks_msec()
 	var pcm := Synth.to_pcm16(SoundBank.render_music(cue))
+	var elapsed := Time.get_ticks_msec() - started
 	_results_mutex.lock()
-	_music_results[cue] = pcm
+	_music_results[cue] = {"pcm": pcm, "msec": elapsed}
 	_results_mutex.unlock()
 
 

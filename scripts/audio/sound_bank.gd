@@ -273,7 +273,183 @@ const ARP_PATTERN := [0, 1, 2, 3, 2, 1, 2, 3]
 const TITLE_BASS := [38, 39, 38, 36, 43, 39, 38, 39]
 const BASS_PATTERN := [0, 0, 7, 0, 0, 7, 12, 7]
 
-const MUSIC_CUES := [&"title"]
+# ---------------------------------------------------------------------------
+# ARENA THEME "Revenant Dunes" (original composition for this project)
+# 36 bars of 4/4 at 150 BPM = exactly 57.6 s, looped seamlessly.
+# One step (a sixteenth note) lasts 0.1 s = exactly 2205 samples at 22.05 kHz,
+# so every note starts on a whole sample and the loop is 1,270,080 samples.
+#
+# KEY AND COLOR
+# E Phrygian (E F G A B C D, the white keys from E): the half step E -> F is
+# the "ominous desert" color. Turnarounds borrow the E MAJOR chord (G#) from
+# E Phrygian dominant, the same family as the title's D Phrygian dominant.
+# The title is slow (120 BPM) and moody; this cue is faster, has a minor
+# tonic and a galloping bass, so it drives a fight without copying the title.
+#
+# FORM (bar numbers inside the loop; chords one per bar)
+#   0-3    INTRO     Em F Em F            gallop bass, kick + hats, low riff
+#   4-11   THEME     Em F Em Dm C F Em E  main hook (rising Em -> F sequence)
+#   12-19  THEME II  same chords          hook + new answer, counter-line,
+#                                         sixteenth-note arpeggios
+#   20-27  MIRAGE    Am G F E Am G F E    descending "Andalusian" cadence,
+#                                         half-time drums, then a snare build
+#   28-35  SURGE     Em F G F Em F Dm F   climax: sequenced hook in diatonic
+#                                         thirds, sixteenth hats, extra bass
+# The loop ends on F (the flat second) and wraps to the intro's Em: an
+# F -> Em "Phrygian cadence" resolves across the loop point.
+#
+# ROOM FOR SOUND EFFECTS
+# The pistol is a bright 1.1 kHz downward chirp with a noise crack, the
+# shotgun a noise burst over a 160 -> 45 Hz thump, the sabre a rising
+# filtered-noise whoosh. The music therefore keeps its lead between B3 and
+# D6 at a moderate level, has no sustained bright noise (hats are 30 ms
+# ticks), keeps its kick short (80 ms), and is normalized to COMBAT_PEAK,
+# a little below the title's MUSIC_PEAK, because combat SFX play on top.
+#
+# DATA FORMAT
+# Melody phrases use [start step, length in steps, MIDI note] like the title;
+# steps count from the first bar of their SECTION (16 steps per bar).
+# ---------------------------------------------------------------------------
+const COMBAT_CUE := &"desert_combat"
+const COMBAT_BPM := 150.0
+const COMBAT_BARS := 36
+const COMBAT_STEP_FRAMES := 2205
+const COMBAT_STEP_SECONDS := 0.1
+const COMBAT_PEAK := 0.55
+
+# Chord name -> [bass root (octave 2), four arpeggio tones (octaves 3-4)].
+const COMBAT_CHORDS := {
+	&"Em": [40, [52, 55, 59, 64]],
+	&"E": [40, [52, 56, 59, 64]],
+	&"F": [41, [53, 57, 60, 65]],
+	&"G": [43, [55, 59, 62, 67]],
+	&"Am": [45, [57, 60, 64, 69]],
+	&"C": [36, [52, 55, 60, 64]],
+	&"Dm": [38, [53, 57, 62, 65]],
+}
+
+# INTRO riff: low, square (50% duty) and syncopated; the rest on step 2 of
+# each bar gives the "da . da-DA" kick. Bar 4 climbs F A C, F E D into the
+# THEME's opening E5.
+const COMBAT_INTRO_RIFF := [
+	[0, 2, 64], [3, 1, 64], [4, 2, 67], [6, 2, 64], [8, 2, 65], [10, 2, 64], [12, 4, 59],
+	[16, 2, 65], [19, 1, 65], [20, 2, 69], [22, 2, 65], [24, 2, 67], [26, 2, 65], [28, 4, 60],
+	[32, 2, 64], [35, 1, 64], [36, 2, 67], [38, 2, 64], [40, 2, 65], [42, 2, 64], [44, 4, 59],
+	[48, 2, 65], [50, 2, 69], [52, 2, 72], [54, 2, 69], [56, 4, 77], [60, 2, 76], [62, 2, 74],
+]
+# THEME hook (bars 1-4 of THEME and THEME II): E B E-F G, then the same
+# figure a step higher over F, a falling answer and a held D over Dm.
+const COMBAT_HOOK := [
+	[0, 2, 76], [2, 2, 71], [4, 1, 76], [5, 1, 77], [6, 4, 79], [10, 2, 77], [12, 4, 76],
+	[16, 2, 77], [18, 2, 72], [20, 1, 77], [21, 1, 79], [22, 4, 81], [26, 2, 79], [28, 4, 77],
+	[32, 3, 79], [35, 3, 76], [38, 2, 71], [40, 2, 72], [42, 2, 71], [44, 4, 67],
+	[48, 2, 69], [50, 2, 74], [52, 2, 77], [54, 2, 76], [56, 6, 74], [62, 2, 72],
+]
+# Answer for the first THEME pass (bars 5-8): low and settling, ends on E5
+# over the borrowed E major chord.
+const COMBAT_ANSWER_LOW := [
+	[64, 2, 76], [66, 2, 72], [68, 1, 76], [69, 1, 77], [70, 4, 79], [74, 2, 76], [76, 4, 72],
+	[80, 2, 77], [82, 2, 81], [84, 2, 84], [86, 2, 81], [88, 4, 77], [92, 2, 76], [94, 2, 77],
+	[96, 4, 79], [100, 2, 77], [102, 2, 76], [104, 6, 71], [110, 2, 72],
+	[112, 2, 71], [114, 2, 68], [116, 2, 71], [118, 2, 74], [120, 8, 76],
+]
+# Answer for THEME II (bars 5-8): climbs to C6, then F over E major (the
+# Phrygian-dominant flat ninth) falls to E: tension before the MIRAGE.
+const COMBAT_ANSWER_HIGH := [
+	[64, 2, 79], [66, 2, 76], [68, 1, 79], [69, 1, 81], [70, 4, 84], [74, 2, 83], [76, 4, 79],
+	[80, 3, 81], [83, 3, 77], [86, 2, 72], [88, 2, 77], [90, 2, 79], [92, 4, 81],
+	[96, 2, 83], [98, 2, 79], [100, 2, 76], [102, 2, 79], [104, 4, 76], [108, 4, 71],
+	[112, 4, 68], [116, 2, 71], [118, 2, 74], [120, 4, 77], [124, 4, 76],
+]
+# MIRAGE: long notes walking down the cadence, then a faster restatement an
+# octave higher. The final F5 leans into the SURGE's opening E5.
+const COMBAT_MIRAGE := [
+	[0, 6, 76], [6, 2, 74], [8, 4, 72], [12, 4, 69],
+	[16, 6, 74], [22, 2, 72], [24, 4, 71], [28, 4, 67],
+	[32, 6, 72], [38, 2, 71], [40, 4, 69], [44, 2, 65], [46, 2, 69],
+	[48, 6, 68], [54, 2, 69], [56, 8, 71],
+	[64, 2, 81], [66, 2, 79], [68, 2, 77], [70, 2, 76], [72, 8, 76],
+	[80, 2, 79], [82, 2, 77], [84, 2, 76], [86, 2, 74], [88, 8, 74],
+	[96, 2, 77], [98, 2, 76], [100, 2, 74], [102, 2, 72], [104, 4, 72], [108, 2, 69], [110, 2, 72],
+	[112, 4, 71], [116, 4, 68], [120, 2, 71], [122, 2, 74], [124, 4, 77],
+]
+# SURGE: one rising figure sequenced over Em, F and G (E G B, F A C, G B D),
+# then a breathless descent. Ends holding F5 (flat second) into the loop.
+const COMBAT_SURGE := [
+	[0, 3, 76], [3, 3, 79], [6, 2, 83], [8, 2, 81], [10, 2, 79], [12, 4, 76],
+	[16, 3, 77], [19, 3, 81], [22, 2, 84], [24, 2, 83], [26, 2, 81], [28, 4, 77],
+	[32, 3, 79], [35, 3, 83], [38, 2, 86], [40, 2, 84], [42, 2, 83], [44, 4, 79],
+	[48, 2, 81], [50, 2, 77], [52, 2, 72], [54, 2, 77], [56, 4, 81], [60, 2, 79], [62, 2, 77],
+	[64, 2, 76], [66, 2, 79], [68, 2, 76], [70, 2, 71], [72, 4, 76], [76, 2, 79], [78, 2, 81],
+	[80, 4, 84], [84, 2, 83], [86, 2, 81], [88, 4, 77], [92, 4, 72],
+	[96, 2, 74], [98, 2, 77], [100, 2, 81], [102, 2, 77], [104, 4, 74], [108, 4, 69],
+	[112, 2, 72], [114, 2, 77], [116, 2, 81], [118, 2, 77], [120, 8, 77],
+]
+
+# Bass patterns, one bar each: [step, length in steps, semitones above root].
+# GALLOP (eighth + two sixteenths) is the engine of the cue; octave jumps on
+# beats 2 and 4 and a fifth before the bar line keep it from droning.
+const COMBAT_BASS_GALLOP := [
+	[0, 2, 0], [2, 1, 0], [3, 1, 0], [4, 2, 12], [6, 1, 0], [7, 1, 0],
+	[8, 2, 0], [10, 1, 0], [11, 1, 0], [12, 2, 12], [14, 1, 7], [15, 1, 0],
+]
+# OCTAVES: straight eighths bouncing root/octave, used under the MIRAGE so
+# the half-time drums still feel fast.
+const COMBAT_BASS_OCTAVES := [
+	[0, 2, 0], [2, 2, 12], [4, 2, 0], [6, 2, 12], [8, 2, 0], [10, 2, 12], [12, 2, 7], [14, 2, 12],
+]
+# Chord-tone index for each arpeggio note (eighths use the first 8 entries).
+const COMBAT_ARP := [0, 1, 2, 3, 2, 1, 3, 2]
+# E Phrygian pitch classes (the white keys), for the SURGE's diatonic thirds.
+const COMBAT_SCALE := [0, 2, 4, 5, 7, 9, 11]
+
+# One dictionary per section, in loop order. Keys:
+#   chords     chord names, one per bar (the section length in bars)
+#   lead       melody phrases concatenated; lead_duty / lead_vol their tone
+#   echo       dotted-eighth echo level relative to the lead (0 = none)
+#   harmony    true: a quiet 12.5% pulse a diatonic third below the lead
+#   counter    true: sustained half-note counter-line from the chord tones
+#   arp        0 none, 8 eighths, 16 sixteenths; arp_shift transposes it
+#   bass       "gallop" or "octaves"; bass_grit adds a buzzing pulse octave
+#   drums      "intro", "drive", "halftime" or "surge" (see _add_combat_drums)
+#   crash      true: noise crash on the section's first beat
+const COMBAT_SECTIONS := [
+	{
+		"name": "INTRO", "chords": [&"Em", &"F", &"Em", &"F"],
+		"lead": [COMBAT_INTRO_RIFF], "lead_duty": 0.5, "lead_vol": 0.13, "echo": 0.0,
+		"harmony": false, "counter": false, "arp": 0, "arp_shift": 0,
+		"bass": "gallop", "bass_grit": false, "drums": "intro", "crash": false,
+	},
+	{
+		"name": "THEME", "chords": [&"Em", &"F", &"Em", &"Dm", &"C", &"F", &"Em", &"E"],
+		"lead": [COMBAT_HOOK, COMBAT_ANSWER_LOW], "lead_duty": 0.25, "lead_vol": 0.17, "echo": 0.3,
+		"harmony": false, "counter": false, "arp": 8, "arp_shift": 0,
+		"bass": "gallop", "bass_grit": false, "drums": "drive", "crash": true,
+	},
+	{
+		"name": "THEME II", "chords": [&"Em", &"F", &"Em", &"Dm", &"C", &"F", &"Em", &"E"],
+		"lead": [COMBAT_HOOK, COMBAT_ANSWER_HIGH], "lead_duty": 0.25, "lead_vol": 0.17, "echo": 0.3,
+		"harmony": false, "counter": true, "arp": 16, "arp_shift": 0,
+		"bass": "gallop", "bass_grit": false, "drums": "drive", "crash": true,
+	},
+	{
+		"name": "MIRAGE", "chords": [&"Am", &"G", &"F", &"E", &"Am", &"G", &"F", &"E"],
+		"lead": [COMBAT_MIRAGE], "lead_duty": 0.125, "lead_vol": 0.16, "echo": 0.45,
+		"harmony": false, "counter": false, "arp": 8, "arp_shift": 12,
+		"bass": "octaves", "bass_grit": false, "drums": "halftime", "crash": true,
+	},
+	{
+		"name": "SURGE", "chords": [&"Em", &"F", &"G", &"F", &"Em", &"F", &"Dm", &"F"],
+		"lead": [COMBAT_SURGE], "lead_duty": 0.25, "lead_vol": 0.17, "echo": 0.3,
+		"harmony": true, "counter": false, "arp": 16, "arp_shift": 0,
+		"bass": "gallop", "bass_grit": true, "drums": "surge", "crash": true,
+	},
+]
+
+# Background prefetch order: GameAudio renders these one after another at
+# startup, so the title (needed on the very first screen) gets the CPU first
+# and the arena loop is usually cached long before a run starts.
+const MUSIC_CUES := [&"title", COMBAT_CUE]
 
 
 static func has_sfx(id: StringName) -> bool:
@@ -307,7 +483,235 @@ static func render_music(cue: StringName) -> PackedFloat32Array:
 	# Runs on a WorkerThreadPool thread: pure computation only.
 	if cue == &"title":
 		return _render_title_theme()
+	if cue == COMBAT_CUE:
+		var buffer := mix_layers(build_combat_layers(), get_music_loop_frames(cue), true)
+		return Synth.normalize(buffer, COMBAT_PEAK)
 	return PackedFloat32Array()
+
+
+static func get_music_loop_frames(cue: StringName) -> int:
+	# Exact loop length in sample frames (0 for unknown cues). The arena loop
+	# is counted in whole steps instead of seconds: 57.6 s is not exact in
+	# binary floating point, and ceil(57.6 * 22050) could add a stray sample
+	# that would shift the beat by one sample on every repeat.
+	if cue == &"title":
+		return roundi(TITLE_BARS * 16 * (60.0 / TITLE_BPM / 4.0) * Synth.SAMPLE_RATE)
+	if cue == COMBAT_CUE:
+		return COMBAT_BARS * 16 * COMBAT_STEP_FRAMES
+	return 0
+
+
+static func mix_layers(layers: Array, frames: int, wrap_around: bool) -> PackedFloat32Array:
+	# Sum layer dictionaries into a zeroed buffer of exactly `frames` samples.
+	# wrap_around = true folds tails past the end back onto the start, which
+	# makes a seamless loop (see retro_synth.gd). The validation scripts also
+	# call this with wrap_around = false to build an "unrolled" reference.
+	var buffer := PackedFloat32Array()
+	buffer.resize(maxi(1, frames))
+	buffer.fill(0.0)
+	for layer in layers:
+		buffer = Synth.add_layer(buffer, layer, wrap_around)
+	return buffer
+
+
+static func combat_step_time(step: float) -> float:
+	# Seconds at which a step starts. add_layer() truncates at * rate to an
+	# integer sample, and 0.1 s is not exact in binary, so 3 * 0.1 * 22050
+	# might come out as 6614.9999 and land one sample early. A quarter-sample
+	# bias makes the truncation always hit the intended sample exactly.
+	return (step * COMBAT_STEP_FRAMES + 0.25) / Synth.SAMPLE_RATE
+
+
+static func build_combat_layers() -> Array:
+	# Converts the section data above into RetroSynth layer dictionaries
+	# (roughly two thousand short notes). Kept separate from rendering so validation
+	# can inspect the event list and rebuild the loop without wrap-around.
+	var layers: Array = []
+	var bar := 0
+	for section in COMBAT_SECTIONS:
+		var chords: Array = section["chords"]
+		_add_combat_lead(layers, section, bar * 16)
+		for index in range(chords.size()):
+			var chord: Array = COMBAT_CHORDS[chords[index]]
+			var bar_step := (bar + index) * 16
+			_add_combat_bass(layers, section, chord, bar_step)
+			_add_combat_arp(layers, section, chord, bar_step)
+			if bool(section["counter"]):
+				_add_combat_counter(layers, chord, bar_step)
+			_add_combat_drums(layers, section, index, chords.size(), bar_step)
+		bar += chords.size()
+	return layers
+
+
+static func _add_combat_lead(layers: Array, section: Dictionary, first_step: int) -> void:
+	var duty: float = section["lead_duty"]
+	var volume: float = section["lead_vol"]
+	var echo_level: float = section["echo"]
+	for phrase in section["lead"]:
+		for note in phrase:
+			var start: int = first_step + int(note[0])
+			var steps: int = int(note[1])
+			# 90% gate: a short gap between notes keeps fast runs articulate.
+			var lead := {
+				"wave": "pulse", "duty": duty, "note": note[2], "at": combat_step_time(start),
+				"len": steps * COMBAT_STEP_SECONDS * 0.9, "vol": volume, "attack": 0.004, "release": 0.04,
+			}
+			if steps >= 4:
+				# Vibrato only on held notes, slightly faster than the title's.
+				lead["vib_rate"] = 6.0
+				lead["vib_depth"] = 0.007
+			layers.append(lead)
+			if echo_level > 0.0:
+				# Dotted-eighth echo (3 steps), hollow 50% duty like the title.
+				var echo := lead.duplicate()
+				echo["at"] = combat_step_time(start + 3)
+				echo["vol"] = volume * echo_level
+				echo["duty"] = 0.5
+				layers.append(echo)
+			if bool(section["harmony"]):
+				# Parallel diatonic thirds: thin and quiet so the lead stays on top.
+				var third := lead.duplicate()
+				third["note"] = _diatonic_below(int(note[2]), 2)
+				third["duty"] = 0.125
+				third["vol"] = volume * 0.45
+				layers.append(third)
+
+
+static func _diatonic_below(note: int, scale_steps: int) -> int:
+	# Walk down the E Phrygian scale: two scale steps below E is C, below
+	# F is D, and so on. Chromatic notes (G#) simply take the next lower
+	# white keys, which still gives a consonant third.
+	var result := note
+	var moved := 0
+	while moved < scale_steps:
+		result -= 1
+		if COMBAT_SCALE.has(posmod(result, 12)):
+			moved += 1
+	return result
+
+
+static func _add_combat_bass(layers: Array, section: Dictionary, chord: Array, bar_step: int) -> void:
+	var root: int = chord[0]
+	var pattern: Array = COMBAT_BASS_GALLOP if section["bass"] == "gallop" else COMBAT_BASS_OCTAVES
+	for hit in pattern:
+		var note: int = root + int(hit[2])
+		var at := combat_step_time(bar_step + int(hit[0]))
+		var length: float = int(hit[1]) * COMBAT_STEP_SECONDS * 0.85
+		# Triangle bass, detached (85% gate) so the gallop rhythm is audible.
+		layers.append({
+			"wave": "triangle", "note": note, "at": at, "len": length,
+			"vol": 0.3, "attack": 0.003, "release": 0.02,
+		})
+		if bool(section["bass_grit"]):
+			# SURGE only: a faint 50% pulse an octave up adds buzz without
+			# adding low-end weight that would mask the shotgun's thump.
+			layers.append({
+				"wave": "pulse", "duty": 0.5, "note": note + 12, "at": at, "len": length,
+				"vol": 0.04, "attack": 0.003, "release": 0.02,
+			})
+
+
+static func _add_combat_arp(layers: Array, section: Dictionary, chord: Array, bar_step: int) -> void:
+	var rate: int = section["arp"]
+	if rate <= 0:
+		return
+	var tones: Array = chord[1]
+	var shift: int = section["arp_shift"]
+	# Steps between notes: 2 for eighths, 1 for sixteenths.
+	var spacing: int = int(16.0 / float(rate))
+	for index in range(rate):
+		# Thin 12.5% pulse blips that decay quickly: rhythm and harmony
+		# without covering the lead's register.
+		layers.append({
+			"wave": "pulse", "duty": 0.125, "note": int(tones[COMBAT_ARP[index % 8]]) + shift,
+			"at": combat_step_time(bar_step + index * spacing),
+			"len": spacing * COMBAT_STEP_SECONDS * 0.85, "vol": 0.06, "decay": 6.0, "release": 0.03,
+		})
+
+
+static func _add_combat_counter(layers: Array, chord: Array, bar_step: int) -> void:
+	# THEME II only: two soft half notes per bar from the chord's third and
+	# fifth, an octave up (for example G4 then B4 over Em).
+	var tones: Array = chord[1]
+	for half in range(2):
+		layers.append({
+			"wave": "pulse", "duty": 0.5, "note": int(tones[1 + half]) + 12,
+			"at": combat_step_time(bar_step + half * 8), "len": 8 * COMBAT_STEP_SECONDS * 0.95,
+			"vol": 0.05, "attack": 0.03, "release": 0.08, "vib_rate": 5.0, "vib_depth": 0.006,
+		})
+
+
+static func _add_combat_drums(layers: Array, section: Dictionary, bar_index: int, bar_count: int, bar_step: int) -> void:
+	# Default "drive" groove: kick on 1, the "and" of 2 and 3; snare on 2 and
+	# 4; closed hats on every eighth, accented on the off-beats.
+	var kicks: Array = [0, 6, 8]
+	var snares: Array = [4, 12]
+	var hats: Array = [0, 2, 4, 6, 8, 10, 12, 14]
+	match section["drums"]:
+		"intro":
+			# Sparse start: no snare for the first two bars of the loop.
+			kicks = [0, 8]
+			hats = [2, 6, 10, 14]
+			if bar_index < 2:
+				snares = []
+		"halftime":
+			# First half of the MIRAGE: snare on beat 3 only feels half as
+			# fast while the octave bass keeps the eighths moving.
+			if bar_index < 4:
+				kicks = [0, 10]
+				snares = [8]
+		"surge":
+			kicks = [0, 6, 8, 10]
+			hats = range(16)
+
+	# Section fills: the last bar adds rising sixteenth snares. The MIRAGE
+	# ends with a full two-beat roll that launches the SURGE.
+	var fill: Array = []
+	if bar_index == bar_count - 1:
+		fill = [13, 14, 15]
+		if section["drums"] == "halftime":
+			fill = [8, 9, 10, 11, 12, 13, 14, 15]
+
+	for kick in kicks:
+		# Short triangle "thump": 80 ms, so it never smears the shotgun.
+		layers.append({
+			"wave": "triangle", "f0": 170.0, "f1": 48.0, "at": combat_step_time(bar_step + int(kick)),
+			"len": 0.08, "vol": 0.45, "decay": 20.0, "attack": 0.001, "release": 0.015,
+		})
+	for snare in snares:
+		if fill.has(snare):
+			continue
+		_add_combat_snare(layers, bar_step + int(snare), 1.0)
+	for position in range(fill.size()):
+		# Fill volume climbs from 40% to 100% of a normal snare.
+		var gain := lerpf(0.4, 1.0, float(position + 1) / float(fill.size()))
+		_add_combat_snare(layers, bar_step + int(fill[position]), gain)
+	for hat in hats:
+		var off_beat: bool = int(hat) % 4 == 2
+		var level := 0.055 if off_beat else (0.035 if int(hat) % 2 == 0 else 0.025)
+		layers.append({
+			"wave": "noise", "short": true, "f0": 14000.0, "at": combat_step_time(bar_step + int(hat)),
+			"len": 0.03, "vol": level, "decay": 80.0, "attack": 0.001,
+		})
+	if bar_index == 0 and bool(section["crash"]):
+		# Soft long-noise crash marks each new section.
+		layers.append({
+			"wave": "noise", "f0": 11000.0, "at": combat_step_time(bar_step), "len": 0.6,
+			"vol": 0.07, "decay": 5.0, "attack": 0.002, "release": 0.2, "seed": 0x3C21,
+		})
+
+
+static func _add_combat_snare(layers: Array, step: int, gain: float) -> void:
+	# Noise burst plus a short triangle "body", like the title's snare.
+	var at := combat_step_time(step)
+	layers.append({
+		"wave": "noise", "f0": 9000.0, "at": at, "len": 0.12, "vol": 0.18 * gain,
+		"decay": 24.0, "attack": 0.001,
+	})
+	layers.append({
+		"wave": "triangle", "f0": 230.0, "f1": 160.0, "at": at, "len": 0.05,
+		"vol": 0.14 * gain, "attack": 0.001,
+	})
 
 
 static func _render_title_theme() -> PackedFloat32Array:

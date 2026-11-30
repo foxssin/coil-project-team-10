@@ -107,7 +107,11 @@ func _ready() -> void:
 	# GameAudio is an autoload, so it survives this scene. Cut stingers or
 	# enemy sounds left over from a previous run (Restart reloads this scene
 	# while a result stinger may still be ringing), then hand the music over:
-	# the title theme fades out unless this map requests its own cue.
+	# the title theme fades out unless this map requests its own cue. Desert
+	# Dunes requests &"desert_combat" (the "Revenant Dunes" loop), which
+	# replaces the title on the single music player and starts from its
+	# first bar on every new run or Restart. If it is still rendering in
+	# the background, GameAudio starts it as soon as it is ready.
 	GameAudio.stop_gameplay_sfx()
 	if map != null and map.music_cue != &"":
 		GameAudio.play_music(map.music_cue)
@@ -292,7 +296,10 @@ func _open_upgrade() -> void:
 	Input.set_custom_mouse_cursor(null)
 	get_tree().paused = true
 	# GameAudio processes Always, so this jingle plays although the tree is
-	# paused. It plays once per opening, not on every menu redraw.
+	# paused. It plays once per opening, not on every menu redraw. The arena
+	# music keeps looping under the modal but is ducked so the jingle and
+	# menu blips stand out; it is restored when play resumes below.
+	GameAudio.set_music_ducked(true)
 	GameAudio.play_sfx(&"upgrade_unlock")
 	upgrade_menu.present(player, _next_upgrade_threshold())
 
@@ -318,6 +325,8 @@ func _on_upgrade_chosen(upgrade: int) -> void:
 	upgrade_pending = false
 	player.combat_enabled = true
 	Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
+	# Bring the music back to full level as the fight resumes.
+	GameAudio.set_music_ducked(false)
 	get_tree().paused = false
 
 
@@ -348,7 +357,9 @@ func _show_result(victory: bool) -> void:
 	# final statistics and focuses Restart after becoming visible.
 	game_over.show_result(victory, elapsed_time, kill_count)
 	# One result stinger per run (the run_finished guard ensures this method
-	# runs once). Fade any map music so the stinger is clearly audible.
+	# runs once). The arena loop yields to it: stop_music() clears the wanted
+	# cue (so even a late background render cannot restart it here) and
+	# fades the loop out in 0.3 s while the stinger rings.
 	GameAudio.stop_music(0.3)
 	GameAudio.play_sfx(&"victory" if victory else &"defeat")
 

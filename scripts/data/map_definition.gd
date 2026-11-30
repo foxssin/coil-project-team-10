@@ -19,6 +19,7 @@ extends Resource
 @export var spawn_stages: Array[EnemySpawnStage] = []
 # Music cue ID from scripts/audio/sound_bank.gd. Empty keeps the arena quiet
 # apart from sound effects (the title theme fades out when a run begins).
+# Desert Dunes uses &"desert_combat", the looping arena theme.
 @export var music_cue: StringName = &""
 
 

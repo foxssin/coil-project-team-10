@@ -8,6 +8,12 @@ extends Control
 @onready var kills_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/KillsLabel
 @onready var difficulty_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/DifficultyLabel
 
+# Weapon progression uses separate labels so the existing timer/mode UI
+# remains independent. The progress bar ignores mouse input like this HUD.
+@onready var weapon_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/WeaponLabel
+@onready var upgrade_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/UpgradeLabel
+@onready var upgrade_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/UpgradeProgress
+
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
 	# The arena owns the run state and sends a snapshot here. The HUD only
@@ -25,3 +31,17 @@ func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, tim
 	# Enemies removed because they are far away do not count as kills.
 	kills_label.text = "Zombies defeated: %d" % kills
 	difficulty_label.text = "Difficulty: %d" % difficulty
+
+
+func update_weapon(level: int, next_threshold: int, kills: int) -> void:
+	# Thresholds are cumulative total kills (20/50/90), not extra kills
+	# since the previous choice. Display the same total in text and bar.
+	weapon_label.text = "Weapon level: %d" % level
+	if next_threshold > 0:
+		upgrade_label.text = "Next upgrade: %d / %d kills" % [kills, next_threshold]
+		upgrade_progress.max_value = next_threshold
+		upgrade_progress.value = mini(kills, next_threshold)
+	else:
+		upgrade_label.text = "All upgrades claimed"
+		upgrade_progress.max_value = 1.0
+		upgrade_progress.value = 1.0

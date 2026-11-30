@@ -7,6 +7,10 @@ extends Node3D
 @export var speed: float = 32.0
 @export var lifetime: float = 2.0
 
+# Capture damage at firing time: upgrading a weapon changes future shots,
+# not bullets that are already travelling through the arena.
+@export var damage: int = 1
+
 # The arena assigns a normalized horizontal direction before spawning.
 # Normalized means length 1: multiplying it by speed produces the same
 # travel speed in every direction, including diagonal directions.
@@ -41,12 +45,21 @@ func _physics_process(delta: float) -> void:
 	# The result is an empty Dictionary if the whole movement is clear;
 	# otherwise it includes the collider and the intersection position.
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit.is_empty():
+	# A corpse may remain in this physics-step snapshot while flashing.
+	# Exclude its RID and repeat the sweep, rather than wasting the bullet.
+	# Each iteration excludes a different body, guaranteeing progress.
+	var excluded: Array[RID] = []
+	while not hit.is_empty():
 		var collider := hit["collider"] as Node
+		if collider.has_method("can_take_damage") and not collider.can_take_damage():
+			excluded.append(hit["rid"])
+			query.exclude = excluded
+			hit = get_world_3d().direct_space_state.intersect_ray(query)
+			continue
 		# Enemies provide take_hit(); ordinary environment bodies do not.
 		# This keeps the bullet independent of a specific enemy script type.
 		if collider.has_method("take_hit"):
-			collider.take_hit()
+			collider.take_hit(damage)
 		# Every impact consumes this projectile, so it cannot pierce a row
 		# of enemies. A wall also stops the bullet without receiving damage.
 		queue_free()

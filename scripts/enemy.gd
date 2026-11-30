@@ -1,115 +1,151 @@
 extends CharacterBody3D
 
-# The arena decides what happens when an enemy reaches the player or dies.
-# Signals keep the enemy independent of the menu and spawning systems.
+# All variants share enemy.tscn. The arena sets kind before add_child(),
+# letting _ready() configure independent stats, geometry and materials.
+enum Kind { WALKER, RUNNER, TANK }
 signal player_touched
-
-# Emitted once on death. No listener is required for the enemy to work;
-# a future score system can subscribe without changing bullet behavior.
 signal defeated
 
-# Enemies move more slowly than the player so they can be avoided.
-# The value is measured in Godot units per second. @export exposes it
-# in the Inspector on the enemy scene or an individual instance.
-@export var movement_speed: float = 2.0
-
-# Remove enemies left far behind in the scrolling arena. Otherwise an
-# unreachable old crowd could eventually consume the spawner's limit.
+@export var kind: Kind = Kind.WALKER
 @export var despawn_distance: float = 70.0
 
-# The spawner assigns the current player before adding this enemy.
-# Only its position is needed here, so the reference uses Node3D.
+# Stats belong to this instance and are filled from its variant at startup.
+# The player reference is assigned by the arena before adding the enemy.
+var movement_speed: float = 2.0
+var max_health: int = 1
+var health: int = 1
 var player: Node3D
-
-# queue_free() removes a node at the end of the frame, not immediately.
-# Track death separately to reject hits or contact during that delay.
 var is_dead := false
 
-# Reference to the mesh for visual hit feedback (hit flash & squash).
+# A private material prevents one enemy's flash recoloring the whole crowd.
+# Replace the feedback tween on each hit so old callbacks cannot interfere.
 @onready var mesh: MeshInstance3D = $MeshInstance3D
+var hit_material: StandardMaterial3D
+var hit_tween: Tween
 
 
 func _ready() -> void:
-	# Only the player's physics layer is monitored by this contact area.
-	# ContactArea uses collision_mask = 2 in enemy.tscn, selecting layer 2.
-	# body_entered passes the detected body into _on_body_entered().
+	_configure_variant()
+	# The area selects player layer 2; the callback checks body identity too.
 	$ContactArea.body_entered.connect(_on_body_entered)
 
 
+func _configure_variant() -> void:
+	# Match visible and collision sizes. Roots remain at floor level.
+	# All capsules intersect the player's horizontal firing plane at Y=0.9.
+	var radius := 0.45
+	var height := 1.8
+	var color := Color(0.85, 0.08, 0.07)
+	match kind:
+		Kind.RUNNER:
+			movement_speed = 3.5
+			max_health = 1
+			radius = 0.32
+			height = 1.5
+			color = Color(1.0, 0.48, 0.06)
+		Kind.TANK:
+			movement_speed = 1.2
+			max_health = 3
+			radius = 0.7
+			height = 2.3
+			color = Color(0.55, 0.16, 0.8)
+		_:
+			movement_speed = 2.0
+			max_health = 1
+	health = max_health
+
+	# PackedScene instances can share mesh/shape resources. Duplicate them
+	# before editing, otherwise a new Tank could resize existing Walkers.
+	var visual := mesh.mesh.duplicate() as CapsuleMesh
+	visual.radius = radius
+	visual.height = height
+	mesh.mesh = visual
+	mesh.position.y = height * 0.5
+	var body_shape := $CollisionShape3D.shape.duplicate() as CapsuleShape3D
+	body_shape.radius = radius
+	body_shape.height = height
+	$CollisionShape3D.shape = body_shape
+	$CollisionShape3D.position.y = height * 0.5
+	var contact_shape := $ContactArea/CollisionShape3D.shape.duplicate() as CapsuleShape3D
+	contact_shape.radius = radius + 0.05
+	contact_shape.height = height + 0.1
+	$ContactArea/CollisionShape3D.shape = contact_shape
+	$ContactArea/CollisionShape3D.position.y = height * 0.5
+
+	# Preserve the existing emission flash and give each type a base color.
+	# Fall back safely if a future scene revision removes the material.
+	var source := mesh.get_active_material(0) as StandardMaterial3D
+	hit_material = source.duplicate() if source != null else StandardMaterial3D.new()
+	hit_material.albedo_color = color
+	mesh.set_surface_override_material(0, hit_material)
+
+
 func _physics_process(delta: float) -> void:
-	# A player reference can become invalid when its node is freed.
-	# Avoid reading that node or moving an enemy already marked as dead.
 	if is_dead or not is_instance_valid(player):
 		return
-
-	# Follow the player's current position on the horizontal X/Z plane.
-	# Recalculating each physics step lets enemies track a moving target.
+	# Recalculate horizontal pursuit each physics step; gravity handles Y.
 	var direction := player.global_position - global_position
-	# Y represents height. Removing it makes pursuit horizontal, while
-	# gravity controls vertical movement independently below.
 	direction.y = 0.0
-
-	# Compare squared distances to avoid calculating a square root every
-	# physics step. Distant enemies despawn silently rather than emitting
-	# defeated: leaving the arena is not a kill.
 	if direction.length_squared() > despawn_distance * despawn_distance:
+		# Distance cleanup does not emit defeated and therefore awards no kill.
 		queue_free()
 		return
-
-	# Normalization keeps pursuit speed constant regardless of distance.
-	# A zero vector remains zero if both horizontal positions coincide.
 	direction = direction.normalized()
 	velocity.x = direction.x * movement_speed
 	velocity.z = direction.z * movement_speed
-
-	# Apply gravity only while not grounded. delta is elapsed time in
-	# seconds, converting acceleration into this step's velocity change.
-	# is_on_floor() uses the result of the previous move_and_slide() call.
 	if not is_on_floor():
 		velocity += get_gravity() * delta
-	# CharacterBody3D moves using velocity and resolves body collisions.
-	# move_and_slide() applies the physics timestep internally, so velocity
-	# is not multiplied by delta before assigning it.
+	# move_and_slide() applies the physics timestep internally.
 	move_and_slide()
 
 
-func take_hit() -> void:
-	# One bullet defeats an enemy. The guard prevents multiple bullets
-	# from counting the same enemy before queue_free() removes it.
-	if is_dead:
+func can_take_damage() -> bool:
+	# Physics queries may still see a body during the same step it died.
+	# Projectiles use this immediate guard to skip it without wasting a shot.
+	return not is_dead
+
+
+func take_hit(damage: int = 1) -> void:
+	# Reject invalid damage rather than healing or producing a false hit.
+	# The default also keeps simple take_hit() calls useful in editor tests.
+	if is_dead or damage <= 0:
 		return
-	# Set the guard before notifying other nodes. Signal listeners may
-	# react immediately, while actual removal is deferred by queue_free().
+	health = maxi(0, health - damage)
+	if health > 0:
+		_play_hit_feedback(false)
+		return
+
+	# Guard immediately, before listeners react and before animation ends.
+	# Disable body collisions now so the corpse does not block more shots.
 	is_dead = true
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	# Monitoring changes must be deferred if physics is flushing queries.
+	# Contact callbacks are also protected by is_dead in the meantime.
+	$ContactArea.set_deferred("monitoring", false)
 	defeated.emit()
-	
-	# Kurzes visuelles Treffer-Feedback vor dem Entfernen
-	await _play_death_flash()
-	queue_free()
+	_play_hit_feedback(true)
 
 
-func _play_death_flash() -> void:
-	if not is_instance_valid(mesh):
-		return
-		
-	# Material einmalig duplizieren, damit nur dieser getroffene Gegner blinkt
-	var mat := mesh.get_active_material(0)
-	if mat:
-		var flash_mat: StandardMaterial3D = mat.duplicate()
-		flash_mat.emission_enabled = true
-		flash_mat.emission = Color.WHITE
-		flash_mat.emission_energy_multiplier = 4.0
-		mesh.set_surface_override_material(0, flash_mat)
-	
-	# Kurz breit/flach stauchen, während er weiß leuchtet
-	var tween := create_tween()
-	tween.tween_property(mesh, "scale", Vector3(1.35, 0.5, 1.35), 0.08)
-	await tween.finished
+func _play_hit_feedback(lethal: bool) -> void:
+	# Keep the user's white flash and lethal squash. Nonlethal Tank hits
+	# flash too, then fade back to the normal material without disappearing.
+	if hit_tween != null and hit_tween.is_valid():
+		hit_tween.kill()
+	hit_material.emission_enabled = true
+	hit_material.emission = Color.WHITE
+	hit_material.emission_energy_multiplier = 4.0
+	hit_tween = create_tween()
+	if lethal:
+		hit_tween.tween_property(mesh, "scale", Vector3(1.35, 0.5, 1.35), 0.08)
+		hit_tween.tween_callback(queue_free)
+	else:
+		hit_tween.tween_property(hit_material, "emission_energy_multiplier", 0.0, 0.1)
+	# Node-bound tweens pause with gameplay and are destroyed with the enemy.
+	# An upgrade may freeze the flash safely until a card has been chosen.
 
 
 func _on_body_entered(body: Node3D) -> void:
-	# The layer mask filters candidates; this identity check confirms
-	# that the body is this run's actual player. Dead enemies cannot end
-	# a run while waiting for their queued removal.
 	if not is_dead and body == player:
 		player_touched.emit()

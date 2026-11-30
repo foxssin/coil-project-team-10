@@ -7,6 +7,10 @@ extends Node3D
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const BULLET_SCENE := preload("res://scenes/bullet.tscn")
 
+# Reuse the enemy script's named enum instead of repeating numeric IDs.
+const ENEMY_TYPES := preload("res://scripts/enemy.gd")
+const UPGRADE_MILESTONES := [20, 50, 90]
+
 # The crosshair texture is 32 by 32 pixels. Its center will be used as
 # the cursor hotspot, which is the exact point reported as mouse position.
 const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
@@ -53,6 +57,14 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @onready var bullets: Node3D = $Bullets
 @onready var game_over: Control = $GameUI/GameOver
 @onready var hud: Control = $GameUI/RunHUD
+@onready var upgrade_menu: Control = $GameUI/UpgradeMenu
+
+# Track how many thresholds were consumed, not just the latest kill count.
+# Several kills in one physics step may cross a threshold together; the
+# pending flag prevents scheduling duplicate modals before pause applies.
+var upgrades_claimed: int = 0
+var upgrade_pending := false
+var spawn_rng := RandomNumberGenerator.new()
 
 # RunSession persists only the mode choice. Store statistics here so a
 # reloaded Arena begins with zero elapsed time, zero kills and level 1.
@@ -72,6 +84,8 @@ var spawn_timers: Array[Timer] = []
 
 
 func _ready() -> void:
+	spawn_rng.randomize()
+	upgrade_menu.upgrade_chosen.connect(_on_upgrade_chosen)
 	# Initialize the HUD before the first frame: Survival starts at 05:00,
 	# while Endless starts at 00:00. Autoloads exist before normal scenes.
 	is_survival = RunSession.selected_mode == RunSession.Mode.SURVIVAL
@@ -104,7 +118,7 @@ func _process(delta: float) -> void:
 	# delta is elapsed frame time in seconds. Pausing the tree stops this
 	# callback, so only active gameplay counts. The guard also freezes
 	# results immediately while the deferred modal-opening call is pending.
-	if run_finished:
+	if run_finished or upgrade_pending:
 		return
 	elapsed_time += delta
 	if is_survival:
@@ -128,6 +142,7 @@ func _update_hud() -> void:
 	# Let the HUD script own label paths and display formatting. The arena
 	# remains the single source of truth for statistics and the time limit.
 	hud.update_run(is_survival, elapsed_time, kill_count, difficulty_level, maxf(0.1, survival_duration))
+	hud.update_weapon(player.get_weapon_level(), _next_upgrade_threshold(), kill_count)
 
 
 func _get_spawn_interval() -> float:
@@ -143,6 +158,11 @@ func _spawn_enemy(side: int) -> void:
 	# Ignore any timeout delivered after the run has already ended.
 	if run_finished:
 		return
+	if upgrade_pending:
+		# A timeout can arrive during the short deferred-opening window.
+		# Keep this side scheduled rather than permanently losing its timer.
+		spawn_timers[side].start(0.1)
+		return
 
 	# Restart this side even when the population cap has been reached.
 	# The cap avoids unbounded growth if a player survives for a long time.
@@ -156,6 +176,7 @@ func _spawn_enemy(side: int) -> void:
 	# Adding the enemy to an active scene runs its _ready() method.
 	# Set global_position afterward, once the enemy is inside the tree.
 	var enemy := ENEMY_SCENE.instantiate()
+	enemy.kind = _choose_enemy_kind(spawn_rng.randf())
 	enemy.player = player
 	enemy.player_touched.connect(_on_player_touched)
 	# take_hit() emits defeated once; distance-based despawning does not.
@@ -163,6 +184,20 @@ func _spawn_enemy(side: int) -> void:
 	enemy.defeated.connect(_on_enemy_defeated)
 	enemies.add_child(enemy)
 	enemy.global_position = _get_spawn_position(side)
+
+
+func _choose_enemy_kind(roll: float) -> int:
+	# Mix variants using active run time, which freezes during upgrades.
+	# Walkers remain present in every stage. Before 60s: only Walkers.
+	# 60-120s: 30% Runners. After 120s: 20% Tanks, 35% Runners, 45% Walkers.
+	if elapsed_time >= 120.0:
+		if roll < 0.2:
+			return ENEMY_TYPES.Kind.TANK
+		if roll < 0.55:
+			return ENEMY_TYPES.Kind.RUNNER
+	elif elapsed_time >= 60.0 and roll < 0.3:
+		return ENEMY_TYPES.Kind.RUNNER
+	return ENEMY_TYPES.Kind.WALKER
 
 
 func _get_spawn_position(side: int) -> Vector3:
@@ -209,14 +244,15 @@ func _get_spawn_position(side: int) -> Vector3:
 	return spawn_position
 
 
-func _spawn_bullet(origin: Vector3, direction: Vector3) -> void:
+func _spawn_bullet(origin: Vector3, direction: Vector3, damage: int = 1) -> void:
 	# A shot signal must not create new projectiles after Game Over.
-	if run_finished:
+	if run_finished or upgrade_pending:
 		return
 	# direction was normalized by the player. Parenting to Bullets keeps
 	# the shot independent of later player movement or camera movement.
 	var bullet := BULLET_SCENE.instantiate()
 	bullet.direction = direction
+	bullet.damage = damage
 	bullets.add_child(bullet)
 	bullet.global_position = origin
 
@@ -233,6 +269,55 @@ func _on_enemy_defeated() -> void:
 		return
 	kill_count += 1
 	_update_hud()
+	_check_upgrade_threshold()
+
+
+func _next_upgrade_threshold() -> int:
+	# Zero means all three upgrade opportunities have been consumed.
+	if upgrades_claimed >= UPGRADE_MILESTONES.size():
+		return 0
+	return UPGRADE_MILESTONES[upgrades_claimed]
+
+
+func _check_upgrade_threshold() -> void:
+	if run_finished or upgrade_pending:
+		return
+	var threshold := _next_upgrade_threshold()
+	if threshold > 0 and kill_count >= threshold:
+		# Set the guard now; pause/open outside the active physics callback.
+		upgrade_pending = true
+		_open_upgrade.call_deferred()
+
+
+func _open_upgrade() -> void:
+	# A contact defeat may have been decided after this call was queued.
+	# Never let a stale upgrade modal obscure the accepted result.
+	if run_finished or not upgrade_pending:
+		return
+	Input.set_custom_mouse_cursor(null)
+	get_tree().paused = true
+	upgrade_menu.present(player, _next_upgrade_threshold())
+
+
+func _on_upgrade_chosen(upgrade: int) -> void:
+	if run_finished or not upgrade_pending:
+		return
+	if not player.apply_upgrade(upgrade):
+		# Invalid/capped input cannot consume a milestone or lock the menu.
+		upgrade_menu.present(player, _next_upgrade_threshold())
+		return
+	upgrades_claimed += 1
+	_update_hud()
+	var next_threshold := _next_upgrade_threshold()
+	if next_threshold > 0 and kill_count >= next_threshold:
+		# A burst may cross multiple milestones. Present the next one while
+		# still paused, without briefly allowing gameplay between choices.
+		upgrade_menu.present(player, next_threshold)
+		return
+	upgrade_menu.hide()
+	upgrade_pending = false
+	Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
+	get_tree().paused = false
 
 
 func _finish_run(victory: bool) -> void:
@@ -241,6 +326,8 @@ func _finish_run(victory: bool) -> void:
 	if run_finished:
 		return
 	run_finished = true
+	upgrade_pending = false
+	upgrade_menu.hide()
 	# call_deferred() schedules the method outside the active physics
 	# callback, rather than changing the paused state inside an area query.
 	# Contact and timeout may occur very close together. Only the first

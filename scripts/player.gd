@@ -4,7 +4,12 @@ extends CharacterBody3D
 # moving player. Signals pass the firing position and direction to it.
 # The direction is a normalized world-space vector on the X/Z plane.
 # This script requests a shot; arena.gd chooses which scene to instantiate.
-signal shot_requested(origin: Vector3, direction: Vector3)
+signal shot_requested(origin: Vector3, direction: Vector3, damage: int)
+
+# Card IDs correspond to these choices. Ranks live on this Player instance
+# instead of RunSession, so restarting the arena resets the entire weapon.
+enum Upgrade { FIRE_RATE, MULTISHOT, DAMAGE }
+const MAX_UPGRADE_RANK := 3
 
 # Movement speed in Godot units per second.
 # @export lets us tune this value in the Inspector on the Player scene.
@@ -13,6 +18,14 @@ signal shot_requested(origin: Vector3, direction: Vector3)
 # Holding the left mouse button fires repeatedly at this interval.
 # The value is in seconds: 0.2 allows approximately five shots per second.
 @export var shot_interval: float = 0.2
+
+# Each multishot rank adds two shots, keeping a central aiming projectile.
+# Damage and fan spacing are base values editable in the Inspector.
+@export var base_damage: int = 1
+@export var fan_spacing_degrees: float = 12.0
+var fire_rate_rank: int = 0
+var multishot_rank: int = 0
+var damage_rank: int = 0
 
 # Remaining wait before the next shot. Starting at zero allows an
 # immediate first shot, with no initial delay when a run begins.
@@ -67,10 +80,56 @@ func _try_shoot() -> void:
 		return
 	# The player scene's capsule is 1.8 units tall, centered 0.9 units
 	# above its root. Fire from that center height toward the target.
-	shot_requested.emit(global_position + Vector3.UP * 0.9, direction)
+	# Center a symmetric fan around the mouse direction. With three shots,
+	# offsets are -12/0/+12 degrees. World-Y rotation keeps bullets level.
+	var count := get_projectile_count()
+	for index in range(count):
+		var offset := float(index) - float(count - 1) * 0.5
+		var angle := deg_to_rad(clampf(fan_spacing_degrees, 0.0, 20.0) * offset)
+		shot_requested.emit(global_position + Vector3.UP * 0.9, direction.rotated(Vector3.UP, angle), get_damage())
 	# Keep a small positive interval even if an Inspector value is zero
 	# or negative. This avoids treating an invalid interval as intentional.
-	shot_cooldown = maxf(0.01, shot_interval)
+	shot_cooldown = get_shot_interval()
+
+
+func get_shot_interval() -> float:
+	# A rank shortens the interval by 20%. The absolute floor protects
+	# performance even if the Inspector base value is unusually small.
+	return maxf(0.08, shot_interval * pow(0.8, fire_rate_rank))
+
+
+func get_projectile_count() -> int:
+	return mini(7, 1 + multishot_rank * 2)
+
+
+func get_damage() -> int:
+	return maxi(1, base_damage) + damage_rank
+
+
+func get_weapon_level() -> int:
+	# Each accepted card raises the weapon level once, regardless of type.
+	return 1 + fire_rate_rank + multishot_rank + damage_rank
+
+
+func get_upgrade_rank(upgrade: int) -> int:
+	match upgrade:
+		Upgrade.FIRE_RATE: return fire_rate_rank
+		Upgrade.MULTISHOT: return multishot_rank
+		Upgrade.DAMAGE: return damage_rank
+	return MAX_UPGRADE_RANK
+
+
+func apply_upgrade(upgrade: int) -> bool:
+	# Validate again even though capped cards are disabled. The arena must
+	# consume a threshold only when a rank actually changed successfully.
+	if get_upgrade_rank(upgrade) >= MAX_UPGRADE_RANK:
+		return false
+	match upgrade:
+		Upgrade.FIRE_RATE: fire_rate_rank += 1
+		Upgrade.MULTISHOT: multishot_rank += 1
+		Upgrade.DAMAGE: damage_rank += 1
+		_: return false
+	return true
 
 
 func _get_aim_direction(mouse_position: Vector2) -> Vector3:

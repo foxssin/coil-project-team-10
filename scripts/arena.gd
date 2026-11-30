@@ -59,6 +59,7 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @onready var game_over: Control = $GameUI/GameOver
 @onready var hud: Control = $GameUI/RunHUD
 @onready var upgrade_menu: Control = $GameUI/UpgradeMenu
+@onready var pause_menu: Control = $GameUI/PauseMenu
 @onready var spawn_timer: Timer = $SpawnTimer
 @onready var effects: Node3D = $Effects
 
@@ -81,6 +82,11 @@ var difficulty_level: int = 1
 # Reloading the arena creates a new instance with this reset to false.
 var run_finished := false
 
+# Manual pause is separate from upgrade_pending and run_finished: only the
+# manual menu may resume its own pause. Escape cannot skip a required choice
+# or revive a finished run. Arena keeps its normal pausable process mode.
+var manually_paused := false
+
 # A single global schedule replaces four per-side schedules. Base 1.0s
 # and minimum 0.1875s preserve the old total rates (4.0/4 and 0.75/4).
 # Remember the last marker to avoid consecutive spawns at the same point.
@@ -92,6 +98,9 @@ func _ready() -> void:
 	# Statistics and ranks remain local and are reset by scene reload.
 	spawn_rng.randomize()
 	upgrade_menu.upgrade_chosen.connect(_on_upgrade_chosen)
+	pause_menu.toggle_requested.connect(_toggle_pause)
+	pause_menu.restart_requested.connect(_change_paused_scene.bind(true))
+	pause_menu.title_requested.connect(_change_paused_scene.bind(false))
 	is_survival = RunSession.selected_mode == RunSession.Mode.SURVIVAL
 	_update_hud()
 	Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
@@ -117,6 +126,52 @@ func _ready() -> void:
 		GameAudio.play_music(map.music_cue)
 	else:
 		GameAudio.stop_music(0.6)
+
+
+func _toggle_pause() -> void:
+	# This method is called by the Always-processing overlay, even when the
+	# arena itself cannot receive input. A queued upgrade/result has priority.
+	if run_finished or upgrade_pending:
+		return
+	manually_paused = not manually_paused
+	player.combat_enabled = not manually_paused
+	if manually_paused:
+		Input.set_custom_mouse_cursor(null)
+		get_tree().paused = true
+		GameAudio.stop_gameplay_sfx()
+		GameAudio.set_music_ducked(true)
+		GameAudio.play_sfx(&"ui_select")
+		pause_menu.present()
+	else:
+		pause_menu.hide()
+		GameAudio.play_sfx(&"ui_back")
+		GameAudio.set_music_ducked(false)
+		Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
+		get_tree().paused = false
+
+
+func _change_paused_scene(restart: bool) -> void:
+	if not manually_paused or run_finished or pause_menu.busy:
+		return
+	pause_menu.set_busy(true)
+	GameAudio.play_sfx(&"ui_confirm" if restart else &"ui_back")
+	# The paused flag belongs to SceneTree and survives scene replacement.
+	# Clear it before loading, restoring it if Godot rejects the request.
+	get_tree().paused = false
+	var error: Error
+	if restart:
+		error = get_tree().reload_current_scene()
+	else:
+		error = get_tree().change_scene_to_file("res://scenes/title_screen.tscn")
+	if error != OK:
+		get_tree().paused = true
+		pause_menu.present()
+		push_error("Could not leave pause menu. Error: %s" % error)
+		return
+	# Restart requests the same music cue. Stop the old instance first so
+	# GameAudio's idempotent play_music() starts the new run from bar one.
+	GameAudio.stop_music(0.0)
+	GameAudio.set_music_ducked(false)
 
 
 func _process(delta: float) -> void:

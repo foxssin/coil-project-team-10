@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://scenes/upgrade_menu.tscn" id="7"]
 [ext_resource type="Script" path="res://scripts/spawn_points.gd" id="8"]
 
+[ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="9_pause"]
+
 [node name="Arena" type="Node3D" unique_id=1106873797]
 script = ExtResource("4")
 
@@ -128,3 +130,7 @@ visible = false
 
 [node name="UpgradeMenu" parent="GameUI" instance=ExtResource("7")]
 visible = false
+
+[node name="PauseMenu" parent="GameUI" instance=ExtResource("9_pause")]
+visible = false
+

@@ -22,8 +22,8 @@ extends Node
 # sending to Master. A hard limiter on SFX catches rare peaks when many
 # sounds coincide. Default levels (linear 0..1, applied as bus volume):
 #   music_volume = 0.45 (about -7 dB), sfx_volume = 0.8 (about -2 dB)
-# There is no Options menu yet; change these at runtime with
-# GameAudio.music_volume = 0.3 (or edit DEFAULT_* below).
+# Title-screen Options edits these bus levels live and saves them in the
+# user's Godot data folder. Defaults apply only when no valid save exists.
 #
 # CACHING
 # Every SFX is rendered once in _ready() and cached as an AudioStreamWAV.
@@ -65,6 +65,7 @@ const SFX_BUS := &"SFX"
 const VOICE_COUNT := 16
 const DEFAULT_MUSIC_VOLUME := 0.45
 const DEFAULT_SFX_VOLUME := 0.8
+const AUDIO_SETTINGS_PATH := "user://audio_settings.cfg"
 # Volume the music fades toward before stopping (effectively silent).
 const FADE_FLOOR_DB := -40.0
 # Fade-in applied to every music start; too short to hear as a fade.
@@ -122,6 +123,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_bus(MUSIC_BUS, false)
 	_ensure_bus(SFX_BUS, true)
+	_load_audio_settings()
 	set_music_volume(music_volume)
 	set_sfx_volume(sfx_volume)
 
@@ -206,6 +208,32 @@ func _input(event: InputEvent) -> void:
 
 
 # ---------------------------------------------------------------- volumes --
+
+func _load_audio_settings() -> void:
+	# ConfigFile is stored outside the repository and exported game files.
+	# Missing/malformed files fall back to defaults; inspect Variant types
+	# before conversion so an edited config cannot break game startup.
+	var config := ConfigFile.new()
+	if config.load(AUDIO_SETTINGS_PATH) != OK:
+		return
+	var music: Variant = config.get_value("audio", "music", DEFAULT_MUSIC_VOLUME)
+	var sfx: Variant = config.get_value("audio", "sfx", DEFAULT_SFX_VOLUME)
+	if (music is float or music is int) and is_finite(float(music)):
+		music_volume = clampf(float(music), 0.0, 1.0)
+	if (sfx is float or sfx is int) and is_finite(float(sfx)):
+		sfx_volume = clampf(float(sfx), 0.0, 1.0)
+
+
+func save_audio_settings() -> void:
+	# Saving once when Options closes avoids disk writes for each slider tick.
+	# A write failure never discards the live values or locks the menu.
+	var config := ConfigFile.new()
+	config.set_value("audio", "music", music_volume)
+	config.set_value("audio", "sfx", sfx_volume)
+	var error := config.save(AUDIO_SETTINGS_PATH)
+	if error != OK:
+		push_warning("Could not save audio settings. Error: %s" % error)
+
 
 func set_music_volume(value: float) -> void:
 	music_volume = clampf(value, 0.0, 1.0)

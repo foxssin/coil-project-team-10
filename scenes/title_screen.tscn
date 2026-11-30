@@ -3,6 +3,8 @@
 [ext_resource type="Script" uid="uid://duu1aukjqmibm" path="res://scripts/title_screen.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://csxafcdrqns5l" path="res://assets/tiles/desert_floor_01.png" id="2"]
 
+[ext_resource type="PackedScene" path="res://scenes/audio_options.tscn" id="options_modal"]
+
 [sub_resource type="StyleBoxFlat" id="Style_hover"]
 bg_color = Color(0.32, 0.2, 0.12, 1)
 border_width_left = 2
@@ -42,6 +44,8 @@ colors = PackedColorArray(0.13, 0.09, 0.12, 1, 0.53, 0.27, 0.15, 1)
 [sub_resource type="GradientTexture2D" id="GradientTexture_sunset"]
 gradient = SubResource("Gradient_sunset")
 fill_to = Vector2(1, 1)
+
+
 
 [node name="TitleScreen" type="Control" unique_id=1020166487]
 layout_mode = 3
@@ -174,3 +178,8 @@ theme_override_colors/font_color = Color(0.72, 0.65, 0.55, 1)
 theme_override_font_sizes/font_size = 14
 text = "Arrow keys to navigate  |  Enter to select"
 horizontal_alignment = 1
+
+[node name="AudioOptions" parent="." instance=ExtResource("options_modal")]
+visible = false
+
+

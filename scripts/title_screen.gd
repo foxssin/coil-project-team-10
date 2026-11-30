@@ -16,6 +16,7 @@ var quitting := false
 @onready var start_button: Button = $MarginContainer/VBoxContainer/MenuButtons/NewGameButton
 @onready var options_button: Button = $MarginContainer/VBoxContainer/MenuButtons/OptionsButton
 @onready var quit_button: Button = $MarginContainer/VBoxContainer/MenuButtons/QuitButton
+@onready var audio_options: Control = $AudioOptions
 
 # OptionButton is a dropdown. Its item IDs match RunSession.Mode values,
 # so menu order can change without changing the meaning of a saved choice.
@@ -37,9 +38,8 @@ func _ready() -> void:
 	start_button.pressed.connect(_start_game)
 	quit_button.pressed.connect(_quit_game)
 
-	# TODO: The Options button is cached above, but this script does not
-	# connect it to a method yet. Unless its signal is connected elsewhere,
-	# pressing it will currently do nothing.
+	options_button.pressed.connect(_open_options)
+	audio_options.closed.connect(_close_options)
 
 	# Give the Start button keyboard focus when the title screen opens.
 	# This lets the player activate it immediately with ui_accept
@@ -58,6 +58,23 @@ func _ready() -> void:
 	# select() above does not emit item_selected, so connecting afterwards
 	# means only a real dropdown choice by the player plays the click.
 	mode_selector.item_selected.connect(_on_mode_selected)
+
+
+func _open_options() -> void:
+	if quitting:
+		return
+	# Disable the underlying menu for both keyboard and mouse interaction.
+	# The fullscreen overlay also blocks clicks outside its centered panel.
+	for button in [start_button, options_button, quit_button, mode_selector]:
+		button.disabled = true
+	GameAudio.play_sfx(&"ui_select")
+	audio_options.present()
+
+
+func _close_options() -> void:
+	for button in [start_button, options_button, quit_button, mode_selector]:
+		button.disabled = false
+	options_button.grab_focus()
 
 
 func _on_mode_selected(_index: int) -> void:

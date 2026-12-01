@@ -91,7 +91,7 @@ horizontal_alignment = 1
 [node name="MilestoneLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "20 kills reached!
+text = "Level 2 reached!
 Choose one upgrade. The run is paused."
 horizontal_alignment = 1
 

@@ -31,12 +31,25 @@ func _ready() -> void:
 	GameAudio.connect_ui_sounds(self)
 
 
-func show_result(victory: bool, elapsed: float, kills: int) -> void:
+func show_result(victory: bool, elapsed: float, kills: int, details: Dictionary = {}) -> void:
 	# The arena passes frozen statistics after deciding the outcome.
 	# Change both text and heading color so success is easy to distinguish
 	# from defeat without altering the shared scene-change behavior.
+	# details (package 1, optional so older callers keep working):
+	#   "level" character level reached, "cures_used" cures consumed,
+	#   "infected" still infected at the end, "cause" &"infection" when the
+	#   countdown ran out or &"hit" when a hit penalty emptied it.
 	heading.text = "VICTORY" if victory else "GAME OVER"
-	message.text = "You survived the dunes!" if victory else "The undead caught you. Try again?"
+	if victory:
+		message.text = "You survived the dunes!"
+		if bool(details.get("infected", false)):
+			message.text = "You survived the dunes, still infected!"
+	elif StringName(details.get("cause", &"")) == &"hit":
+		message.text = "One bite too many. The infection took you. Try again?"
+	elif details.has("cause"):
+		message.text = "The infection took you. Try again?"
+	else:
+		message.text = "The undead caught you. Try again?"
 	var heading_color := Color(1.0, 0.83, 0.49) if victory else Color(1.0, 0.5, 0.35)
 	heading.add_theme_color_override("font_color", heading_color)
 
@@ -45,6 +58,10 @@ func show_result(victory: bool, elapsed: float, kills: int) -> void:
 	summary.text = "Time survived: %s\nZombies defeated: %d" % [
 		RunSession.format_time(floori(elapsed)), kills
 	]
+	if details.has("level"):
+		summary.text += "\nLevel reached: %d\nCures used: %d" % [
+			int(details.get("level", 1)), int(details.get("cures_used", 0))
+		]
 	show()
 	# This root processes Always, including while the arena is paused.
 	# Focus after show() so keyboard activation immediately works.

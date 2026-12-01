@@ -18,6 +18,10 @@ extends CharacterBody3D
 #   double_blast_chance > 0    maybe schedule ONE weaker follow-up volley
 #   whirlwind_every > 0        every Nth swing becomes a 360-degree swing
 #   dash_cooldown > 0          Sand Step dash on the "dash" action (Space)
+#
+# Since package 1 the choices come from endless character LEVELS (kill XP,
+# owned by the arena's RunState), not from fixed kill milestones. Player
+# still owns only the weapon ranks; the character level is not stored here.
 const CHARACTERS := preload("res://scripts/character_catalog.gd")
 signal shot_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
 signal melee_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
@@ -37,6 +41,20 @@ const DASH_GRACE := 0.12
 const DASH_TIME_MARGIN := 0.05
 const DASH_ACTION := &"dash"
 const DASH_COLOR := Color(1.0, 0.78, 0.42)
+
+# STATUS VISUALS (package 1)
+# The arena owns infection and hit immunity (RunState) and pushes them here
+# once per frame with set_status_visuals(). The body material then shows,
+# in priority order:
+#   1. the warm Sand Step glow while dash protection is active;
+#   2. a sickly green pulse while infected, pulsing faster when time is short;
+#   3. no glow while healthy.
+# Hit immunity is shown separately by blinking the body semi-transparent.
+# The pulse/blink phase comes from the arena's run clock, so it freezes with
+# the pause menu and the upgrade modal like everything else.
+const INFECTION_COLOR := Color(0.35, 1.0, 0.3)
+const IMMUNITY_BLINK_HZ := 8.0
+const IMMUNITY_TRANSPARENCY := 0.55
 
 # MOVEMENT PHASE (a deliberately tiny state machine)
 #   NORMAL   -> DASHING  request_dash() succeeded (Sand Step owned and ready)
@@ -107,6 +125,14 @@ var dash_count: int = 0
 var last_move_direction := Vector3.FORWARD
 var _dash_action_available := false
 
+# Status pushed by the arena (see STATUS VISUALS). warning: 0 calm,
+# 1 urgent, 2 critical. Read by validation as plain values.
+var status_infected := false
+var status_warning: int = 0
+var status_immune := false
+var _status_clock: float = 0.0
+var body_mesh: MeshInstance3D
+
 
 func _ready() -> void:
 	character_id = clampi(RunSession.selected_character, 0, CHARACTERS.count() - 1)
@@ -120,7 +146,7 @@ func _ready() -> void:
 	_dash_action_available = InputMap.has_action(DASH_ACTION)
 	# Duplicate material before tinting: selecting a character must not
 	# recolor shared resources used by another scene or future instance.
-	var body_mesh := $MeshInstance3D as MeshInstance3D
+	body_mesh = $MeshInstance3D as MeshInstance3D
 	body_material = StandardMaterial3D.new()
 	body_material.albedo_color = character.body_color
 	body_mesh.material_override = body_material
@@ -343,7 +369,9 @@ func _set_move_phase(next: MovePhase) -> void:
 			dash_time_remaining = 0.0
 			dash_distance_left = 0.0
 			dash_protection_remaining = 0.0
-			body_material.emission_enabled = false
+			# Back to the infection tint (or no glow) instead of switching the
+			# emission off blindly; see STATUS VISUALS.
+			_refresh_body_visual()
 			if previous != MovePhase.NORMAL:
 				# The arena re-checks enemies still overlapping the player.
 				contact_protection_ended.emit()
@@ -413,6 +441,41 @@ func _update_dash_timers(delta: float) -> void:
 			GameAudio.play_sfx(&"sand_step_ready")
 
 
+# --------------------------------------------------------- status visuals --
+
+func set_status_visuals(infected: bool, warning: int, immune: bool, clock: float) -> void:
+	# Called by the arena every PLAYING frame (and once when the run ends).
+	# clock = the arena's active run time, so blinking freezes with pauses.
+	status_infected = infected
+	status_warning = warning
+	status_immune = immune
+	_status_clock = clock
+	_refresh_body_visual()
+
+
+func _refresh_body_visual() -> void:
+	# Composes dash glow, infection pulse and immunity blink (see STATUS
+	# VISUALS). Cheap: a few material property writes per frame.
+	if body_material == null:
+		return
+	if move_phase != MovePhase.NORMAL:
+		body_material.emission_enabled = true
+		body_material.emission = DASH_COLOR
+		body_material.emission_energy_multiplier = 1.4
+	elif status_infected:
+		# Calm 1.5 Hz pulse, 3 Hz when urgent, 6 Hz when critical.
+		var rate := 1.5 * pow(2.0, float(clampi(status_warning, 0, 2)))
+		var wave := 0.5 + 0.5 * sin(_status_clock * TAU * rate)
+		body_material.emission_enabled = true
+		body_material.emission = INFECTION_COLOR
+		body_material.emission_energy_multiplier = 0.35 + 1.1 * wave
+	else:
+		body_material.emission_enabled = false
+	if body_mesh != null:
+		var blink_off := status_immune and fmod(_status_clock * IMMUNITY_BLINK_HZ, 1.0) < 0.5
+		body_mesh.transparency = IMMUNITY_TRANSPARENCY if blink_off else 0.0
+
+
 # -------------------------------------------------------------- upgrades --
 
 func is_melee() -> bool:
@@ -443,7 +506,7 @@ func get_whirlwind_swings_left() -> int:
 func apply_upgrade(id: StringName) -> bool:
 	# UI checks are not enough: validate at the gameplay boundary as well.
 	# UpgradeState.apply() re-checks pool, cap, prerequisites and effect;
-	# only a successful rank change lets the arena consume a milestone.
+	# only a successful rank change lets the arena consume a pending level-up.
 	var had_dash := has_dash()
 	if not upgrades.apply(id):
 		return false

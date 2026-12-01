@@ -5,7 +5,9 @@ extends Control
 #
 # PACKAGE 0: RANDOM CARDS WITH STABLE IDS
 # The arena passes up to three upgrade IDs it drew and STORED for this
-# milestone. This menu never draws cards itself, so a redraw (present()
+# level-up (package 1: one choice per character level gained; several queued
+# level-ups are presented one after another while the run stays paused).
+# This menu never draws cards itself, so a redraw (present()
 # again after a rejected click, a window resize, focus moving between
 # cards) shows exactly the same offer. A click emits the card's stable
 # upgrade ID, never its position; the arena validates that ID again
@@ -41,21 +43,25 @@ func _ready() -> void:
 		choices[index].pressed.connect(_choose.bind(index))
 	# Hover/arrow-key blips only. present() redraws the cards and calls
 	# grab_focus() programmatically, which GameAudio deliberately ignores,
-	# so re-presenting after a burst of milestones makes no extra noise.
+	# so re-presenting after a burst of level-ups makes no extra noise.
 	# The unlock jingle and the accepted-choice sound are played by
 	# arena.gd, which owns pausing and validates the choice.
 	GameAudio.connect_ui_sounds(self)
 
 
-func present(player: Node, offers: Array[StringName], milestone: int) -> void:
+func present(player: Node, offers: Array[StringName], reached_level: int, choices_waiting: int = 0) -> void:
 	# Rebuild the card texts every time: the previous choice may have raised
 	# a rank. This root uses Process Mode Always, so buttons and keyboard
 	# navigation work while gameplay below the modal is paused.
+	# reached_level: the character level this choice belongs to.
+	# choices_waiting: further level-ups queued after this one.
 	selection_submitted = false
 	offer_ids = offers.duplicate()
 	present_count += 1
 	var upgrades: UpgradeState = player.upgrades
-	milestone_label.text = "%d kills reached!\nChoose one upgrade. The run is paused." % milestone
+	milestone_label.text = "Level %d reached!\nChoose one upgrade. The run is paused." % reached_level
+	if choices_waiting > 0:
+		milestone_label.text += "\n%d more level-up choice%s waiting." % [choices_waiting, "" if choices_waiting == 1 else "s"]
 	if offer_ids.size() < choices.size():
 		milestone_label.text += "\nOnly %d upgrade(s) left to offer." % offer_ids.size()
 	var first_available: Button
@@ -98,7 +104,7 @@ func _card_text(upgrades: UpgradeState, id: StringName) -> String:
 
 func _choose(slot: int) -> void:
 	# Guard double clicks before emitting: listeners execute immediately
-	# and may unpause or present the next queued milestone in this call.
+	# and may unpause or present the next queued level-up in this call.
 	if selection_submitted or slot < 0 or slot >= offer_ids.size() or choices[slot].disabled:
 		return
 	if Time.get_ticks_msec() < _armed_after_msec:

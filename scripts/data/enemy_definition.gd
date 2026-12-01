@@ -14,7 +14,7 @@ extends Resource
 # The capsule root stays at floor level and its center is raised by
 # height / 2. Bullets travel on the horizontal plane at Y = 0.9 (player
 # capsule center), so height must stay above roughly 1.0, otherwise bullets
-# pass over the enemy. Radius also sets the lethal contact area (+0.05).
+# pass over the enemy. Radius also sets the infecting contact area (+0.05).
 #
 # ADDING A VARIANT
 # Duplicate walker.tres, change the values, then add it with a weight to a
@@ -37,6 +37,18 @@ extends Resource
 @export var height: float = 1.8
 # Base albedo; the white emission flash on hit is shared by all variants.
 @export var color: Color = Color(0.85, 0.08, 0.07)
+
+@export_group("Rewards")
+# REWARDS (package 1). A real kill (the enemy's `defeated` signal) awards
+# xp_reward experience immediately; no XP pickup has to be collected.
+# Stronger enemies give more: Walker 1, Runner 2, Tank 4. Removal for being
+# far away is not a kill and gives nothing.
+@export_range(0, 1000) var xp_reward: int = 1
+# Chance (0..1) that a kill drops a physical cure pickup where the enemy
+# fell. The rescue carrier ignores this and always drops one. Shipped
+# values: Walker 1%, Runner 2%, Tank 5%. The default 0 keeps a new variant
+# from dropping cures until a designer decides it should.
+@export_range(0.0, 1.0) var cure_drop_chance: float = 0.0
 
 @export_group("Audio")
 # Sound IDs from scripts/audio/sound_bank.gd. GameAudio throttles the whole

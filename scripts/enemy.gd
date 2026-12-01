@@ -20,13 +20,32 @@ extends CharacterBody3D
 # refreshes the bleed without growing it. Ticks call take_hit() with
 # from_bleed = true: no hit sound spam, no knockback, and no new bleed or
 # other proc, so on-hit effects can never recurse.
+#
+# SIGNALS WITH CONTEXT (package 1)
+# player_touched and defeated now pass this enemy as their argument. The
+# arena reads definition.xp_reward / cure_drop_chance and the death position
+# from it, so every kill is rewarded exactly once through ONE signal (there
+# is no second "reward" event to keep in sync). Distance cleanup still frees
+# the enemy without emitting defeated: no XP, no drop.
+#
+# RESCUE CARRIER (package 1)
+# The arena may turn ONE Tank into the cure-carrying rescue elite by calling
+# configure_cure_carrier() before add_child(). Nothing about its movement or
+# AI changes: it is a Tank with a finite health multiplier, a green glow and
+# a floating cross beacon. It is exempt from distance cleanup while marked,
+# so the rescue cannot silently vanish. release_cure_carrier() turns it back
+# into an ordinary (but still tougher) Tank when the player is cured some
+# other way; see arena.gd, RESCUE CARRIER, for the full rules.
 const DEFAULT_DEFINITION := preload("res://data/enemies/walker.tres")
 const DEATH_EPSILON := 0.001
 const MAX_BLEED_STACKS := 5
 const BLEED_TICK_INTERVAL := 0.5
 const BLEED_FLASH := Color(0.9, 0.05, 0.05)
-signal player_touched
-signal defeated
+const CARRIER_GLOW := Color(0.3, 1.0, 0.35)
+const CARRIER_GLOW_ENERGY := 0.9
+const MAX_CARRIER_HEALTH_MULTIPLIER := 10.0
+signal player_touched(enemy: Node3D)
+signal defeated(enemy: Node3D)
 
 @export var definition: EnemyDefinition
 @export var despawn_distance: float = 70.0
@@ -49,6 +68,13 @@ var bleed_stacks: Array[Dictionary] = []
 var bleed_tick_timer: float = 0.0
 # Total bleed damage this enemy has received (diagnostics for validation).
 var bleed_damage_taken: float = 0.0
+
+# Rescue carrier state (see RESCUE CARRIER above). health_multiplier is set
+# by configure_cure_carrier() before _ready() and applied once there.
+var is_cure_carrier := false
+var health_multiplier: float = 1.0
+var carrier_beacon: Node3D
+var beacon_tween: Tween
 
 # A private material prevents one enemy's flash recoloring the whole crowd.
 # Replace the feedback tween on each hit so old callbacks cannot interfere.
@@ -74,7 +100,9 @@ func _configure_variant() -> void:
 	if definition == null:
 		definition = DEFAULT_DEFINITION
 	movement_speed = definition.movement_speed
-	max_health = float(maxi(1, definition.max_health))
+	# The multiplier is 1.0 for every ordinary enemy; only the rescue
+	# carrier raises it, and it is clamped so it always stays finite.
+	max_health = float(maxi(1, definition.max_health)) * clampf(health_multiplier, 1.0, MAX_CARRIER_HEALTH_MULTIPLIER)
 	var radius := definition.radius
 	var height := definition.height
 	var color := definition.color
@@ -105,6 +133,9 @@ func _configure_variant() -> void:
 	hit_material = source.duplicate() if source != null else StandardMaterial3D.new()
 	hit_material.albedo_color = color
 	mesh.set_surface_override_material(0, hit_material)
+	if is_cure_carrier:
+		_build_carrier_beacon(height)
+		_restore_base_emission()
 
 
 func _physics_process(delta: float) -> void:
@@ -119,8 +150,11 @@ func _physics_process(delta: float) -> void:
 	# Recalculate horizontal pursuit each physics step; gravity handles Y.
 	var direction := player.global_position - global_position
 	direction.y = 0.0
-	if direction.length_squared() > despawn_distance * despawn_distance:
-		# Distance cleanup does not emit defeated and therefore awards no kill.
+	if direction.length_squared() > despawn_distance * despawn_distance and not is_cure_carrier:
+		# Distance cleanup does not emit defeated and therefore awards no kill,
+		# no XP and no cure drop. A marked rescue carrier is exempt: it keeps
+		# walking towards the player, so the one rescue per infection cannot
+		# disappear just because the player ran the other way.
 		queue_free()
 		return
 	direction = direction.normalized()
@@ -172,10 +206,11 @@ func apply_knockback(direction: Vector3, strength: float) -> void:
 
 
 func is_touching_player() -> bool:
-	# True while this live enemy's contact area overlaps the player. Arena asks
-	# this when Sand Step protection ends: an enemy that was entered during
-	# the dash and is STILL overlapping afterwards counts as a touch, because
-	# body_entered would not fire a second time for it.
+	# True while this live enemy's contact area overlaps the player. Since
+	# package 1 the arena asks this every physics step while the player can
+	# be hit (and right when Sand Step protection ends): an enemy that keeps
+	# overlapping counts again after the hit immunity, because body_entered
+	# would not fire a second time for it.
 	if is_dead or not is_instance_valid(player):
 		return false
 	return $ContactArea.overlaps_body(player)
@@ -218,7 +253,9 @@ func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
 	# The is_dead guard above means each enemy requests its death sound once.
 	# A shotgun kill of five Walkers is still limited by the death group cap.
 	GameAudio.play_sfx(definition.death_sound)
-	defeated.emit()
+	# The enemy itself travels with the signal: the arena reads its XP value,
+	# its carrier flag and the position where a cure may drop.
+	defeated.emit(self)
 	# Short visual hit feedback before removal
 	_play_hit_feedback(true)
 	return true
@@ -289,10 +326,75 @@ func _play_hit_feedback(lethal: bool, flash_color: Color = Color.WHITE) -> void:
 		hit_tween.tween_callback(queue_free)
 	else:
 		hit_tween.tween_property(hit_material, "emission_energy_multiplier", 0.0, 0.1)
+		# A marked rescue carrier returns to its green glow after the flash.
+		if is_cure_carrier:
+			hit_tween.tween_callback(_restore_base_emission)
 	# Node-bound tweens pause with gameplay and are destroyed with the enemy.
 	# An upgrade may freeze the flash safely until a card has been chosen.
 
 
 func _on_body_entered(body: Node3D) -> void:
+	# Report of a NEW overlap. The arena judges hits by polling
+	# is_touching_player() every physics step while the player can be hit
+	# (body_entered never repeats for a zombie that simply stays put, and it
+	# arrives before the arena's cure pickups are checked); this signal is
+	# kept for diagnostics and for any future listener.
 	if not is_dead and body == player:
-		player_touched.emit()
+		player_touched.emit(self)
+
+
+# --------------------------------------------------------- rescue carrier --
+
+func configure_cure_carrier(multiplier: float) -> void:
+	# Call BEFORE add_child(): _ready() applies the health multiplier and
+	# builds the beacon. Clamped so the elite is always finite.
+	is_cure_carrier = true
+	health_multiplier = clampf(multiplier, 1.0, MAX_CARRIER_HEALTH_MULTIPLIER)
+
+
+func release_cure_carrier() -> void:
+	# The player was cured another way: this Tank no longer carries the
+	# guaranteed cure. It keeps its current health (no free kill) but loses
+	# the marker, the despawn exemption and the guaranteed drop; from now on
+	# it rolls the ordinary Tank drop chance like any other Tank.
+	if not is_cure_carrier:
+		return
+	is_cure_carrier = false
+	if beacon_tween != null and beacon_tween.is_valid():
+		beacon_tween.kill()
+	if is_instance_valid(carrier_beacon):
+		carrier_beacon.queue_free()
+	carrier_beacon = null
+	if not is_dead:
+		hit_material.emission_enabled = false
+
+
+func _restore_base_emission() -> void:
+	if is_dead or not is_cure_carrier:
+		return
+	hit_material.emission_enabled = true
+	hit_material.emission = CARRIER_GLOW
+	hit_material.emission_energy_multiplier = CARRIER_GLOW_ENERGY
+
+
+func _build_carrier_beacon(height: float) -> void:
+	# A floating green cross above the head, unshaded so it reads in any
+	# light. It slowly spins with a node-bound looping tween, which pauses
+	# with the game and dies with this enemy.
+	carrier_beacon = Node3D.new()
+	carrier_beacon.name = "CureBeacon"
+	add_child(carrier_beacon)
+	carrier_beacon.position = Vector3(0.0, height + 0.8, 0.0)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = CARRIER_GLOW
+	for size in [Vector3(0.9, 0.28, 0.28), Vector3(0.28, 0.9, 0.28)]:
+		var bar := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = size
+		box.material = material
+		bar.mesh = box
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		carrier_beacon.add_child(bar)
+	beacon_tween = create_tween().set_loops()
+	beacon_tween.tween_property(carrier_beacon, "rotation:y", TAU, 1.6).from(0.0)

@@ -1,0 +1,383 @@
+class_name RunState
+extends RefCounted
+
+# ---------------------------------------------------------------------------
+# RunState: everything ONE run knows about the character's condition and
+# progress that is not a weapon rank: infection, hit immunity, carried cures
+# and the endless character level / XP.
+#
+# OWNERSHIP AND LIFETIME
+# The Arena creates one RunState in _ready() (RunState.new(run_rules)) and is
+# its only writer. Restart and Back to Title replace the arena scene, so the
+# next run always starts from a fresh, empty state. Nothing is stored in the
+# RunSession autoload, which keeps holding only the menu choices (mode and
+# character). Weapon ranks stay in the Player's UpgradeState: "character
+# level" (this file) and "weapon investment" (UpgradeState) are different
+# things. Each level grants one upgrade CHOICE; the rank itself is bought
+# through UpgradeState as before.
+#
+# WHY A PLAIN OBJECT (no node, no timers, no audio)
+# The model is advanced explicitly by the Arena with advance(delta), and the
+# Arena only does that while its flow state is PLAYING. Pausing, the upgrade
+# modal, result screens and scene transitions therefore freeze infection and
+# immunity automatically, and the rules can be tested headlessly by calling
+# methods in any order (validation/run_state_check.gd). A future area
+# transition can carry the run over with to_snapshot() / restore_snapshot().
+#
+# RESULT CODES
+# Every mutating method returns a StringName describing what happened, so
+# the Arena can pick the matching sound/HUD feedback and tests can assert it.
+#   register_hit()   HIT_IMMUNE    ignored: inside the post-hit immunity
+#                    HIT_ENDED     ignored: the infection already ran out
+#                    HIT_CURED     a carried cure was used up automatically
+#                    HIT_INFECTED  a new infection countdown started
+#                    HIT_WORSENED  the running countdown lost penalty seconds
+#                    HIT_FATAL     the penalty emptied the countdown (defeat)
+#   advance()        TICK_NONE / TICK_EXPIRED (countdown reached zero now)
+#   collect_cure()   PICKUP_HEALED  infected: cured on the spot (and immune
+#                                   for the normal post-hit time)
+#                    PICKUP_STORED  healthy: added to the inventory
+#                    PICKUP_FULL    inventory full: the pickup stays on the ground
+#                    PICKUP_ENDED   the run is already lost: nothing happens
+#
+# INVARIANTS (checked by the validation script)
+#   - 0 <= cures <= capacity
+#   - infected implies cures == 0 (a carried cure is used at once; a cure
+#     picked up while infected heals instead of being stored)
+#   - once expired, nothing changes any more (terminal, like RESULT)
+#   - level >= 1, 0 <= xp < xp_required(level), pending_level_ups >= 0
+# ---------------------------------------------------------------------------
+
+const HIT_IMMUNE := &"immune"
+const HIT_ENDED := &"ended"
+const HIT_CURED := &"cured"
+const HIT_INFECTED := &"infected"
+const HIT_WORSENED := &"worsened"
+const HIT_FATAL := &"fatal"
+
+const TICK_NONE := &""
+const TICK_EXPIRED := &"expired"
+
+const PICKUP_HEALED := &"healed"
+const PICKUP_STORED := &"stored"
+const PICKUP_FULL := &"full"
+const PICKUP_ENDED := &"ended"
+
+# Snapshot format version; restore_snapshot() rejects other versions.
+const SNAPSHOT_VERSION := 1
+
+# NUMERICAL BOUNDS (endless levels without overflow or endless loops)
+# - XP is an integer, so there is no float precision drift however long a
+#   run lasts. One grant is clamped to MAX_XP_PER_GRANT.
+# - The requirement formula grows until LEVEL_CURVE_CAP and stays flat after
+#   it: requirement(10,000) = 50,090,010 XP with the standard rules, far below
+#   the 64-bit integer range. Reaching that level would need about 1.7e11 XP
+#   (millions of hours of play), so the plateau is never seen in practice;
+#   it only guarantees the arithmetic stays bounded. Levels keep counting.
+# - RunRules.sanitized() keeps every requirement >= 5 XP, so one grant can
+#   cross at most MAX_XP_PER_GRANT / 5 = 2,000 levels; MAX_LEVELS_PER_GRANT
+#   is an extra guard for the loop in add_xp().
+const MAX_XP_PER_GRANT := 10000
+const LEVEL_CURVE_CAP := 10000
+const MAX_LEVELS_PER_GRANT := 10000
+# Remaining time at or below this counts as zero (float safety).
+const TIME_EPSILON := 0.0001
+
+var rules: RunRules
+
+# ---------------------------------------------------------------- infection
+var infected := false
+# Seconds of active play left before the infection ends the run.
+var infection_remaining: float = 0.0
+# Seconds of active play during which further hits are ignored.
+var immunity_remaining: float = 0.0
+# True once the countdown has run out (by time or by a hit penalty).
+var expired := false
+# Counts infections that actually started (a hit cured instantly by a
+# carried cure does not start one). Identifies the current "episode".
+var infection_episode: int = 0
+# The episode that already received its rescue carrier (0 = none yet).
+var rescue_episode: int = 0
+
+# -------------------------------------------------------------------- cures
+var cures: int = 0
+
+# --------------------------------------------------------------- experience
+var level: int = 1
+# XP collected towards the NEXT level (always below xp_required(level)).
+var xp: int = 0
+# Every XP point earned this run (statistics only).
+var total_xp: int = 0
+# Level-ups whose upgrade choice has not been made yet. The Arena resolves
+# them one at a time (consume_level_up) without unpausing in between.
+var pending_level_ups: int = 0
+
+# --------------------------------------------------------------- statistics
+var hits_taken: int = 0
+var hits_ignored: int = 0
+var cures_collected: int = 0
+var cures_used: int = 0
+
+
+func _init(source_rules: RunRules = null) -> void:
+	# Always work on a sanitized copy (see RunRules.sanitized()).
+	rules = (source_rules if source_rules != null else RunRules.new()).sanitized()
+
+
+# ------------------------------------------------------------------ queries --
+
+func is_infected() -> bool:
+	return infected and not expired
+
+
+func is_immune() -> bool:
+	return immunity_remaining > 0.0
+
+
+func can_be_hit() -> bool:
+	# True when a contact right now would count as an accepted hit.
+	return not expired and immunity_remaining <= 0.0
+
+
+func get_capacity() -> int:
+	return rules.cure_capacity
+
+
+func can_collect_cure() -> bool:
+	# Healing always works while infected; otherwise there must be room.
+	if expired:
+		return false
+	return infected or cures < rules.cure_capacity
+
+
+func needs_rescue() -> bool:
+	# An infected player without a carried cure who has not had a rescue
+	# carrier during THIS infection. One rescue per infection episode, so a
+	# player cannot farm carriers by staying infected.
+	return is_infected() and cures == 0 and rescue_episode != infection_episode
+
+
+func get_infection_ratio() -> float:
+	# 1.0 = just infected, 0.0 = expired; 0.0 while healthy.
+	if not infected:
+		return 0.0
+	return clampf(infection_remaining / maxf(rules.infection_seconds, 0.001), 0.0, 1.0)
+
+
+func get_warning_level() -> int:
+	# 0 = calm (healthy or plenty of time), 1 = urgent, 2 = critical.
+	if not is_infected():
+		return 0
+	if infection_remaining <= rules.critical_warning_seconds:
+		return 2
+	if infection_remaining <= rules.urgent_warning_seconds:
+		return 1
+	return 0
+
+
+# --------------------------------------------------------------- mutations --
+
+func register_hit() -> StringName:
+	# One zombie contact that reached the player (the Arena has already
+	# rejected contacts during Sand Step protection). See RESULT CODES.
+	if expired:
+		return HIT_ENDED
+	if immunity_remaining > 0.0:
+		hits_ignored += 1
+		return HIT_IMMUNE
+	hits_taken += 1
+	# Every accepted hit grants the same global immunity, whatever happened.
+	immunity_remaining = rules.hit_immunity_seconds
+	if infected:
+		infection_remaining = maxf(0.0, infection_remaining - rules.extra_hit_penalty_seconds)
+		if infection_remaining <= TIME_EPSILON:
+			_expire()
+			return HIT_FATAL
+		return HIT_WORSENED
+	if cures > 0:
+		# The infection would start now, but a carried cure stops it at once.
+		cures -= 1
+		cures_used += 1
+		return HIT_CURED
+	infected = true
+	infection_remaining = rules.infection_seconds
+	infection_episode += 1
+	return HIT_INFECTED
+
+
+func advance(delta: float) -> StringName:
+	# Called by the Arena once per frame, ONLY while the run is PLAYING.
+	# Negative or non-finite deltas are ignored rather than adding time.
+	if expired or not is_finite(delta) or delta <= 0.0:
+		return TICK_NONE
+	immunity_remaining = maxf(0.0, immunity_remaining - delta)
+	if infected:
+		infection_remaining = maxf(0.0, infection_remaining - delta)
+		if infection_remaining <= TIME_EPSILON:
+			_expire()
+			return TICK_EXPIRED
+	return TICK_NONE
+
+
+func collect_cure() -> StringName:
+	# The player touched a cure pickup. Only HEALED/STORED consume the pickup;
+	# FULL leaves it on the ground for later.
+	if expired:
+		return PICKUP_ENDED
+	if infected:
+		infected = false
+		infection_remaining = 0.0
+		cures_collected += 1
+		cures_used += 1
+		# Healing grants the normal post-hit immunity (the larger of the
+		# running and the full value, never added up). Without it, a player
+		# who grabs a cure while still pressed against a zombie would be
+		# re-infected in the very same physics step and the cure would feel
+		# wasted. Storing a cure while healthy does NOT touch the immunity.
+		immunity_remaining = maxf(immunity_remaining, rules.hit_immunity_seconds)
+		return PICKUP_HEALED
+	if cures >= rules.cure_capacity:
+		return PICKUP_FULL
+	cures += 1
+	cures_collected += 1
+	return PICKUP_STORED
+
+
+func mark_rescue_granted() -> void:
+	# The Arena spawned (or otherwise provided) this episode's rescue.
+	rescue_episode = infection_episode
+
+
+func _expire() -> void:
+	expired = true
+	infection_remaining = 0.0
+	# Immunity no longer matters; clear it so displays do not show it.
+	immunity_remaining = 0.0
+
+
+# --------------------------------------------------------------- experience --
+
+func xp_required(for_level: int) -> int:
+	# XP needed to go from `for_level` to `for_level + 1` (see RunRules).
+	var n := clampi(for_level, 1, LEVEL_CURVE_CAP) - 1
+	var quadratic := floori(rules.xp_quadratic * float(n) * float(n))
+	return maxi(1, rules.xp_first_level + rules.xp_linear_step * n + quadratic)
+
+
+func xp_to_next_level() -> int:
+	return xp_required(level)
+
+
+func add_xp(amount: int) -> int:
+	# Adds XP from one kill and returns how many levels were gained. Large
+	# grants may cross several levels at once: each one is counted exactly
+	# once in pending_level_ups, in order, so no choice is lost or doubled.
+	# Kills are only rewarded while the run can still use them.
+	if expired or amount <= 0:
+		return 0
+	amount = mini(amount, MAX_XP_PER_GRANT)
+	xp += amount
+	total_xp += amount
+	var gained := 0
+	var required := xp_required(level)
+	while xp >= required and gained < MAX_LEVELS_PER_GRANT:
+		xp -= required
+		level += 1
+		pending_level_ups += 1
+		gained += 1
+		required = xp_required(level)
+	return gained
+
+
+func consume_level_up() -> bool:
+	# One pending choice was resolved (an upgrade was accepted, or the
+	# defensive "no eligible card" fallback skipped it).
+	if pending_level_ups <= 0:
+		return false
+	pending_level_ups -= 1
+	return true
+
+
+func get_choice_level() -> int:
+	# The level whose choice is resolved next. With level 7 and 2 pending
+	# choices, the next modal belongs to level 6, then level 7.
+	return maxi(2, level - pending_level_ups + 1)
+
+
+func get_xp_ratio() -> float:
+	return clampf(float(xp) / float(maxi(1, xp_required(level))), 0.0, 1.0)
+
+
+# ----------------------------------------------------------------- snapshot --
+
+func to_snapshot() -> Dictionary:
+	# Plain data (no objects) for a future area transition or save point.
+	# World objects (cure pickups on the ground, the rescue carrier) are NOT
+	# part of it: they belong to the arena that spawned them.
+	return {
+		"version": SNAPSHOT_VERSION,
+		"infected": infected,
+		"infection_remaining": infection_remaining,
+		"immunity_remaining": immunity_remaining,
+		"expired": expired,
+		"infection_episode": infection_episode,
+		"rescue_episode": rescue_episode,
+		"cures": cures,
+		"level": level,
+		"xp": xp,
+		"total_xp": total_xp,
+		"pending_level_ups": pending_level_ups,
+		"hits_taken": hits_taken,
+		"hits_ignored": hits_ignored,
+		"cures_collected": cures_collected,
+		"cures_used": cures_used,
+	}
+
+
+func restore_snapshot(data: Dictionary) -> bool:
+	# Restores a snapshot made by to_snapshot(). Returns false (and changes
+	# nothing) for a wrong version. Out-of-range values are CLAMPED to the
+	# rules of THIS state, so a snapshot can never break the invariants.
+	if int(data.get("version", -1)) != SNAPSHOT_VERSION:
+		return false
+	expired = bool(data.get("expired", false))
+	infected = bool(data.get("infected", false))
+	infection_remaining = _clean_float(data.get("infection_remaining", 0.0), 0.0, rules.infection_seconds)
+	immunity_remaining = _clean_float(data.get("immunity_remaining", 0.0), 0.0, rules.hit_immunity_seconds)
+	infection_episode = maxi(0, int(data.get("infection_episode", 0)))
+	rescue_episode = clampi(int(data.get("rescue_episode", 0)), 0, infection_episode)
+	cures = clampi(int(data.get("cures", 0)), 0, rules.cure_capacity)
+	level = maxi(1, int(data.get("level", 1)))
+	xp = clampi(int(data.get("xp", 0)), 0, xp_required(level) - 1)
+	total_xp = maxi(0, int(data.get("total_xp", 0)))
+	pending_level_ups = maxi(0, int(data.get("pending_level_ups", 0)))
+	hits_taken = maxi(0, int(data.get("hits_taken", 0)))
+	hits_ignored = maxi(0, int(data.get("hits_ignored", 0)))
+	cures_collected = maxi(0, int(data.get("cures_collected", 0)))
+	cures_used = maxi(0, int(data.get("cures_used", 0)))
+	if expired:
+		infection_remaining = 0.0
+		immunity_remaining = 0.0
+	elif infected and infection_remaining <= TIME_EPSILON:
+		# A live infection with no time left is contradictory; treat it as
+		# a fresh infection rather than an instant, unexplained defeat.
+		infection_remaining = rules.infection_seconds
+	if not infected:
+		infection_remaining = 0.0
+	elif cures > 0 and not expired:
+		# Keep the invariant "infected implies no carried cure": the carried
+		# cure is used immediately, exactly as register_hit() would have.
+		cures -= 1
+		cures_used += 1
+		infected = false
+		infection_remaining = 0.0
+	return true
+
+
+static func _clean_float(value: Variant, low: float, high: float) -> float:
+	if not (value is float or value is int):
+		return low
+	var number := float(value)
+	if not is_finite(number):
+		return low
+	return clampf(number, low, high)

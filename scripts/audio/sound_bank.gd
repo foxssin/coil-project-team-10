@@ -22,8 +22,9 @@ extends RefCounted
 #   steal         true: when the group is full, restart its oldest voice
 #                 (weapon shots stay responsive); false: drop the request
 #                 (crowd noises simply skip)
-#   priority      0 enemy, 1 weapon, 2 UI, 3 stinger. When all 16 voices are
-#                 busy, a request may only steal a voice of <= priority
+#   priority      0 enemy, 1 weapon, 2 UI and player-state cues (infection,
+#                 cures), 3 stinger. When all 16 voices are busy, a request
+#                 may only steal a voice of <= priority
 #   gameplay      true for sounds that belong to a run; GameAudio stops them
 #                 when a new arena or the title screen opens
 #   layers        RetroSynth layer dictionaries (see retro_synth.gd)
@@ -313,6 +314,66 @@ const SFX := {
 		"layers": [
 			{"wave": "noise", "f0": 7000.0, "len": 0.2, "vol": 0.75, "decay": 16.0, "attack": 0.001, "release": 0.04, "seed": 0x6A5D},
 			{"wave": "pulse", "duty": 0.5, "f0": 130.0, "f1": 50.0, "len": 0.13, "vol": 0.6, "decay": 18.0, "attack": 0.001},
+		],
+	},
+
+	# ---------------- Infection and cures (package 1) ---------------------
+	# All are gameplay sounds: Restart/Title cut them with the other run
+	# sounds, and none can play over a later run. The arena plays at most one
+	# of these per accepted hit, per collected cure or per warning beat;
+	# hit immunity (2 s) and the warning cadence bound how often that is.
+	&"infection_hit": {
+		# An accepted zombie hit: a wet bite (low-passed noise snap), a sour
+		# falling minor-second pulse pair and a low body thud. The arena plays
+		# it at pitch 1.0 for a new infection and lower for a worsening hit.
+		# Priority 2 so a crowd of enemy sounds can never steal it.
+		"volume_db": -7.0, "pitch_jitter": 0.03, "group": &"player_hit", "max_voices": 1,
+		"min_interval": 0.1, "steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 4200.0, "lp1": 700.0, "len": 0.16, "vol": 0.85, "attack": 0.002, "release": 0.06},
+			{"wave": "pulse", "duty": 0.25, "note": 70, "note_to": 58, "at": 0.02, "len": 0.32, "vol": 0.4, "vib_rate": 11.0, "vib_depth": 0.03, "release": 0.12},
+			{"wave": "pulse", "duty": 0.5, "note": 71, "note_to": 59, "at": 0.02, "len": 0.32, "vol": 0.25, "release": 0.12},
+			{"wave": "triangle", "f0": 150.0, "f1": 55.0, "len": 0.2, "vol": 0.6, "attack": 0.002, "release": 0.05},
+		],
+	},
+	&"cure_pickup": {
+		# A cure stored in the inventory: a short, clean two-note chime (a
+		# rising fifth) with a soft triangle under it. Deliberately smaller
+		# than cure_heal, which marks the moment an infection is removed.
+		"volume_db": -10.0, "group": &"cure", "max_voices": 1, "min_interval": 0.05,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "note": 79, "at": 0.0, "len": 0.07, "vol": 0.45, "release": 0.02},
+			{"wave": "pulse", "duty": 0.25, "note": 86, "at": 0.065, "len": 0.16, "vol": 0.45, "decay": 7.0, "release": 0.06},
+			{"wave": "triangle", "note": 67, "at": 0.0, "len": 0.22, "vol": 0.35, "release": 0.06},
+		],
+	},
+	&"cure_heal": {
+		# The infection is gone (a cure picked up while infected, or a carried
+		# cure used up by a hit): a bright major arpeggio climbing an octave,
+		# a sustained top note with gentle vibrato and a faint airy shimmer.
+		"volume_db": -8.0, "group": &"cure", "max_voices": 1, "min_interval": 0.05,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "note": 72, "at": 0.0, "len": 0.08, "vol": 0.4},
+			{"wave": "pulse", "duty": 0.125, "note": 76, "at": 0.06, "len": 0.08, "vol": 0.4},
+			{"wave": "pulse", "duty": 0.125, "note": 79, "at": 0.12, "len": 0.08, "vol": 0.4},
+			{"wave": "pulse", "duty": 0.25, "note": 84, "at": 0.18, "len": 0.36, "vol": 0.45, "vib_rate": 6.5, "vib_depth": 0.008, "release": 0.18},
+			{"wave": "triangle", "note": 60, "at": 0.0, "len": 0.5, "vol": 0.35, "release": 0.15},
+			{"wave": "noise", "f0": 22050.0, "lp0": 2500.0, "lp1": 9000.0, "at": 0.15, "len": 0.3, "vol": 0.08, "attack": 0.05, "release": 0.15},
+		],
+	},
+	&"infection_warning": {
+		# Urgent "time is running out" beat: a heartbeat double thump plus a
+		# thin high tick. The arena repeats it once per second below 10 s and
+		# twice per second below 5 s of ACTIVE play (so it stops under pause
+		# menus and upgrade modals); min_interval is a second safety net.
+		"volume_db": -11.0, "group": &"infection_warning", "max_voices": 1, "min_interval": 0.3,
+		"steal": false, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 95.0, "f1": 48.0, "at": 0.0, "len": 0.1, "vol": 0.8, "attack": 0.002, "release": 0.03},
+			{"wave": "triangle", "f0": 85.0, "f1": 45.0, "at": 0.13, "len": 0.11, "vol": 0.65, "attack": 0.002, "release": 0.04},
+			{"wave": "pulse", "duty": 0.125, "note": 88, "at": 0.0, "len": 0.035, "vol": 0.18, "release": 0.015},
 		],
 	},
 }

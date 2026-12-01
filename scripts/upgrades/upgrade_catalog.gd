@@ -19,9 +19,11 @@ extends RefCounted
 #
 # SHARED UPGRADES
 # A definition tagged "*" is offered to every character. The only shared
-# entry in package 0 is Dune Mastery. Cure capacity, infection resistance
-# and Dune Sight/Insight are deliberately ABSENT: those systems do not exist
-# yet, and the roadmap forbids offering upgrades for missing systems.
+# entry in package 0 is Dune Mastery. Dune Sight/Insight is deliberately
+# ABSENT: that system does not exist yet, and the roadmap forbids offering
+# upgrades for missing systems. Infection and cures exist since package 1,
+# but cure-capacity and infection-resistance cards were not part of that
+# package's approved scope, so they are still absent too.
 # ---------------------------------------------------------------------------
 
 const WeaponStatsScript := preload("res://scripts/upgrades/weapon_stats.gd")

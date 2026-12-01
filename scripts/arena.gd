@@ -6,12 +6,15 @@ extends Node3D
 # creates a separate node hierarchy from a PackedScene whenever needed.
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const BULLET_SCENE := preload("res://scenes/bullet.tscn")
-# Package 0 keeps the three kill milestones on purpose: the roadmap switches
-# to endless XP levels only in the NEXT package, avoiding two migrations at
-# once. Each milestone grants one choice from up to three random cards.
-const UPGRADE_MILESTONES := [20, 50, 90]
+# Package 1 replaced the three fixed kill milestones (20/50/90) with endless
+# character LEVELS: kills award XP at once (RunState), and every level gained
+# grants one choice from up to three random upgrade cards.
 const OFFER_SIZE := 3
 const MELEE_SLASH := preload("res://scripts/melee_slash.gd")
+const CURE_PICKUP := preload("res://scripts/cure_pickup.gd")
+# The rescue carrier is an ordinary Tank (same data, same AI) marked by
+# Enemy.configure_cure_carrier(); see RESCUE CARRIER below.
+const RESCUE_CARRIER_DEFINITION := preload("res://data/enemies/tank.tres")
 
 # Absolute bound on live projectiles. Normal play stays far below it (a
 # maxed pistol fan peaks near 100); it only guards against runaway data.
@@ -24,6 +27,10 @@ const MAX_LIVE_BULLETS := 256
 const DEFEAT_MUSIC_CUE := &"game_over"
 const DEFEAT_MUSIC_DELAY := 1.35
 const DEFEAT_MUSIC_FADE_IN := 1.6
+
+# Pitch of the hit cue for a hit that shortens a running infection; a new
+# infection uses the normal pitch, so the two are easy to tell apart.
+const WORSENED_HIT_PITCH := 0.8
 
 # The crosshair texture is 32 by 32 pixels. Its center will be used as
 # the cursor hotspot, which is the exact point reported as mouse position.
@@ -39,6 +46,7 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 
 # Limit the total number of live enemy nodes across all twelve points.
 # Spawning resumes when enemies die or are removed for being far away.
+# The rescue carrier counts towards this cap too (see RESCUE CARRIER).
 @export var max_enemies: int = 80
 
 # Survival ends after this many active gameplay seconds. Inspector access
@@ -50,6 +58,9 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # base interval by 0.85: 1.0 -> 0.85 -> 0.7225 seconds. Clamp interval and
 # level so Endless mode cannot create an unbounded spawn rate.
 # This changes arrival frequency; the existing enemy speed stays intact.
+# NOTE: this time-based "difficulty level" is unrelated to the character
+# LEVEL earned from XP. Endless character levels never raise spawn volume;
+# a proper difficulty director is the next roadmap package.
 @export var difficulty_step_seconds: float = 30.0
 @export var spawn_interval_multiplier: float = 0.85
 @export var minimum_spawn_interval: float = 0.1875
@@ -62,9 +73,16 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # inherited arena scene to build a new map without editing this script.
 @export var map: MapDefinition = preload("res://data/maps/desert_dunes.tres")
 
+# Infection, cure and XP tuning (see scripts/data/run_rules.gd). A copy is
+# sanitized into this run's RunState; the shared file is never modified.
+@export var run_rules: RunRules = preload("res://data/run/standard_run_rules.tres")
+
 # Seed for the upgrade-offer RandomNumberGenerator. 0 (default) randomizes
 # every run; validation sets a fixed value to reproduce exact offers.
 @export var upgrade_seed: int = 0
+
+# Seed for cure-drop rolls, the same convention as upgrade_seed.
+@export var loot_seed: int = 0
 
 # Cache the nodes used throughout the run. @onready waits until the
 # children are available, immediately before Godot calls _ready().
@@ -76,6 +94,7 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @onready var spawn_points: Node3D = $SpawnPoints
 @onready var enemies: Node3D = $Enemies
 @onready var bullets: Node3D = $Bullets
+@onready var pickups: Node3D = $Pickups
 @onready var game_over: Control = $GameUI/GameOver
 @onready var hud: Control = $GameUI/RunHUD
 @onready var upgrade_menu: Control = $GameUI/UpgradeMenu
@@ -91,12 +110,13 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # impossible mixes were representable and every callback had to re-check
 # the right combination. One explicit state now owns that question:
 #
-#   PLAYING     normal gameplay; the only state that advances run time,
-#               spawns enemies, accepts attacks and checks milestones
+#   PLAYING     normal gameplay; the ONLY state that advances run time,
+#               infection, hit immunity and cure pickups, spawns enemies,
+#               accepts attacks and zombie hits, and opens level-ups
 #   PAUSED      Escape pause menu is open (tree paused)
-#   UPGRADE     a milestone was crossed: combat is disarmed at once, the
-#               modal opens deferred (outside the physics callback) and
-#               stays until a VALID choice for the last queued milestone
+#   UPGRADE     a level was gained: combat is disarmed at once, the modal
+#               opens deferred (outside the physics callback) and stays
+#               until a VALID choice was made for every queued level
 #   RESULT      victory or defeat decided; terminal for this scene
 #   TRANSITION  the pause menu asked for Restart/Title; waiting for Godot
 #               to replace the scene (the tree is unpaused for that frame)
@@ -104,10 +124,12 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Allowed transitions (FLOW_TRANSITIONS, enforced by _set_flow() only):
 #   PLAYING    -> PAUSED, UPGRADE, RESULT
 #   PAUSED     -> PLAYING, TRANSITION
-#   UPGRADE    -> PLAYING, RESULT      (a contact defeat wins over a modal)
+#   UPGRADE    -> PLAYING, RESULT      (kept as a safety valve; since
+#                                       package 1 every outcome is decided
+#                                       in PLAYING, see SIMULTANEOUS EVENTS)
 #   TRANSITION -> PAUSED               (only if Godot rejects the scene change)
 #   RESULT     -> (none)               (Restart/Title reload the whole scene)
-# Queued milestones in a burst stay inside UPGRADE (no unpause between them).
+# Queued level-ups stay inside UPGRADE (no unpause between them).
 #
 # Every deferred or signal-driven callback (deferred modal opening, deferred
 # result screen, late contact/defeat signals, the spawn timer, Sand Step
@@ -153,17 +175,101 @@ var manually_paused: bool:
 	get:
 		return flow_state == Flow.PAUSED or flow_state == Flow.TRANSITION
 
-# Track how many thresholds were consumed, not just the latest kill count.
-# Several kills in one physics step may cross a threshold together; the
-# UPGRADE state prevents scheduling duplicate modals before pause applies.
+# ---------------------------------------------------------------------------
+# INFECTION, CURES AND LEVELS (package 1)
+#
+# run_state (scripts/run/run_state.gd) is the per-run model: infection
+# countdown, hit immunity, carried cures, character level and XP. This arena
+# is its only writer and translates world events into model calls:
+#   zombie contact       -> run_state.register_hit()     (_try_contact_hit)
+#   PLAYING frame        -> run_state.advance(delta)     (_process)
+#   player on a cure     -> run_state.collect_cure()     (_collect_touching_cures)
+#   real kill            -> run_state.add_xp(reward)     (_on_enemy_defeated)
+#   upgrade accepted     -> run_state.consume_level_up() (_on_upgrade_chosen)
+# A new arena (new run, Restart) creates a new RunState, so nothing leaks
+# between runs and RunSession keeps only the menu choices.
+#
+# CONTACT HITS
+# A zombie contact used to end the run instantly. Now:
+#   - Sand Step protection (dash + grace) still postpones contacts;
+#   - otherwise the contact is an accepted hit unless the global post-hit
+#     immunity (2 s) is running. Several zombies touching in the SAME physics
+#     step therefore count once: the first accepted hit starts the immunity
+#     synchronously, before the next contact is examined;
+#   - ONE judging path: _physics_process polls every enemy's
+#     is_touching_player() whenever the player can be hit. That poll makes
+#     a zombie that simply stays inside the player hit AGAIN as soon as the
+#     immunity ends (body_entered would never fire a second time), and the
+#     end of Sand Step protection triggers the same poll at once. The
+#     enemies' body_entered signal is only used as a diagnostic, because
+#     Godot emits it BEFORE _physics_process (see _on_player_touched).
+#   - Contacts outside PLAYING are ignored. They cannot be "lost": if the
+#     zombie is still touching when play resumes, the poll reports it.
+#
+# SIMULTANEOUS EVENTS (one consistent order, first outcome wins)
+# Godot runs the physics steps of a frame before the frame's _process():
+#   1. physics step: cure pickups are collected first, then contact hits.
+#      So a cure reached in the same step as a hit is in the inventory (or
+#      has already cured the infection) before the hit is judged. A cure
+#      that HEALS also grants the normal 2 s immunity (RunState), so the
+#      zombie next to the cure cannot re-infect in that same step.
+#   2. _process: the run clock advances; a Survival victory reached in this
+#      frame wins BEFORE the infection clock is advanced, so a same-frame
+#      infection expiry never overrides a reached survival limit (the player
+#      lasted the full duration). Otherwise the infection clock advances and
+#      an expiry ends the run in defeat.
+# Only the first accepted outcome enters RESULT; RESULT is terminal and the
+# model is terminal once expired, so nothing can revive a finished run.
+#
+# CURE DROPS
+# A real kill (defeated signal, never distance cleanup) rolls the enemy's
+# EnemyDefinition.cure_drop_chance with loot_rng. A dropped cure lands where
+# the enemy fell, at the player's ground height, pulled towards the player to
+# at most RunRules.cure_drop_max_distance so it is always inside the visible
+# play area. At most RunRules.max_cure_pickups lie around at once (extra
+# random drops are skipped) and each expires after its lifetime, which only
+# advances while PLAYING. Restart/Title free them with the scene.
+#
+# RESCUE CARRIER
+# An infected player who carries no cure gets ONE rescue per infection
+# episode (RunState.needs_rescue / mark_rescue_granted): a Tank marked as the
+# cure carrier, with a finite health multiplier, a green glow, a floating
+# cross and a HUD edge arrow. Its kill ALWAYS drops a long-lived rescue cure.
+#   - At most one marked carrier exists at a time, and at most one rescue
+#     cure lies in the world: if the previous rescue cure is still on the
+#     ground when a new infection starts, IT is this episode's rescue (the
+#     arrow points at it) and no carrier spawns.
+#   - Hit immunity never makes zombies intangible: only Sand Step's dash
+#     protection drops the enemy-player body collision (enemy.gd).
+#   - It counts towards max_enemies. If the arena is full, the farthest
+#     ordinary enemy is removed (no kill, no XP, no drop) to make room, so
+#     the cap is never exceeded and the rescue is never delayed.
+#   - It is exempt from distance cleanup while marked.
+#   - If the player is cured some other way, it is released: the marker and
+#     the guaranteed drop disappear and it becomes an ordinary (tougher)
+#     Tank. It awards the normal Tank XP either way, so nothing about it can
+#     be farmed: the next carrier needs a NEW infection, i.e. a real hit.
+# ---------------------------------------------------------------------------
+var run_state: RunState
+var loot_rng := RandomNumberGenerator.new()
+# The marked rescue carrier (null when none) and the rescue cure it dropped.
+var rescue_carrier: Node3D = null
+var rescue_pickup: Node3D = null
+# Seconds of active play until the next urgent infection warning beat.
+var _warning_cooldown: float = 0.0
+# Why the run was lost: &"infection" (countdown ran out) or &"hit" (a hit
+# penalty emptied the countdown). Empty for victories.
+var defeat_cause: StringName = &""
+
+# Level-up choices accepted this run (each one bought one upgrade rank).
 var upgrades_claimed: int = 0
 var spawn_rng := RandomNumberGenerator.new()
 
 # FROZEN OFFERS. current_offer holds the stable upgrade IDs shown for the
-# milestone being resolved. It is generated ONCE when a milestone opens and
+# level-up being resolved. It is generated ONCE when that level-up opens and
 # cleared only after a valid choice was accepted. Menu redraws, resizing,
 # focus movement and rejected (invalid/stale) submissions reuse it as-is,
-# so nothing can reroll the cards. The next queued milestone draws a fresh
+# so nothing can reroll the cards. The next queued level-up draws a fresh
 # offer from the UPDATED ranks, without unpausing in between.
 var upgrade_rng := RandomNumberGenerator.new()
 var current_offer: Array[StringName] = []
@@ -172,6 +278,14 @@ var offers_generated: int = 0
 var rejected_choices: int = 0
 # Contacts ignored because the player was inside Sand Step protection.
 var protected_contacts: int = 0
+# Package 1 diagnostics (read by validation, never by gameplay).
+var immune_contacts: int = 0
+var cure_drops: int = 0
+var cure_drops_skipped: int = 0
+var cure_pickups_expired: int = 0
+var rescue_carriers_spawned: int = 0
+var enemies_replaced_for_rescue: int = 0
+var warning_beats: int = 0
 
 # RunSession persists mode and character choices. Store statistics here so a
 # reloaded Arena begins with zero elapsed time, zero kills and level 1.
@@ -193,12 +307,18 @@ var last_spawn_index: int = -1
 
 func _ready() -> void:
 	# Player._ready() has already applied the persistent character choice.
-	# Statistics and ranks remain local and are reset by scene reload.
+	# Statistics, ranks and the run model remain local and are reset by
+	# scene reload.
+	run_state = RunState.new(run_rules)
 	spawn_rng.randomize()
 	if upgrade_seed != 0:
 		upgrade_rng.seed = upgrade_seed
 	else:
 		upgrade_rng.randomize()
+	if loot_seed != 0:
+		loot_rng.seed = loot_seed
+	else:
+		loot_rng.randomize()
 	upgrade_menu.upgrade_chosen.connect(_on_upgrade_chosen)
 	pause_menu.toggle_requested.connect(_toggle_pause)
 	pause_menu.restart_requested.connect(_change_paused_scene.bind(true))
@@ -283,6 +403,8 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# sound over the result screen.
 			player.combat_enabled = false
 			upgrade_menu.hide()
+			# The cure arrow belongs to a live run; hide it under the result.
+			hud.update_locator(false, Vector2.ZERO)
 			# call_deferred() schedules the method outside the active physics
 			# callback, rather than changing the paused state inside an area
 			# query. Contact and timeout may occur very close together; only
@@ -330,11 +452,25 @@ func _change_paused_scene(restart: bool) -> void:
 	GameAudio.set_music_ducked(false)
 
 
+func _physics_process(_delta: float) -> void:
+	# Overlap-based run events, once per physics step and only while PLAYING
+	# (the tree is paused in PAUSED/UPGRADE/RESULT anyway; the state check
+	# also covers the frame before a deferred pause or scene change applies).
+	# Order matters, see SIMULTANEOUS EVENTS: cures first, then hits.
+	if flow_state != Flow.PLAYING:
+		return
+	_collect_touching_cures()
+	if flow_state == Flow.PLAYING:
+		_poll_contact_hits()
+
+
 func _process(delta: float) -> void:
 	# delta is elapsed frame time in seconds. Pausing the tree stops this
 	# callback, so only active gameplay counts. The state check also freezes
 	# the clock immediately while a deferred modal/result call is pending,
-	# and during the one unpaused frame of a pause-menu TRANSITION.
+	# and during the one unpaused frame of a pause-menu TRANSITION. The
+	# infection countdown, hit immunity, cure lifetimes and the warning
+	# cadence all advance HERE and nowhere else, so they freeze together.
 	if flow_state != Flow.PLAYING:
 		return
 	elapsed_time += delta
@@ -345,14 +481,29 @@ func _process(delta: float) -> void:
 		var limit := maxf(0.1, survival_duration)
 		elapsed_time = minf(elapsed_time, limit)
 		if elapsed_time >= limit:
+			# Victory is decided BEFORE the infection clock moves in this
+			# frame (see SIMULTANEOUS EVENTS).
 			_update_hud()
 			_finish_run(true)
 			return
+
+	# Infection and immunity tick with the run clock. An expiry is final.
+	if run_state.advance(delta) == RunState.TICK_EXPIRED:
+		defeat_cause = &"infection"
+		_update_hud()
+		_finish_run(false)
+		return
+	_advance_cure_pickups(delta)
+	_update_rescue()
+	_update_infection_warning(delta)
 
 	# Derive difficulty from total elapsed time rather than a second timer.
 	# A long frame can cross several boundaries without losing a level.
 	var step := maxf(0.1, difficulty_step_seconds)
 	difficulty_level = mini(1 + floori(elapsed_time / step), maxi(1, max_difficulty_level))
+	player.set_status_visuals(run_state.is_infected(), run_state.get_warning_level(),
+		run_state.is_immune(), elapsed_time)
+	_update_locator()
 	_update_hud()
 
 
@@ -360,7 +511,10 @@ func _update_hud() -> void:
 	# Let the HUD script own label paths and display formatting. The arena
 	# remains the single source of truth for statistics and the time limit.
 	hud.update_run(is_survival, elapsed_time, kill_count, difficulty_level, maxf(0.1, survival_duration))
-	hud.update_weapon(player.get_weapon_level(), _next_upgrade_threshold(), kill_count)
+	hud.update_level(run_state.level, run_state.xp, run_state.xp_to_next_level())
+	hud.update_condition(run_state.is_infected(), run_state.infection_remaining,
+		run_state.rules.infection_seconds, run_state.immunity_remaining,
+		run_state.get_warning_level(), run_state.cures, run_state.get_capacity(), elapsed_time)
 	hud.update_character(player.character.display_name, player.weapon.display_name)
 	_update_ability_hud()
 
@@ -412,11 +566,17 @@ func _spawn_enemy() -> void:
 	last_spawn_index = index
 	var enemy := ENEMY_SCENE.instantiate()
 	enemy.definition = _choose_enemy_definition(spawn_rng.randf())
+	_add_enemy(enemy, _get_spawn_position(index))
+
+
+func _add_enemy(enemy: Node, spawn_position: Vector3) -> void:
+	# Shared by ordinary arrivals and the rescue carrier: one place connects
+	# the context signals, so every enemy reports hits and kills the same way.
 	enemy.player = player
 	enemy.player_touched.connect(_on_player_touched)
 	enemy.defeated.connect(_on_enemy_defeated)
 	enemies.add_child(enemy)
-	enemy.global_position = _get_spawn_position(index)
+	enemy.global_position = spawn_position
 
 
 func _choose_spawn_index() -> int:
@@ -500,32 +660,308 @@ func _perform_melee(origin: Vector3, direction: Vector3, payload: AttackPayload,
 			enemy.apply_bleed(amount * payload.bleed_fraction, payload.bleed_duration, payload.bleed_stacks)
 
 
-func _on_player_touched() -> void:
-	# Enemy contact ends either mode in defeat, except during the brief Sand
-	# Step protection window (dash + grace, about 0.28 s). Such a contact is
-	# only postponed: _on_contact_protection_ended() re-checks overlaps.
-	if player.is_contact_protected():
+# ------------------------------------------------------------ contact hits --
+
+func _on_player_touched(enemy: Node3D) -> void:
+	# body_entered of one enemy (a NEW overlap). It is deliberately NOT
+	# judged here. Godot emits area signals in flush_queries() at the START
+	# of a physics iteration, before any _physics_process(); judging here
+	# would let a hit overtake a cure reached in the same step. The poll in
+	# _physics_process (cures first, then hits) sees this same overlap a
+	# moment later in the same iteration, so nothing is delayed or lost.
+	# Only contacts arriving during Sand Step protection are counted here,
+	# as a diagnostic of "postponed" contacts.
+	if flow_state == Flow.PLAYING and is_instance_valid(enemy) and player.is_contact_protected():
 		protected_contacts += 1
+
+
+func _poll_contact_hits() -> void:
+	# Ask every live enemy whether it is still touching the player, but only
+	# when such a contact could count (no Sand Step protection, no immunity).
+	# At most 80 cheap overlap queries per physics step, and none at all
+	# during the 2 s immunity that follows every accepted hit.
+	if player.is_contact_protected() or not run_state.can_be_hit():
 		return
-	_finish_run(false)
+	for enemy in enemies.get_children():
+		if enemy.has_method("is_touching_player") and enemy.is_touching_player():
+			if _try_contact_hit(enemy):
+				return
 
 
 func _on_contact_protection_ended() -> void:
 	# body_entered fires once per entry. An enemy entered during the dash and
-	# still overlapping now would otherwise never report again, so ask every
-	# live enemy directly. This keeps the instant-contact-death baseline: a
-	# dash helps you slip THROUGH a gap, not stand inside a zombie.
-	# Only PLAYING/UPGRADE can still turn into a defeat; in RESULT or
-	# TRANSITION the check is skipped instead of queuing a stale outcome.
-	if not can_enter_flow(Flow.RESULT):
+	# still overlapping now must count, so re-check immediately at the end of
+	# Sand Step protection (the regular poll would also catch it in the next
+	# physics step; doing it here keeps the same-step behavior of package 0).
+	# A dash helps you slip THROUGH a gap, not stand inside a zombie.
+	if flow_state != Flow.PLAYING:
 		return
-	for enemy in enemies.get_children():
-		if enemy.has_method("is_touching_player") and enemy.is_touching_player():
-			_on_player_touched()
+	# This callback can arrive from Player before Arena's regular physics
+	# poll. Preserve the same cure-before-contact priority here as well:
+	# ending a dash on a cure must not take a fatal hit before collecting it.
+	_collect_touching_cures()
+	_poll_contact_hits()
+
+
+func _try_contact_hit(enemy: Node3D) -> bool:
+	# Returns true when the contact was ACCEPTED as a hit (it changed the
+	# run state), false when it was ignored for any reason.
+	if flow_state != Flow.PLAYING:
+		return false
+	if enemy == null or not is_instance_valid(enemy) or enemy.is_dead:
+		return false
+	if player.is_contact_protected():
+		# Postponed, not forgiven: the poll re-checks after protection ends.
+		protected_contacts += 1
+		return false
+	var result := run_state.register_hit()
+	if result == RunState.HIT_IMMUNE:
+		immune_contacts += 1
+		return false
+	if result == RunState.HIT_ENDED:
+		return false
+	if result == RunState.HIT_CURED:
+		# The bite still lands (sound and flash), but the carried cure
+		# removes the infection at once: heal cue and green flash.
+		GameAudio.play_sfx(&"infection_hit")
+		GameAudio.play_sfx(&"cure_heal")
+		hud.flash(&"cure")
+	elif result == RunState.HIT_INFECTED:
+		GameAudio.play_sfx(&"infection_hit")
+		hud.flash(&"hit")
+		_warning_cooldown = 0.0
+	elif result == RunState.HIT_WORSENED:
+		GameAudio.play_sfx(&"infection_hit", WORSENED_HIT_PITCH)
+		hud.flash(&"hit")
+	elif result == RunState.HIT_FATAL:
+		GameAudio.play_sfx(&"infection_hit", WORSENED_HIT_PITCH)
+		hud.flash(&"hit")
+		defeat_cause = &"hit"
+		_finish_run(false)
+	_update_hud()
+	return true
+
+
+# ---------------------------------------------------------------- cures --
+
+func _collect_touching_cures() -> void:
+	# Polled overlap (see cure_pickup.gd for why). Each pickup can be taken
+	# exactly once: consume() flags it before freeing, and is_touching()
+	# ignores consumed pickups. A full inventory leaves the cure lying.
+	for pickup in pickups.get_children():
+		if not pickup.is_touching(player):
+			continue
+		var result := run_state.collect_cure()
+		if result != RunState.PICKUP_HEALED and result != RunState.PICKUP_STORED:
+			# FULL (or the run already ended): every other pickup would get
+			# the same answer, so stop here and leave them on the ground.
 			return
+		if pickup == rescue_pickup:
+			rescue_pickup = null
+		pickup.consume()
+		if result == RunState.PICKUP_HEALED:
+			GameAudio.play_sfx(&"cure_heal")
+			hud.flash(&"cure")
+			_on_infection_cleared()
+		else:
+			GameAudio.play_sfx(&"cure_pickup")
+		_update_hud()
 
 
-func _on_enemy_defeated() -> void:
+func _advance_cure_pickups(delta: float) -> void:
+	# Lifetimes only move while PLAYING (this runs from _process).
+	for pickup in pickups.get_children():
+		if pickup.consumed:
+			continue
+		if pickup.advance(delta):
+			if pickup == rescue_pickup:
+				rescue_pickup = null
+			pickup.consume()
+			cure_pickups_expired += 1
+
+
+func _live_cure_pickups() -> Array[Node]:
+	var result: Array[Node] = []
+	for pickup in pickups.get_children():
+		if not pickup.consumed:
+			result.append(pickup)
+	return result
+
+
+func _spawn_cure(origin: Vector3, rescue: bool) -> Node3D:
+	# Creates one cure pickup near `origin` (see CURE DROPS). Ordinary drops
+	# are skipped when the pickup cap is reached; a rescue cure is guaranteed
+	# and makes room by removing the oldest ORDINARY pickup instead. Only if
+	# no ordinary pickup is left to remove (tiny caps) does it replace an
+	# older rescue cure, so max_cure_pickups is never exceeded.
+	var live := _live_cure_pickups()
+	var cap := run_state.rules.max_cure_pickups
+	if live.size() >= cap:
+		if not rescue:
+			cure_drops_skipped += 1
+			return null
+		# Children are in creation order, so the front is the oldest.
+		var count := live.size()
+		for pass_index in range(2):
+			for old in live:
+				if count < cap:
+					break
+				if old.consumed or (pass_index == 0 and old == rescue_pickup):
+					continue
+				if old == rescue_pickup:
+					rescue_pickup = null
+				old.consume()
+				count -= 1
+	var lifetime := run_state.rules.rescue_cure_lifetime if rescue else run_state.rules.cure_pickup_lifetime
+	var pickup := CURE_PICKUP.new()
+	pickup.configure(lifetime, rescue)
+	pickups.add_child(pickup)
+	pickup.global_position = _cure_drop_position(origin)
+	cure_drops += 1
+	return pickup
+
+
+func _cure_drop_position(origin: Vector3) -> Vector3:
+	# Ground level at the player's height (enemies and player share the
+	# floor), and never farther than cure_drop_max_distance from the player,
+	# so a far-off pistol kill still drops its cure inside the visible area.
+	var feet := player.global_position
+	var offset := Vector3(origin.x - feet.x, 0.0, origin.z - feet.z)
+	var limit := run_state.rules.cure_drop_max_distance
+	if offset.length() > limit:
+		offset = offset.normalized() * limit
+	return Vector3(feet.x + offset.x, feet.y, feet.z + offset.z)
+
+
+# -------------------------------------------------------- rescue carrier --
+
+func _update_rescue() -> void:
+	# One rescue per infection episode (RunState decides), at most one
+	# marked carrier alive. A guaranteed rescue cure that is STILL lying on
+	# the ground (its earlier infection was healed by an ordinary cure)
+	# counts as this episode's rescue: the arrow points at it and no new
+	# carrier appears, so there is never more than one rescue cure in the
+	# world. Retries next frame if no spawn point exists.
+	if not run_state.needs_rescue():
+		return
+	if _has_rescue_pickup() or _has_marked_carrier() or _spawn_rescue_carrier():
+		run_state.mark_rescue_granted()
+
+
+func _has_marked_carrier() -> bool:
+	return is_instance_valid(rescue_carrier) and rescue_carrier.is_cure_carrier and not rescue_carrier.is_dead
+
+
+func _has_rescue_pickup() -> bool:
+	return is_instance_valid(rescue_pickup) and not rescue_pickup.consumed
+
+
+func _spawn_rescue_carrier() -> bool:
+	if spawn_points.get_child_count() == 0 or not _make_room_for_rescue():
+		return false
+	var index := _choose_spawn_index()
+	last_spawn_index = index
+	var enemy := ENEMY_SCENE.instantiate()
+	enemy.definition = RESCUE_CARRIER_DEFINITION
+	enemy.configure_cure_carrier(run_state.rules.rescue_health_multiplier)
+	_add_enemy(enemy, _get_spawn_position(index))
+	rescue_carrier = enemy
+	rescue_carriers_spawned += 1
+	return true
+
+
+func _make_room_for_rescue() -> bool:
+	# Keep max_enemies a hard cap: replace the farthest ordinary enemy rather
+	# than exceeding it. remove_child() frees the slot immediately (queue_free
+	# alone would still count until the end of the frame). The removed enemy
+	# emits nothing, exactly like distance cleanup: no kill, XP or drop.
+	var guard := enemies.get_child_count()
+	while enemies.get_child_count() >= maxi(1, max_enemies) and guard > 0:
+		guard -= 1
+		var farthest: Node3D = null
+		var best := -1.0
+		for enemy in enemies.get_children():
+			if enemy.is_cure_carrier:
+				continue
+			var distance: float = (enemy.global_position - player.global_position).length_squared()
+			if distance > best:
+				best = distance
+				farthest = enemy
+		if farthest == null:
+			return false
+		enemies.remove_child(farthest)
+		farthest.queue_free()
+		enemies_replaced_for_rescue += 1
+	return enemies.get_child_count() < maxi(1, max_enemies)
+
+
+func _release_rescue_carrier() -> void:
+	# The player is no longer infected: the carrier loses its marker and its
+	# guaranteed cure (see RESCUE CARRIER). Safe to call repeatedly.
+	if is_instance_valid(rescue_carrier):
+		rescue_carrier.release_cure_carrier()
+	rescue_carrier = null
+
+
+func _on_infection_cleared() -> void:
+	_release_rescue_carrier()
+	_warning_cooldown = 0.0
+
+
+func _update_locator() -> void:
+	# While infected, point the HUD arrow at the rescue cure on the ground,
+	# else at the marked carrier, else at the nearest ordinary cure.
+	var target := _locator_target()
+	# A removed carrier/pickup can still be a valid Object until deferred
+	# deletion completes. Do not query world transforms on that detached node.
+	if not is_instance_valid(target) or not target.is_inside_tree() or not camera.is_inside_tree():
+		hud.update_locator(false, Vector2.ZERO)
+		return
+	hud.update_locator(true, camera.unproject_position(target.global_position + Vector3.UP))
+
+
+func _locator_target() -> Node3D:
+	if not run_state.is_infected():
+		return null
+	if _has_rescue_pickup():
+		return rescue_pickup
+	if _has_marked_carrier():
+		return rescue_carrier
+	var nearest: Node3D = null
+	var best := INF
+	for pickup in _live_cure_pickups():
+		var distance: float = (pickup.global_position - player.global_position).length_squared()
+		if distance < best:
+			best = distance
+			nearest = pickup
+	return nearest
+
+
+func _update_infection_warning(delta: float) -> void:
+	# Heartbeat warning below urgent_warning_seconds: one beat per
+	# urgent_warning_interval, faster below critical_warning_seconds. The
+	# cooldown counts ACTIVE play time (this runs from _process while
+	# PLAYING), so the warning cadence freezes under pause and upgrades.
+	var level := run_state.get_warning_level()
+	if level == 0:
+		_warning_cooldown = 0.0
+		return
+	# Crossing into the critical phase must also shorten an already-running
+	# urgent cooldown. Otherwise the faster heartbeat could wait almost a
+	# full extra second before starting. Never restart or extend the timer.
+	var interval := run_state.rules.critical_warning_interval if level >= 2 else run_state.rules.urgent_warning_interval
+	_warning_cooldown = minf(_warning_cooldown, interval)
+	_warning_cooldown -= delta
+	if _warning_cooldown > 0.0:
+		return
+	warning_beats += 1
+	GameAudio.play_sfx(&"infection_warning")
+	_warning_cooldown = interval
+
+
+# ------------------------------------------------------------ kills / XP --
+
+func _on_enemy_defeated(enemy: Node3D) -> void:
 	# Freeze the score after the outcome is decided. The enemy's is_dead
 	# guard already prevents multiple bullets counting the same kill twice.
 	# Kills landing in the frame an upgrade was queued still count (UPGRADE);
@@ -533,64 +969,79 @@ func _on_enemy_defeated() -> void:
 	if flow_state != Flow.PLAYING and flow_state != Flow.UPGRADE:
 		return
 	kill_count += 1
+	var reward := 1
+	var drop_chance := 0.0
+	var carrier := false
+	var origin := player.global_position
+	if is_instance_valid(enemy):
+		origin = enemy.global_position
+		carrier = bool(enemy.is_cure_carrier)
+		var definition: EnemyDefinition = enemy.definition
+		if definition != null:
+			reward = definition.xp_reward
+			drop_chance = definition.cure_drop_chance
+	# XP is awarded immediately; RunState queues one choice per level gained.
+	run_state.add_xp(reward)
+	if carrier:
+		# The rescue carrier's cure is guaranteed and does not roll loot_rng.
+		rescue_carrier = null
+		rescue_pickup = _spawn_cure(origin, true)
+	elif drop_chance > 0.0 and loot_rng.randf() < drop_chance:
+		_spawn_cure(origin, false)
 	_update_hud()
-	_check_upgrade_threshold()
+	_check_level_up()
 
 
-func _next_upgrade_threshold() -> int:
-	# Zero means all three upgrade opportunities have been consumed.
-	if upgrades_claimed >= UPGRADE_MILESTONES.size():
-		return 0
-	return UPGRADE_MILESTONES[upgrades_claimed]
-
-
-func _check_upgrade_threshold() -> void:
-	# Only PLAYING may open a milestone. Inside UPGRADE, queued milestones of
-	# a burst are handled by _continue_after_milestone() after each choice.
+func _check_level_up() -> void:
+	# Only PLAYING may open a level-up. Inside UPGRADE, levels gained by kills
+	# in the same frame are simply queued and handled after each choice.
 	if flow_state != Flow.PLAYING:
 		return
-	var threshold := _next_upgrade_threshold()
-	if threshold > 0 and kill_count >= threshold:
+	if run_state.pending_level_ups > 0:
 		# PLAYING -> UPGRADE disarms the player now and defers the opening
 		# (see _enter_flow), outside the active physics callback.
 		_set_flow(Flow.UPGRADE)
 
 
 func _open_upgrade() -> void:
-	# A contact defeat may have been decided after this call was queued.
+	# A defeat may have been decided after this call was queued.
 	# Never let a stale upgrade modal obscure the accepted result.
 	if flow_state != Flow.UPGRADE:
 		return
 	Input.set_custom_mouse_cursor(null)
 	get_tree().paused = true
 	# GameAudio processes Always, so this jingle plays although the tree is
-	# paused. It plays once per opening, not on every menu redraw. The arena
-	# music keeps looping under the modal but is ducked so the jingle and
-	# menu blips stand out; it is restored when play resumes below.
+	# paused. It is the level-up cue: once per opening, not per queued level
+	# and not on menu redraws. The arena music keeps looping under the modal
+	# but is ducked so the jingle and menu blips stand out; it is restored
+	# when play resumes.
 	GameAudio.set_music_ducked(true)
 	GameAudio.play_sfx(&"upgrade_unlock")
 	_present_upgrade()
 
 
 func _present_upgrade() -> void:
-	# Draw an offer only if none is stored for this milestone yet. Every
-	# later call (a rejected choice, a redraw) shows the SAME stored IDs.
-	if current_offer.is_empty():
+	# Draw an offer only if none is stored for this level-up yet. Every later
+	# call (a rejected choice, a redraw) shows the SAME stored IDs.
+	# The loop only repeats in the defensive "empty offer" case below, and
+	# is bounded by the number of pending level-ups.
+	while current_offer.is_empty() and run_state.pending_level_ups > 0:
 		current_offer = player.upgrades.generate_offers(upgrade_rng, OFFER_SIZE)
 		offers_generated += 1
+		if current_offer.is_empty():
+			# Unreachable with the shipped data (uncapped Mastery always has an
+			# effect), but a broken pool must never soft-lock a paused run:
+			# consume this level-up without a choice and try the next one.
+			push_warning("No eligible upgrade for this level-up; skipping it.")
+			run_state.consume_level_up()
 	if current_offer.is_empty():
-		# Unreachable with the shipped data (uncapped Mastery always has an
-		# effect), but a broken pool must never soft-lock a paused run:
-		# consume the milestone without a choice and continue.
-		push_warning("No eligible upgrade for this milestone; skipping it.")
-		upgrades_claimed += 1
-		_continue_after_milestone()
+		_set_flow(Flow.PLAYING)
 		return
-	upgrade_menu.present(player, current_offer, _next_upgrade_threshold())
+	upgrade_menu.present(player, current_offer, run_state.get_choice_level(), run_state.pending_level_ups - 1)
 
 
 func _on_upgrade_chosen(upgrade_id: StringName) -> void:
-	# A choice is only meaningful while a milestone is being resolved; a late
+	# A choice is only meaningful while a level-up is being resolved; a late
 	# emission after resuming (or after a result) is ignored.
 	if flow_state != Flow.UPGRADE:
 		return
@@ -598,26 +1049,27 @@ func _on_upgrade_chosen(upgrade_id: StringName) -> void:
 	# offer (a stale or crafted ID from another menu state is rejected), and
 	# Player/UpgradeState re-check pool, cap, prerequisites and effect.
 	if not current_offer.has(upgrade_id) or not player.apply_upgrade(upgrade_id):
-		# Invalid/capped input cannot consume a milestone, reroll the cards or
+		# Invalid/capped input cannot consume a level-up, reroll the cards or
 		# lock the menu: re-present exactly the same stored offer.
 		rejected_choices += 1
-		upgrade_menu.present(player, current_offer, _next_upgrade_threshold())
+		upgrade_menu.present(player, current_offer, run_state.get_choice_level(), run_state.pending_level_ups - 1)
 		return
 	current_offer.clear()
+	run_state.consume_level_up()
 	upgrades_claimed += 1
 	# Confirm only accepted choices; a rejected/capped click stays silent.
 	GameAudio.play_sfx(&"upgrade_choose")
 	_update_hud()
-	_continue_after_milestone()
+	_continue_after_level_up()
 
 
-func _continue_after_milestone() -> void:
-	var next_threshold := _next_upgrade_threshold()
-	if next_threshold > 0 and kill_count >= next_threshold:
-		# A burst may cross multiple milestones. Present the next one while
-		# still paused, without briefly allowing gameplay between choices.
-		# current_offer is empty here, so a NEW offer is drawn from the
-		# ranks that include the choice just made.
+func _continue_after_level_up() -> void:
+	if run_state.pending_level_ups > 0:
+		# One big XP grant (or several kills in one step) may have gained
+		# several levels. Present the next one while still paused, without
+		# briefly allowing gameplay between choices. current_offer is empty
+		# here, so a NEW offer is drawn from the ranks that include the
+		# choice just made.
 		_present_upgrade()
 		return
 	# UPGRADE -> PLAYING hides the modal, re-arms the player, restores the
@@ -636,6 +1088,17 @@ func _finish_run(victory: bool) -> void:
 	_set_flow(Flow.RESULT)
 
 
+func get_result_details() -> Dictionary:
+	# Frozen run facts for the result screen (and validation).
+	return {
+		"level": run_state.level,
+		"cures_used": run_state.cures_used,
+		"hits_taken": run_state.hits_taken,
+		"infected": run_state.is_infected(),
+		"cause": defeat_cause,
+	}
+
+
 func _show_result(victory: bool) -> void:
 	# Deferred from _enter_flow(RESULT); RESULT is terminal, so this runs
 	# exactly once per run.
@@ -647,7 +1110,7 @@ func _show_result(victory: bool) -> void:
 	Input.set_custom_mouse_cursor(null)
 	# Reuse the existing modal for defeat and victory. It formats the
 	# final statistics and focuses Restart after becoming visible.
-	game_over.show_result(victory, elapsed_time, kill_count)
+	game_over.show_result(victory, elapsed_time, kill_count, get_result_details())
 	# One result stinger per run (RESULT is entered once, so this method
 	# runs once). The arena loop yields to it: stop_music() clears the wanted
 	# cue (so even a late background render cannot restart it here) and

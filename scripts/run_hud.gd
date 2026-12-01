@@ -8,12 +8,31 @@ extends Control
 @onready var kills_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/KillsLabel
 @onready var difficulty_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/DifficultyLabel
 
-# Weapon progression uses separate labels so the existing timer/mode UI
-# remains independent. The progress bar ignores mouse input like this HUD.
-@onready var weapon_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/WeaponLabel
-@onready var upgrade_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/UpgradeLabel
-@onready var upgrade_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/UpgradeProgress
+# Character level and XP (package 1) use separate labels so the existing
+# timer/mode UI remains independent. They replaced the old "Weapon level" and
+# "Next upgrade: x / y kills" lines in the same place of the panel. The
+# progress bar ignores mouse input like this HUD.
+@onready var level_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/LevelLabel
+@onready var xp_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/XpLabel
+@onready var xp_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/XpProgress
 @onready var character_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/CharacterLabel
+
+# Infection and cures (package 1). The cure count is always shown (it is the
+# player's safety margin); the infection line and its bar appear only while
+# infected or briefly immune after a hit, keeping the panel calm otherwise.
+@onready var cure_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/CureLabel
+@onready var infection_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/InfectionLabel
+@onready var infection_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/InfectionProgress
+# Full-screen tint for hit/cure feedback, drawn below the panel, and the
+# screen-edge arrow towards a cure while infected (scripts/cure_locator.gd).
+@onready var hit_flash: ColorRect = $HitFlash
+@onready var cure_locator: Control = $CureLocator
+const INFECTED_COLOR := Color(0.55, 1.0, 0.35)
+const URGENT_COLOR := Color(1.0, 0.42, 0.3)
+const IMMUNE_COLOR := Color(0.8, 0.9, 1.0)
+const HIT_FLASH_COLOR := Color(0.35, 0.85, 0.2)
+const CURE_FLASH_COLOR := Color(0.75, 1.0, 0.85)
+var flash_tween: Tween
 
 # Ability feedback (package 0): Sand Step readiness/cooldown and the
 # Whirlwind countdown. Both stay hidden until an upgrade unlocks them.
@@ -41,18 +60,59 @@ func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, tim
 	difficulty_label.text = "Difficulty: %d" % difficulty
 
 
-func update_weapon(level: int, next_threshold: int, kills: int) -> void:
-	# Thresholds are cumulative total kills (20/50/90), not extra kills
-	# since the previous choice. Display the same total in text and bar.
-	weapon_label.text = "Weapon level: %d" % level
-	if next_threshold > 0:
-		upgrade_label.text = "Next upgrade: %d / %d kills" % [kills, next_threshold]
-		upgrade_progress.max_value = next_threshold
-		upgrade_progress.value = mini(kills, next_threshold)
-	else:
-		upgrade_label.text = "All upgrades claimed"
-		upgrade_progress.max_value = 1.0
-		upgrade_progress.value = 1.0
+func update_level(level: int, xp: int, xp_required: int) -> void:
+	# Endless character level (package 1). xp counts towards the NEXT level
+	# only, so the bar always shows the progress of the current level. There
+	# is no final level and therefore no "all claimed" state any more.
+	level_label.text = "Level %d" % level
+	var required := maxi(1, xp_required)
+	xp_label.text = "XP: %d / %d" % [xp, required]
+	xp_progress.max_value = required
+	xp_progress.value = clampi(xp, 0, required)
+
+
+func update_condition(infected: bool, remaining: float, total: float, immune_remaining: float,
+		warning: int, cures: int, capacity: int, clock: float) -> void:
+	# Infection, immunity and cures in one call, formatted from the arena's
+	# RunState values. `clock` (active run time) drives the urgent blink, so
+	# it freezes with the pause menu like everything else.
+	cure_label.text = "Cures: %d / %d" % [cures, capacity]
+	var immune := immune_remaining > 0.0
+	if infected:
+		var text := "INFECTED: %.1fs" % maxf(0.0, remaining)
+		if immune:
+			text += "  (immune %.1fs)" % immune_remaining
+		infection_label.text = text
+		# Calm sickly green, then a red/green blink when time is short.
+		var blink := warning > 0 and fmod(clock * (2.0 * float(warning)), 1.0) < 0.5
+		infection_label.add_theme_color_override("font_color", URGENT_COLOR if blink else INFECTED_COLOR)
+		infection_progress.value = clampf(remaining / maxf(total, 0.001), 0.0, 1.0)
+	elif immune:
+		# Healthy but briefly immune: after a hit stopped by a carried cure.
+		infection_label.text = "Immune: %.1fs" % immune_remaining
+		infection_label.add_theme_color_override("font_color", IMMUNE_COLOR)
+	infection_label.visible = infected or immune
+	infection_progress.visible = infected
+
+
+func flash(kind: StringName) -> void:
+	# Short full-screen tint: green for a zombie hit (infection), pale for a
+	# cure. The tween keeps running while the tree is paused (a fatal hit is
+	# followed at once by the paused result screen, and a tint frozen under
+	# a menu would look like a bug); it is purely cosmetic and is destroyed
+	# with the arena on Restart/Title.
+	if flash_tween != null and flash_tween.is_valid():
+		flash_tween.kill()
+	var color := CURE_FLASH_COLOR if kind == &"cure" else HIT_FLASH_COLOR
+	hit_flash.color = Color(color.r, color.g, color.b, 0.35)
+	flash_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	flash_tween.tween_property(hit_flash, "color:a", 0.0, 0.35)
+
+
+func update_locator(active: bool, screen_position: Vector2) -> void:
+	# Forward the arena's target to the edge arrow (hidden when inactive or
+	# when the target is already on screen).
+	cure_locator.set_target(active, screen_position)
 
 
 func update_abilities(text: String, dash_ratio: float) -> void:

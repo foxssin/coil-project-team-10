@@ -543,6 +543,8 @@ var difficulty_level: int = 1
 # Normal runs carry neither cheat state nor a dependency on excluded tools.
 @export var debug_fixture: bool = false
 var debug_hooks: RefCounted
+@export var debug_skip_cistern_challenge: bool = false
+var cistern_challenge: Node
 signal debug_navigation_requested(restart: bool)
 
 
@@ -606,6 +608,12 @@ func _ready() -> void:
 	oases.configure(player, oasis_seed)
 	# Package 5: bounds / oasis presence / pickups of the starting area.
 	_apply_area_context(false)
+	# The encounter lives for the whole run, so repeat visits cannot reset it
+	# or farm its reward. Only explicit headless/debug fixtures may bypass it.
+	if not (debug_hooks != null and debug_skip_cistern_challenge):
+		cistern_challenge = load("res://scripts/challenges/cistern_challenge.gd").new()
+		add_child(cistern_challenge)
+		cistern_challenge.configure(self)
 
 	# GameAudio is an autoload, so it survives this scene. Cut stingers or
 	# enemy sounds left over from a previous run (Restart reloads this scene
@@ -695,6 +703,8 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# in _show_result), cancelling a pending boss-death music restore
 			# before any later frame could apply it.
 			hud.hide_event_widgets()
+			if cistern_challenge != null:
+				cistern_challenge.hide_objective()
 			bosses.shutdown()
 			oases.shutdown()
 			# Package 5: a result preempts a travel (same-frame boss win) or a
@@ -828,7 +838,15 @@ func _process(delta: float) -> void:
 	_update_rescue()
 	# Package 3: the boss director first, so this frame's add pressure (and a
 	# boss emerging into a full arena) is known before ordinary arrivals.
-	bosses.advance(delta, elapsed_time)
+	# Finish the current challenge wave before starting a newly due boss.
+	# Between waves the due boss keeps priority and the next wave waits.
+	# Existing events always advance; no boss schedule/time is reset.
+	if cistern_challenge == null or cistern_challenge.allows_boss_advance():
+		bosses.advance(delta, elapsed_time)
+	if cistern_challenge != null:
+		cistern_challenge.advance(delta)
+		if flow_state != Flow.PLAYING:
+			return
 	director.advance(delta, elapsed_time)
 	hazards.advance(delta)
 	oases.advance(delta, elapsed_time)
@@ -1696,6 +1714,8 @@ func _portal_block_reason() -> StringName:
 		return AreaTravelModel.BLOCK_BOSS
 	if is_survival and bosses.survival_requirement_met(elapsed_time):
 		return AreaTravelModel.BLOCK_VICTORY
+	if cistern_challenge != null and cistern_challenge.blocks_return():
+		return &"challenge"
 	return AreaTravelModel.BLOCK_NONE
 
 
@@ -1830,6 +1850,9 @@ func _perform_area_swap(target_id: StringName) -> bool:
 		GameAudio.stop_music(0.6)
 	GameAudio.play_sfx(&"area_arrival")
 	hud.show_toast(areas.get_display_name())
+	if cistern_challenge != null:
+		cistern_challenge.on_area_entered()
+		areas.update_portal_visual(_portal_block_reason())
 	travels_completed += 1
 	_update_locator()
 	_update_hud()

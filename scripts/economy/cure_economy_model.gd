@@ -23,6 +23,7 @@ extends RefCounted
 #   SOURCE_NORMAL  a random kill drop (EnemyDefinition.cure_drop_chance)
 #   SOURCE_BOSS    the boss's guaranteed reward (exempt from every gate)
 #   SOURCE_RESCUE  the rescue carrier's guaranteed cure (exempt as well)
+#   SOURCE_CHALLENGE the cistern's one-time guaranteed reward (exempt)
 #
 # DECISION FOR ONE ORDINARY KILL (try_normal_drop), see CureEconomyRules:
 #   chance <= 0            -> no opportunity (nothing is counted)
@@ -60,7 +61,9 @@ extends RefCounted
 const SOURCE_NORMAL := &"normal"
 const SOURCE_BOSS := &"boss"
 const SOURCE_RESCUE := &"rescue"
-const SOURCES: Array[StringName] = [SOURCE_NORMAL, SOURCE_BOSS, SOURCE_RESCUE]
+# Challenge rewards are guaranteed but tracked separately from boss loot.
+const SOURCE_CHALLENGE := &"challenge"
+const SOURCES: Array[StringName] = [SOURCE_NORMAL, SOURCE_BOSS, SOURCE_RESCUE, SOURCE_CHALLENGE]
 
 # Results of try_normal_drop_result() (tests and telemetry).
 const DROP_NO_CHANCE := &"no_chance"

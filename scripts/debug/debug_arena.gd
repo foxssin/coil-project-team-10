@@ -346,7 +346,7 @@ func _build_ui() -> void:
 	_choice(combat, "upgrade_id", ["Ready after reset"], [""])
 	_button(combat, "Apply selected upgrade rank", _upgrade)
 	var world := _tab(tabs, "World")
-	_number(world, "cures", "Carried cures", 0, 2, 0)
+	_number(world, "cures", "Carried cures", 0, 1, 0)
 	_button(world, "Set carried cures", _number_command.bind(&"cures", "cures"))
 	for source in [&"normal", &"boss", &"rescue"]:
 		_button(world, "Drop " + String(source) + " cure", _command.bind(&"drop", source))
@@ -361,6 +361,7 @@ func _build_ui() -> void:
 	_button(world, "Visit oasis / open real rewards", _command.bind(&"oasis_reward", null))
 	_button(world, "Movement blessing", _command.bind(&"blessing", 0))
 	_button(world, "Attack rate blessing", _command.bind(&"blessing", 1))
+	_button(world, "Defeat current challenge wave", _command.bind(&"challenge_wave", null))
 	for entry in [["Discover quicksand", &"discover"], ["Open portal", &"open"], ["Travel now (skip cooldown)", &"travel"], ["Fail next area load", &"fail_load"]]:
 		_button(world, entry[0], _command.bind(entry[1], null))
 	var details := _tab(tabs, "Inspect")

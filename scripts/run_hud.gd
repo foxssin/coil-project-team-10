@@ -95,9 +95,8 @@ var blessing_progress: ProgressBar
 
 # ---------------------------------------------------------------------------
 # PACKAGE 5: QUICKSAND / AREA PORTAL AND TRAVEL FADE
-# portal_label     side-panel line for the current area's portal: forming
-#                  countdown, distance + "stand in it 1.5s", sinking %,
-#                  "settling (24s)", "FINISH THE BOSS FIRST" ...
+# portal_label     legacy side-panel widget, intentionally always hidden;
+#                  portal state is communicated by the world marker
 # portal_progress  the channel bar (only while standing inside)
 # portal_locator   one more cure_locator.gd edge arrow ("QUICKSAND 11m",
 #                  "RETURN 30m") while the portal is off-screen
@@ -310,57 +309,27 @@ func update_blessing(text: String, ratio: float) -> void:
 
 
 func update_portal(state: Dictionary) -> void:
-	# Package 5 (see QUICKSAND / AREA PORTAL). state from
-	# AreaController.get_hud_state(); block reasons are the
-	# AreaTravelModel.BLOCK_* names (plain StringNames, no class load).
+	# Portal travel is explained by its world marker and channel bar. The
+	# former text under Cures is intentionally hidden in EVERY portal phase.
 	if portal_label == null:
 		return
+	portal_label.hide()
 	var shown := bool(state.get("visible", false))
-	portal_label.visible = shown
 	var inside := bool(state.get("inside", false))
-	var block := StringName(state.get("block", &""))
-	var channelling := shown and inside and block == &""
-	portal_progress.visible = channelling
-	if not shown:
-		return
-	var label := String(state.get("label", "PORTAL"))
-	var target := String(state.get("target_name", ""))
-	var distance := roundi(maxf(0.0, float(state.get("distance", 0.0))))
-	var text := ""
-	var urgent := false
-	if int(state.get("state", 0)) == PORTAL_STATE_FORMING:
-		text = "%s FORMING %.1fs - not safe to enter yet (%dm)" % [label, maxf(0.0, float(state.get("forming_remaining", 0.0))), distance]
-		urgent = true
-	elif block == &"boss":
-		text = "%s %dm: FINISH THE BOSS FIRST" % [label, distance]
-		urgent = true
-	elif block == &"victory":
-		text = "%s %dm: victory is at hand" % [label, distance]
-	elif block == &"failed":
-		text = "%s %dm: the way is collapsed" % [label, distance]
-	elif block == &"cooldown":
-		text = "%s %dm: settling (%ds)" % [label, distance, ceili(float(state.get("cooldown", 0.0)))]
-	elif channelling:
-		var ratio := clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
-		text = "Sinking towards %s... %d%%" % [target, roundi(ratio * 100.0)] if label == "QUICKSAND" \
-			else "Climbing towards %s... %d%%" % [target, roundi(ratio * 100.0)]
-		portal_progress.value = ratio
-	else:
-		text = "%s %dm - stand in it 1.5s to travel to %s" % [label, distance, target]
-	if portal_label.text != text:
-		portal_label.text = text
-	portal_label.add_theme_color_override("font_color", URGENT_COLOR if urgent else PORTAL_COLOR)
-
+	portal_progress.visible = shown and inside and StringName(state.get("block", &"")) == &""
+	portal_progress.value = clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
 
 func update_portal_locator(active: bool, screen_position: Vector2, distance: float, label: String) -> void:
 	if portal_locator == null:
 		return
 	# Quicksand is a nearby discovery: show its edge pointer only within
-	# 50 metres, including exactly 50. The cistern RETURN route keeps its
-	# existing range. On-screen targets still hide through set_target().
+	# 50 metres, including exactly 50. RETURN is limited to 25 metres.
+	# On-screen targets still hide through set_target().
 	active = active and is_finite(distance) and distance >= 0.0
 	if label == "QUICKSAND":
 		active = active and distance <= 50.0
+	elif label == "RETURN":
+		active = active and distance <= 25.0
 	if active:
 		var text := "%s %dm" % [label, roundi(maxf(0.0, distance))]
 		if portal_locator.label_text != text:

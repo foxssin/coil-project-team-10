@@ -251,6 +251,7 @@ func update_portal_visual(external_reason: StringName) -> void:
 	if not is_instance_valid(portal) or model == null:
 		return
 	var id := get_current_id()
+	portal.set_caption("RETURN - SEALED" if id == &"cistern" and external_reason == &"challenge" else current.portal_label)
 	if not model.has_portal(id):
 		portal.set_phase(PORTAL_SCRIPT.Phase.HIDDEN)
 		return

@@ -28,7 +28,8 @@ extends Area3D
 #
 # SOURCE (package 4)
 # Every pickup remembers WHY it exists: &"normal" (random kill drop),
-# &"boss" (guaranteed boss reward) or &"rescue" (rescue carrier), the
+# &"boss" (guaranteed boss reward), &"rescue" (rescue carrier), or
+# &"challenge" (one-time cistern trial reward), the
 # CureEconomyModel.SOURCE_* values. The arena uses it to count ordinary
 # cures against their own ground cap and to attribute spawn/pickup/expiry
 # statistics. It never changes after configure(). Older callers that pass

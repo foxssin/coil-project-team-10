@@ -74,7 +74,7 @@ extends Resource
 
 @export_group("Cures")
 # How many cures the player can carry. A full inventory leaves pickups lying.
-@export var cure_capacity: int = 2
+@export var cure_capacity: int = 1
 # Seconds an ordinary dropped cure stays on the ground before vanishing.
 @export var cure_pickup_lifetime: float = 20.0
 # Seconds the rescue carrier's guaranteed cure stays on the ground. It is

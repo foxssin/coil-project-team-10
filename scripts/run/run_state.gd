@@ -354,6 +354,21 @@ func add_xp(amount: int) -> int:
 	return gained
 
 
+func grant_bonus_level() -> int:
+	# A one-time encounter reward fills exactly the current XP bar. This is
+	# deliberately separate from a single kill grant's 10,000 XP cap: even a
+	# very late Endless level gets ONE level/offer in constant time, without
+	# thousands of artificial kill grants or losing the pending choice.
+	if expired:
+		return 0
+	var earned := maxi(1, xp_required(level) - xp)
+	total_xp += earned
+	xp = 0
+	level += 1
+	pending_level_ups += 1
+	return earned
+
+
 func consume_level_up() -> bool:
 	# One pending choice was resolved (an upgrade was accepted, or the
 	# defensive "no eligible card" fallback skipped it).

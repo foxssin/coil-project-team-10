@@ -124,7 +124,10 @@ func execute(command: StringName, value: Variant = null) -> String:
 				return reject("no active vulnerable boss")
 			boss.call("_set_state", 5) # Real BURROW -> HIDDEN -> relocation warning.
 		&"xp", &"level":
-			state.add_xp(clampi(int(value), 1, 100000) if command == &"xp" else maxi(1, state.xp_required(state.level) - state.xp))
+			if command == &"level":
+				state.grant_bonus_level()
+			else:
+				state.add_xp(clampi(int(value), 1, 100000))
 			a.call("_check_level_up")
 		&"upgrade":
 			if not player.call("apply_upgrade", StringName(value)):
@@ -195,7 +198,14 @@ func execute(command: StringName, value: Variant = null) -> String:
 		&"fail_load":
 			a.get("areas").set("debug_fail_next_load", true)
 		&"spawns":
+			var challenge: Node = a.get("cistern_challenge")
+			if challenge != null and challenge.call("blocks_return"):
+				return reject("ordinary spawning is owned by the active cistern trial")
 			a.get("director").set("spawning_enabled", bool(value))
+		&"challenge_wave":
+			var challenge: Node = a.get("cistern_challenge")
+			if challenge == null or not challenge.call("debug_defeat_wave"):
+				return reject("wait for an active challenge wave")
 		_:
 			return reject("unknown command")
 	if int(a.get("flow_state")) == 0:
@@ -247,4 +257,5 @@ func snapshot() -> Dictionary:
 		"blessing": a.get("blessings").get("remaining"),
 		"suppressed_contacts": suppressed_contacts, "guarded_expiries": guarded_expiries,
 		"commands": commands, "rejections": rejections,
+		"challenge": a.get("cistern_challenge").call("snapshot") if a.get("cistern_challenge") != null else {},
 	}

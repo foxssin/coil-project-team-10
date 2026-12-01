@@ -76,6 +76,12 @@ func configure(style_value: StringName, radius_value: float, label_text: String)
 	_refresh()
 
 
+func set_caption(text: String) -> void:
+	# A sealed return uses an in-world hint, never a side-panel status line.
+	if _label != null:
+		_label.text = text
+
+
 func contains_point(point: Vector3) -> bool:
 	# Horizontal distance from the centre; the player's CENTRE must be inside.
 	var offset := Vector2(point.x - global_position.x, point.z - global_position.z)

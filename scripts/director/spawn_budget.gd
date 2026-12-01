@@ -162,11 +162,15 @@ func max_xp_factor() -> float:
 # ---------------------------------------------------------------- spending --
 
 func advance(delta: float, elapsed: float, live_total: int, live_by_id: Dictionary = {},
-		max_live: int = -1) -> Array[Dictionary]:
+		max_live: int = -1, income_scale: float = 1.0) -> Array[Dictionary]:
 	# One director step (see ONE ADVANCE STEP in the header). Returns the
 	# picks to spawn NOW, each {"definition", "cost", "elite",
 	# "health_multiplier", "xp_reward"}. The caller (SpawnDirector) must
 	# spawn every returned pick or tell the model with refund().
+	# income_scale (package 3, default 1) multiplies ONLY the income of this
+	# step: a boss event passes 0.45 so fewer adds arrive. The curves keep
+	# using the real elapsed time and the reserve cap is unchanged, so the
+	# end of the event can never release a stored burst.
 	var picks: Array[Dictionary] = []
 	if not is_finite(delta) or delta <= 0.0:
 		return picks
@@ -175,13 +179,14 @@ func advance(delta: float, elapsed: float, live_total: int, live_by_id: Dictiona
 	last_elapsed = elapsed
 	var cap := rules.max_live_enemies if max_live < 0 else clampi(max_live, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
 	var step := minf(delta, rules.max_frame_delta)
+	var scale := clampf(income_scale, 0.0, 1.0) if is_finite(income_scale) else 1.0
 
 	# 1. Plan before earning, so the reserve cap knows what we are saving for.
 	if next_pick.is_empty():
 		_plan_next(elapsed, live_by_id)
 
 	# 2. + 3. Income, clamped to the reserve cap.
-	var income := points_per_second(elapsed) * step
+	var income := points_per_second(elapsed) * step * scale
 	points += income
 	points_earned += income
 	var reserve := get_reserve_cap()

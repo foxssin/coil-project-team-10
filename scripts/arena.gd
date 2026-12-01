@@ -69,6 +69,11 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # choice and jitter), the same convention as upgrade_seed.
 @export var spawn_seed: int = 0
 
+# Package 3 seeds (same convention): boss arrival points / boss behaviour
+# rolls, and oasis opportunity rolls / placement.
+@export var boss_seed: int = 0
+@export var oasis_seed: int = 0
+
 # Cache the nodes used throughout the run. @onready waits until the
 # children are available, immediately before Godot calls _ready().
 # $ paths are relative to this Arena node and must match arena.tscn.
@@ -88,6 +93,9 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Package 2: the spawn director and the ground-hazard owner (see below).
 @onready var director: SpawnDirector = $SpawnDirector
 @onready var hazards: Node3D = $Hazards
+# Package 3: boss events and the oasis (see BOSS EVENTS AND THE OASIS).
+@onready var bosses: Node3D = $BossDirector
+@onready var oases: Node3D = $Oases
 
 # ---------------------------------------------------------------------------
 # RUN FLOW STATE MACHINE (package 0 refactor)
@@ -258,6 +266,37 @@ var manually_paused: bool:
 # PLAYING/UPGRADE, advances the field while PLAYING, and asks it for an
 # active hazard under the player in the contact poll, which judges it like
 # any bite: cures first, then contacts, one global hit immunity.
+#
+# BOSS EVENTS AND THE OASIS (package 3)
+# The BossDirector node (scripts/boss/boss_director.gd) owns boss events:
+# schedule (Endless: 300 s, then every 300 s; Survival: one boss at
+# survival_duration - 60 s = 240 s), the marked arrival warning, the spawn
+# through the SpawnDirector, reduced add pressure, relocations and the boss
+# music. The boss is an ordinary enemy node (group "bosses") under Enemies:
+# its kill arrives through the SAME defeated signal (one kill, one XP grant,
+# one drop roll) and its body/slam hits through the SAME contact poll and
+# _try_contact_hit(). This arena calls the director before the SpawnDirector
+# each PLAYING frame and reports the kill (_on_enemy_defeated).
+# The OasisField node (scripts/oasis/oasis_field.gd) owns the rare oasis.
+# Its drinking channel advances in the PHYSICS step right after cure pickups
+# and BEFORE the contact poll; a completed channel is applied through
+# RunState.collect_cure(), the same authoritative rule as a cure pickup
+# (heal + the normal 2 s immunity while infected, else store one cure if
+# there is room). An accepted hit interrupts the channel.
+#
+# SURVIVAL VICTORY (package 3; replaces "survive 300 s")
+# Victory needs BOTH elapsed_time >= survival_duration AND the Survival boss
+# defeated (BossSchedule.survival_requirement_met). _check_survival_victory()
+# is the single decision and runs at two points:
+#   1. at the start of every PLAYING frame, BEFORE the infection clock moves
+#      (a same-frame expiry never beats an eligible win, as before);
+#   2. right after a boss kill in _on_enemy_defeated, BEFORE _check_level_up,
+#      so a level-up modal queued by the boss's XP cannot delay the win
+#      (UPGRADE -> RESULT is an allowed transition).
+# If the boss is still alive at the time limit the run goes into OVERTIME:
+# the clock keeps counting, the HUD demands the kill, and the infection can
+# still end the run. A boss killed before the limit never wins early. Once
+# the boss is dead the clock is clamped to the exact limit as before.
 # ---------------------------------------------------------------------------
 var run_state: RunState
 var loot_rng := RandomNumberGenerator.new()
@@ -296,6 +335,12 @@ var warning_beats: int = 0
 # hazard requests ignored because the run was not PLAYING/UPGRADE.
 var hazard_hits: int = 0
 var hazard_requests_ignored: int = 0
+# Package 3 diagnostics: boss kills counted by THIS arena (one per real
+# kill) and oasis outcomes applied through RunState.collect_cure().
+var boss_kills: int = 0
+var oasis_heals: int = 0
+var oasis_cures_stored: int = 0
+var oasis_rejections: int = 0
 
 # Read-only views of state that moved into the SpawnDirector (package 2),
 # kept so existing callers and validation keep working unchanged.
@@ -365,6 +410,13 @@ func _ready() -> void:
 		run_state.rules.rescue_health_multiplier)
 	# New hazards sit at the player's ground height.
 	hazards.ground_reference = player
+	# Package 3: boss events and the oasis. Both are advanced only from
+	# PLAYING frames below; the boss director hands the music back to the
+	# map cue after a boss dies.
+	var map_cue: StringName = map.music_cue if map != null else &""
+	bosses.configure(player, camera, director, hazards, map_cue, is_survival,
+		maxf(0.1, survival_duration), boss_seed)
+	oases.configure(player, oasis_seed)
 
 	# GameAudio is an autoload, so it survives this scene. Cut stingers or
 	# enemy sounds left over from a previous run (Restart reloads this scene
@@ -435,6 +487,13 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			upgrade_menu.hide()
 			# The cure arrow belongs to a live run; hide it under the result.
 			hud.update_locator(false, Vector2.ZERO)
+			# Package 3: so do the boss/oasis arrows, banner and bars. The
+			# boss director and oasis field stop at once (idempotent; repeated
+			# in _show_result), cancelling a pending boss-death music restore
+			# before any later frame could apply it.
+			hud.hide_event_widgets()
+			bosses.shutdown()
+			oases.shutdown()
 			# call_deferred() schedules the method outside the active physics
 			# callback, rather than changing the paused state inside an area
 			# query. Contact and timeout may occur very close together; only
@@ -482,14 +541,19 @@ func _change_paused_scene(restart: bool) -> void:
 	GameAudio.set_music_ducked(false)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	# Overlap-based run events, once per physics step and only while PLAYING
 	# (the tree is paused in PAUSED/UPGRADE/RESULT anyway; the state check
 	# also covers the frame before a deferred pause or scene change applies).
-	# Order matters, see SIMULTANEOUS EVENTS: cures first, then hits.
+	# Order matters, see SIMULTANEOUS EVENTS: cures first, then (package 3)
+	# the oasis channel, then hits. A drink completed in this step is
+	# therefore applied (healing grants the normal immunity) before a bite
+	# in the same step is judged, exactly like a cure pickup.
 	if flow_state != Flow.PLAYING:
 		return
 	_collect_touching_cures()
+	if flow_state == Flow.PLAYING:
+		_advance_oasis_channel(delta)
 	if flow_state == Flow.PLAYING:
 		_poll_contact_hits()
 
@@ -505,15 +569,15 @@ func _process(delta: float) -> void:
 		return
 	elapsed_time += delta
 	if is_survival:
-		# Clamp to the exact limit to avoid a result just above five minutes
-		# caused by the last frame crossing the deadline.
 		var limit := maxf(0.1, survival_duration)
-		elapsed_time = minf(elapsed_time, limit)
-		if elapsed_time >= limit:
-			# Victory is decided BEFORE the infection clock moves in this
-			# frame (see SIMULTANEOUS EVENTS).
-			_update_hud()
-			_finish_run(true)
+		if bosses.is_first_boss_defeated():
+			# The boss already fell: clamp to the exact limit to avoid a result
+			# just above five minutes caused by the last frame crossing the
+			# deadline. With the boss still alive the clock runs on (OVERTIME).
+			elapsed_time = minf(elapsed_time, limit)
+		# Victory is decided BEFORE the infection clock moves in this frame
+		# (see SIMULTANEOUS EVENTS and SURVIVAL VICTORY).
+		if _check_survival_victory():
 			return
 
 	# Infection and immunity tick with the run clock. An expiry is final.
@@ -525,8 +589,12 @@ func _process(delta: float) -> void:
 	_advance_cure_pickups(delta)
 	# The rescue gets its slot before the normal schedule spends this frame.
 	_update_rescue()
+	# Package 3: the boss director first, so this frame's add pressure (and a
+	# boss emerging into a full arena) is known before ordinary arrivals.
+	bosses.advance(delta, elapsed_time)
 	director.advance(delta, elapsed_time)
 	hazards.advance(delta)
+	oases.advance(delta, elapsed_time)
 	_update_infection_warning(delta)
 
 	# The director derives the endless difficulty level from active time
@@ -550,6 +618,35 @@ func _update_hud() -> void:
 		run_state.get_warning_level(), run_state.cures, run_state.get_capacity(), elapsed_time)
 	hud.update_character(player.character.display_name, player.weapon.display_name)
 	_update_ability_hud()
+	_update_event_hud()
+
+
+func _update_event_hud() -> void:
+	# Package 3: boss bar / arrival banner / schedule line and the oasis
+	# status. The nodes hand over plain data; the HUD formats it. Under a
+	# result (a fatal hit updates the HUD after entering RESULT) everything
+	# stays hidden.
+	if flow_state == Flow.RESULT:
+		hud.hide_event_widgets()
+		return
+	if bosses != null and bosses.schedule != null:
+		hud.update_boss(bosses.get_hud_state(elapsed_time), is_survival, elapsed_time, maxf(0.1, survival_duration))
+	if oases != null and oases.model != null:
+		hud.update_oasis(oases.is_active(), oases.get_distance_to_player(), oases.get_channel_ratio(),
+			oases.is_player_inside(), run_state.can_collect_cure(), oases.get_lifetime_remaining(),
+			run_state.cures, run_state.get_capacity())
+
+
+func _check_survival_victory() -> bool:
+	# THE Survival victory decision (see SURVIVAL VICTORY): the full time AND
+	# the Survival boss defeated. Returns true when it ended the run.
+	if not is_survival or not can_enter_flow(Flow.RESULT):
+		return false
+	if not bosses.survival_requirement_met(elapsed_time):
+		return false
+	_update_hud()
+	_finish_run(true)
+	return true
 
 
 func _update_ability_hud() -> void:
@@ -628,9 +725,15 @@ func _perform_melee(origin: Vector3, direction: Vector3, payload: AttackPayload,
 	for enemy in enemies.get_children():
 		if enemy.is_dead or absf(enemy.global_position.y - player.global_position.y) > 1.0:
 			continue
+		# Package 3: an intangible boss (underground) cannot be slashed, and
+		# a wide body adds its extra radius to the reach (both hooks are
+		# neutral for every package 0-2 enemy).
+		if not enemy.can_take_damage():
+			continue
+		var target_reach: float = reach + enemy.get_hit_radius_bonus()
 		var offset: Vector3 = enemy.global_position - player.global_position
 		offset.y = 0.0
-		if offset.length_squared() > reach * reach:
+		if offset.length_squared() > target_reach * target_reach:
 			continue
 		var away := offset.normalized()
 		if not payload.is_whirlwind and offset.length_squared() > 0.001 and direction.dot(away) < minimum_dot:
@@ -695,8 +798,15 @@ func _on_contact_protection_ended() -> void:
 	# This callback can arrive from Player before Arena's regular physics
 	# poll. Preserve the same cure-before-contact priority here as well:
 	# ending a dash on a cure must not take a fatal hit before collecting it.
+	# Package 3: the oasis channel keeps the same "before contacts" place
+	# here, with ZERO added time: this step's time was already credited by
+	# _physics_process, so nothing is counted twice; a drink can only
+	# complete while time is added, and is resolved at that moment.
 	_collect_touching_cures()
-	_poll_contact_hits()
+	if flow_state == Flow.PLAYING:
+		_advance_oasis_channel(0.0)
+	if flow_state == Flow.PLAYING:
+		_poll_contact_hits()
 
 
 func _try_contact_hit(enemy: Node3D) -> bool:
@@ -726,6 +836,8 @@ func _try_contact_hit(enemy: Node3D) -> bool:
 		return false
 	if enemy.is_in_group(&"hazards"):
 		hazard_hits += 1
+	# Package 3: every ACCEPTED hit interrupts an oasis drink in progress.
+	oases.interrupt()
 	if result == RunState.HIT_CURED:
 		# The bite still lands (sound and flash), but the carried cure
 		# removes the infection at once: heal cue and green flash.
@@ -774,6 +886,34 @@ func _collect_touching_cures() -> void:
 		_update_hud()
 
 
+func _advance_oasis_channel(delta: float) -> void:
+	# Package 3 (see BOSS EVENTS AND THE OASIS). The channel only grows while
+	# the oasis could actually do something (infected, or room in the pouch):
+	# a healthy player with a full pouch never consumes an oasis by accident.
+	# A completed channel goes through RunState.collect_cure(), the SAME
+	# authoritative rule as a cure pickup: healing keeps infection_episode
+	# (the shrinking countdown is not reset) and grants exactly the normal
+	# post-hit immunity, never more.
+	var event: StringName = oases.advance_channel(delta, run_state.can_collect_cure())
+	if event != OasisModel.EVENT_CHANNEL_COMPLETE:
+		return
+	var result := run_state.collect_cure()
+	oases.resolve_completion(result)
+	if result == RunState.PICKUP_HEALED:
+		oasis_heals += 1
+		GameAudio.play_sfx(&"oasis_heal")
+		hud.flash(&"cure")
+		hud.show_toast("The oasis cleansed the infection!")
+		_on_infection_cleared()
+	elif result == RunState.PICKUP_STORED:
+		oasis_cures_stored += 1
+		GameAudio.play_sfx(&"oasis_heal")
+		hud.show_toast("The oasis filled a cure flask (+1 cure)")
+	else:
+		oasis_rejections += 1
+	_update_hud()
+
+
 func _advance_cure_pickups(delta: float) -> void:
 	# Lifetimes only move while PLAYING (this runs from _process).
 	for pickup in pickups.get_children():
@@ -794,16 +934,19 @@ func _live_cure_pickups() -> Array[Node]:
 	return result
 
 
-func _spawn_cure(origin: Vector3, rescue: bool) -> Node3D:
+func _spawn_cure(origin: Vector3, rescue: bool, guaranteed: bool = false) -> Node3D:
 	# Creates one cure pickup near `origin` (see CURE DROPS). Ordinary drops
 	# are skipped when the pickup cap is reached; a rescue cure is guaranteed
 	# and makes room by removing the oldest ORDINARY pickup instead. Only if
 	# no ordinary pickup is left to remove (tiny caps) does it replace an
 	# older rescue cure, so max_cure_pickups is never exceeded.
+	# A guaranteed boss reward uses the same slot replacement, but remains
+	# an ordinary pickup (normal lifetime/visuals, no new rescue assignment).
+	# Its arrival must not delete an existing rescue while normal drops exist.
 	var live := _live_cure_pickups()
 	var cap := run_state.rules.max_cure_pickups
 	if live.size() >= cap:
-		if not rescue:
+		if not rescue and not guaranteed:
 			cure_drops_skipped += 1
 			return null
 		# Children are in creation order, so the front is the oldest.
@@ -876,6 +1019,9 @@ func _on_infection_cleared() -> void:
 
 
 func _update_locator() -> void:
+	# Package 3: the boss and oasis arrows reuse the same edge-arrow control
+	# (they hide themselves while their target is on screen).
+	_update_event_locators()
 	# While infected, point the HUD arrow at the rescue cure on the ground,
 	# else at the marked carrier, else at the nearest ordinary cure.
 	var target := _locator_target()
@@ -885,6 +1031,24 @@ func _update_locator() -> void:
 		hud.update_locator(false, Vector2.ZERO)
 		return
 	hud.update_locator(true, camera.unproject_position(target.global_position + Vector3.UP))
+
+
+func _update_event_locators() -> void:
+	if not camera.is_inside_tree():
+		hud.update_boss_locator(false, Vector2.ZERO)
+		hud.update_oasis_locator(false, Vector2.ZERO, -1.0)
+		return
+	var boss_point: Variant = bosses.get_locator_point()
+	if boss_point is Vector3:
+		hud.update_boss_locator(true, camera.unproject_position(boss_point))
+	else:
+		hud.update_boss_locator(false, Vector2.ZERO)
+	var oasis_point: Variant = oases.get_site_position()
+	if oasis_point is Vector3:
+		hud.update_oasis_locator(true, camera.unproject_position(oasis_point + Vector3.UP),
+			oases.get_distance_to_player())
+	else:
+		hud.update_oasis_locator(false, Vector2.ZERO, -1.0)
 
 
 func _locator_target() -> Node3D:
@@ -939,10 +1103,12 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 	var reward := 1
 	var drop_chance := 0.0
 	var carrier := false
+	var boss_kill := false
 	var origin := player.global_position
 	if is_instance_valid(enemy):
 		origin = enemy.global_position
 		carrier = bool(enemy.is_cure_carrier)
+		boss_kill = enemy.is_in_group(&"bosses")
 		# Package 2: the enemy reports its own (director-scaled, bounded) XP
 		# and its UNSCALED drop chance; see DirectorRules "XP / KILL / DROP
 		# POLICY". One kill always counts as exactly one kill.
@@ -959,7 +1125,18 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 		director.forget_carrier(enemy)
 		rescue_pickup = _spawn_cure(origin, true)
 	elif drop_chance > 0.0 and loot_rng.randf() < drop_chance:
-		_spawn_cure(origin, false)
+		# The boss's 100% reward must also arrive at the pickup cap. Ordinary
+		# random drops still skip at the cap; the boss replaces an older drop.
+		_spawn_cure(origin, false, boss_kill)
+	if boss_kill:
+		# Package 3: the boss's kill is THIS kill (one XP grant above, one
+		# drop roll above). Tell the boss director, then decide a Survival
+		# win BEFORE a level-up from this XP could open the modal.
+		boss_kills += 1
+		bosses.on_boss_defeated(enemy, elapsed_time)
+		hud.show_toast("%s has fallen!" % bosses.boss.display_name)
+		if _check_survival_victory():
+			return
 	_update_hud()
 	_check_level_up()
 
@@ -978,7 +1155,9 @@ func _check_level_up() -> void:
 func _open_upgrade() -> void:
 	# A defeat may have been decided after this call was queued.
 	# Never let a stale upgrade modal obscure the accepted result.
-	if flow_state != Flow.UPGRADE:
+	# A scene can leave the tree before this queued callback is dispatched.
+	# Its flow flag remains set until deletion, but it no longer owns a UI.
+	if not is_inside_tree() or flow_state != Flow.UPGRADE:
 		return
 	Input.set_custom_mouse_cursor(null)
 	get_tree().paused = true
@@ -1068,19 +1247,32 @@ func get_result_details() -> Dictionary:
 		"hits_taken": run_state.hits_taken,
 		"infected": run_state.is_infected(),
 		"cause": defeat_cause,
+		# Package 3: bosses slain this run, the Survival mode flag (for the
+		# "survived AND slew the boss" message) and oasis uses.
+		"bosses_defeated": boss_kills,
+		"survival": is_survival,
+		"oasis_uses": oasis_heals + oasis_cures_stored,
 	}
 
 
 func _show_result(victory: bool) -> void:
 	# Deferred from _enter_flow(RESULT); RESULT is terminal, so this runs
 	# exactly once per run.
-	if flow_state != Flow.RESULT:
+	# A queued result must not touch focus, audio or the tree after this
+	# arena was detached by a scene replacement. State alone cannot detect
+	# that interval between remove_child() and the final queued deletion.
+	if not is_inside_tree() or flow_state != Flow.RESULT:
 		return
 	# Stop the spawn schedule and close the hazard field explicitly before
 	# pausing the scene tree. (Both are advanced only while PLAYING anyway,
 	# so nothing could arrive or tick behind the result screen.)
 	director.spawning_enabled = false
 	hazards.accepting = false
+	# Package 3: no boss warning, spawn, relocation or music hand-over and
+	# no oasis may continue behind the result (they are PLAYING-only anyway;
+	# shutdown() also cancels a pending boss-death music restore).
+	bosses.shutdown()
+	oases.shutdown()
 	# Menu interaction uses the normal arrow, not the aiming crosshair.
 	Input.set_custom_mouse_cursor(null)
 	# Reuse the existing modal for defeat and victory. It formats the

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/dune_abomination.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"dune_abomination"
+display_name = "The Dune Abomination"
+movement_speed = 2.8
+max_health = 180
+knockback_resistance = 0.85
+radius = 1.1
+height = 3.0
+color = Color(0.56, 0.44, 0.3, 1)
+xp_reward = 40
+cure_drop_chance = 1.0
+spawn_cost = 0.1
+max_alive = 1
+scene = ExtResource("2_scene")
+spawn_sound = &""
+spawn_sound_chance = 0.0
+hit_sound = &"boss_hit"
+death_sound = &"boss_death"

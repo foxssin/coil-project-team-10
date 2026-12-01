@@ -41,12 +41,61 @@ var flash_tween: Tween
 const DASH_READY_COLOR := Color(1.0, 0.86, 0.6)
 const DASH_COOLDOWN_COLOR := Color(0.62, 0.55, 0.45)
 
+# ---------------------------------------------------------------------------
+# PACKAGE 3: BOSS AND OASIS WIDGETS
+# Built in code in _ready() (no scene edits needed, every Control ignores
+# the mouse like the rest of this HUD):
+#   boss_panel     top-centre bar while a boss lives: name (+ stage), a red
+#                  health bar and a one-line phase hint ("CHARGE INCOMING")
+#   boss_banner    big blinking arrival warning with the countdown
+#   boss_line      side-panel line: "Next boss in 03:12", "Boss arrives in
+#                  00:45" (Survival), "OVERTIME: DEFEAT THE BOSS TO WIN"
+#   oasis_label    side-panel oasis status (distance, drinking %, full pouch)
+#   oasis_progress the drinking progress bar
+#   toast          short centre message ("The oasis cleansed the infection!")
+#   boss_locator / oasis_locator   extra instances of cure_locator.gd
+# The arena sends plain data every PLAYING frame (update_boss/update_oasis);
+# hide_event_widgets() clears everything under a result screen.
+# ---------------------------------------------------------------------------
+const CURE_LOCATOR_SCRIPT := preload("res://scripts/cure_locator.gd")
+const BOSS_COLOR := Color(1.0, 0.42, 0.22)
+const BOSS_BAR_COLOR := Color(0.85, 0.14, 0.08)
+const OASIS_COLOR := Color(0.45, 0.95, 1.0)
+const TOAST_COLOR := Color(1.0, 0.92, 0.7)
+const SCHEDULE_COLOR := Color(1.0, 0.72, 0.45)
+# BossDirector.Phase values (kept as plain ints: the HUD does not load it).
+const BOSS_PHASE_WARNING := 1
+const BOSS_PHASE_ACTIVE := 2
+const TOAST_SECONDS := 2.4
+
+var boss_panel: PanelContainer
+var boss_name_label: Label
+var boss_health_bar: ProgressBar
+var boss_phase_label: Label
+var boss_banner: Label
+var boss_line: Label
+var oasis_label: Label
+var oasis_progress: ProgressBar
+var toast_label: Label
+var toast_tween: Tween
+var boss_locator: Control
+var oasis_locator: Control
+
+
+func _ready() -> void:
+	_build_event_widgets()
+
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
 	# The arena owns the run state and sends a snapshot here. The HUD only
 	# formats it: hiding this scene cannot stop time or change the score.
-	mode_label.text = "SURVIVE 5 MINUTES" if survival else "ENDLESS"
-	if survival:
+	# Package 3: Survival now means "survive the time AND slay the boss".
+	mode_label.text = "SURVIVE 5 MIN + SLAY THE BOSS" if survival else "ENDLESS"
+	if survival and elapsed > time_limit:
+		# OVERTIME: the time is up but the boss still lives (the arena only
+		# lets the clock pass the limit in that case).
+		time_label.text = "OVERTIME +" + RunSession.format_time(floori(elapsed - time_limit))
+	elif survival:
 		# Round remaining time upward: 299.9 seconds should still show 05:00.
 		# Victory uses the exact elapsed time in arena.gd, not rounded text.
 		var remaining := ceili(maxf(0.0, time_limit - elapsed))
@@ -136,3 +185,231 @@ func update_abilities(text: String, dash_ratio: float) -> void:
 func update_character(character: String, weapon: String) -> void:
 	# The label reflects the live Player, not just the remembered menu ID.
 	character_label.text = "%s / %s" % [character, weapon]
+
+
+# ---------------------------------------------------------- package 3 --
+
+func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: float) -> void:
+	# state comes from BossDirector.get_hud_state(); see PACKAGE 3 above.
+	var phase := int(state.get("phase", 0))
+	var boss_name := String(state.get("name", "BOSS"))
+	var stage := int(state.get("stage", 0))
+	# Top bar while the boss lives (also during a relocation warning).
+	var bar_visible := phase == BOSS_PHASE_ACTIVE or (phase == BOSS_PHASE_WARNING and bool(state.get("relocation", false)))
+	boss_panel.visible = bar_visible
+	if bar_visible:
+		boss_name_label.text = boss_name if stage <= 1 else "%s  -  STAGE %d" % [boss_name, stage]
+		boss_health_bar.value = clampf(float(state.get("health_fraction", 0.0)), 0.0, 1.0)
+		var hint := String(state.get("phase_text", ""))
+		boss_phase_label.text = hint
+		boss_phase_label.visible = hint != ""
+	# Arrival banner with countdown, blinking faster as it runs out.
+	if phase == BOSS_PHASE_WARNING:
+		var remaining := maxf(0.0, float(state.get("warning_remaining", 0.0)))
+		if bool(state.get("relocation", false)):
+			boss_banner.text = "%s BURROWS TOWARDS YOU  %.1fs" % [boss_name, remaining]
+		else:
+			boss_banner.text = "%s AWAKENS  %.1fs\nIt rises at the marked sand" % [boss_name, remaining]
+		var blink := fmod(remaining * 4.0, 1.0) < 0.5
+		boss_banner.add_theme_color_override("font_color", BOSS_COLOR if blink else TOAST_COLOR)
+		boss_banner.visible = true
+	else:
+		boss_banner.visible = false
+	# Side-panel objective/schedule line.
+	var line := ""
+	var urgent := false
+	var next_in := float(state.get("next_in", -1.0))
+	if survival:
+		if phase != 0 and elapsed >= time_limit:
+			line = "OVERTIME: DEFEAT THE BOSS TO WIN"
+			urgent = true
+		elif phase != 0:
+			line = "Defeat the boss AND survive to win"
+		elif bool(state.get("defeated", false)):
+			line = "Boss slain - hold out until the end!"
+		elif next_in >= 0.0:
+			line = "Boss arrives in " + RunSession.format_time(ceili(next_in))
+	else:
+		if phase == BOSS_PHASE_ACTIVE:
+			line = "BOSS FIGHT" if stage <= 1 else "BOSS FIGHT - stage %d" % stage
+		elif phase == BOSS_PHASE_WARNING:
+			line = "A boss is coming!"
+			urgent = true
+		elif next_in >= 0.0:
+			line = "Next boss in " + RunSession.format_time(ceili(next_in))
+	boss_line.text = line
+	boss_line.visible = line != ""
+	boss_line.add_theme_color_override("font_color", URGENT_COLOR if urgent else SCHEDULE_COLOR)
+
+
+func update_oasis(active: bool, distance: float, ratio: float, inside: bool, can_benefit: bool,
+		lifetime_left: float, cures: int, capacity: int) -> void:
+	# Oasis status line + drinking bar (see PACKAGE 3).
+	oasis_label.visible = active
+	oasis_progress.visible = active and inside and can_benefit
+	if not active:
+		return
+	if inside and can_benefit:
+		oasis_label.text = "Drinking from the oasis... %d%%" % roundi(clampf(ratio, 0.0, 1.0) * 100.0)
+		oasis_progress.value = clampf(ratio, 0.0, 1.0)
+	elif inside:
+		oasis_label.text = "Oasis: cure pouch full (%d/%d)" % [cures, capacity]
+	else:
+		oasis_label.text = "OASIS %dm - stand in its ring (dries in %ds)" % [roundi(maxf(0.0, distance)), ceili(maxf(0.0, lifetime_left))]
+
+
+func update_boss_locator(active: bool, screen_position: Vector2) -> void:
+	boss_locator.set_target(active, screen_position)
+
+
+func update_oasis_locator(active: bool, screen_position: Vector2, distance: float) -> void:
+	if active:
+		var text := "OASIS %dm" % roundi(maxf(0.0, distance))
+		if oasis_locator.label_text != text:
+			oasis_locator.label_text = text
+	oasis_locator.set_target(active, screen_position)
+
+
+func show_toast(text: String) -> void:
+	# Short centre message. The tween is node-bound (pauses with the run and
+	# dies with the arena); hide_event_widgets() clears it under a result.
+	if toast_tween != null and toast_tween.is_valid():
+		toast_tween.kill()
+	toast_label.text = text
+	toast_label.modulate.a = 1.0
+	toast_label.visible = true
+	toast_tween = create_tween()
+	toast_tween.tween_interval(TOAST_SECONDS)
+	toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.5)
+	toast_tween.tween_callback(toast_label.hide)
+
+
+func hide_event_widgets() -> void:
+	if boss_panel == null:
+		return
+	boss_panel.visible = false
+	boss_banner.visible = false
+	boss_line.visible = false
+	oasis_label.visible = false
+	oasis_progress.visible = false
+	if toast_tween != null and toast_tween.is_valid():
+		toast_tween.kill()
+	toast_label.visible = false
+	boss_locator.set_target(false, Vector2.ZERO)
+	oasis_locator.set_target(false, Vector2.ZERO)
+
+
+func _build_event_widgets() -> void:
+	var box := kills_label.get_parent()
+	# Side-panel lines, placed below the kill counter / infection bar.
+	boss_line = _make_label(16, SCHEDULE_COLOR)
+	# Bound the side-panel copy so long objectives do not widen the panel
+	# into the centred boss bar. The existing VBox determines final height.
+	boss_line.custom_minimum_size.x = 220.0
+	boss_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(boss_line)
+	box.move_child(boss_line, kills_label.get_index() + 1)
+	oasis_label = _make_label(16, OASIS_COLOR)
+	oasis_label.custom_minimum_size.x = 220.0
+	oasis_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(oasis_label)
+	box.move_child(oasis_label, infection_progress.get_index() + 1)
+	oasis_progress = _make_bar(Color(0.45, 0.95, 1.0), 8.0)
+	box.add_child(oasis_progress)
+	box.move_child(oasis_progress, oasis_label.get_index() + 1)
+	# Top-centre boss bar.
+	boss_panel = PanelContainer.new()
+	boss_panel.name = "BossPanel"
+	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boss_panel.custom_minimum_size = Vector2(560, 0)
+	boss_panel.offset_left = -280.0
+	boss_panel.offset_right = 280.0
+	boss_panel.offset_top = 14.0
+	boss_panel.offset_bottom = 84.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.03, 0.02, 0.85)
+	style.border_color = BOSS_COLOR
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	boss_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_panel.add_child(column)
+	boss_name_label = _make_label(20, BOSS_COLOR)
+	# _make_label starts hidden for conditional side-panel lines. This label
+	# always belongs to the boss panel; its parent owns the visibility.
+	boss_name_label.visible = true
+	boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(boss_name_label)
+	boss_health_bar = _make_bar(BOSS_BAR_COLOR, 16.0)
+	boss_health_bar.visible = true
+	column.add_child(boss_health_bar)
+	boss_phase_label = _make_label(14, TOAST_COLOR)
+	boss_phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(boss_phase_label)
+	boss_panel.visible = false
+	add_child(boss_panel)
+	# Arrival banner and toast, centred in the upper part of the screen.
+	boss_banner = _make_centered_label(30, 96.0)
+	add_child(boss_banner)
+	toast_label = _make_centered_label(22, 190.0)
+	toast_label.add_theme_color_override("font_color", TOAST_COLOR)
+	add_child(toast_label)
+	# Extra edge arrows (same script as the cure arrow).
+	boss_locator = _make_locator(BOSS_COLOR, "BOSS")
+	oasis_locator = _make_locator(OASIS_COLOR, "OASIS")
+
+
+func _make_label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.visible = false
+	return label
+
+
+func _make_centered_label(font_size: int, top: float) -> Label:
+	var label := _make_label(font_size, BOSS_COLOR)
+	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	label.offset_left = -520.0
+	label.offset_right = 520.0
+	label.offset_top = top
+	label.offset_bottom = top + 80.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_constant_override("outline_size", 6)
+	label.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.0, 0.95))
+	return label
+
+
+func _make_bar(color: Color, height: float) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.custom_minimum_size = Vector2(0, height)
+	bar.max_value = 1.0
+	bar.step = 0.0
+	bar.value = 1.0
+	bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.visible = false
+	return bar
+
+
+func _make_locator(color: Color, text: String) -> Control:
+	var locator: Control = CURE_LOCATOR_SCRIPT.new()
+	locator.arrow_color = color
+	locator.label_text = text
+	locator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	locator.set_anchors_preset(Control.PRESET_FULL_RECT)
+	locator.visible = false
+	add_child(locator)
+	return locator

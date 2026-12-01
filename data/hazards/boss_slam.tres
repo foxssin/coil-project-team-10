@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HazardDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/hazard_definition.gd" id="1_hazard"]
+
+[resource]
+script = ExtResource("1_hazard")
+id = &"boss_slam"
+radius = 3.0
+contact_margin = 0.2
+warning_seconds = 1.1
+active_seconds = 0.5
+fade_seconds = 0.4
+max_concurrent = 1
+color = Color(0.95, 0.38, 0.12, 1)
+cap_priority = 1
+activation_sound = &""
+ambient_sound = &""
+ambient_interval = 1.6

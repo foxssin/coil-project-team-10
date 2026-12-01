@@ -12,6 +12,8 @@
 [ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="9_pause"]
 [ext_resource type="Script" path="res://scripts/director/spawn_director.gd" id="10_director"]
 [ext_resource type="Script" path="res://scripts/hazards/hazard_field.gd" id="11_hazards"]
+[ext_resource type="Script" path="res://scripts/boss/boss_director.gd" id="12_bosses"]
+[ext_resource type="Script" path="res://scripts/oasis/oasis_field.gd" id="13_oases"]
 
 [node name="Arena" type="Node3D" unique_id=1106873797]
 script = ExtResource("4")
@@ -127,6 +129,12 @@ script = ExtResource("11_hazards")
 
 [node name="SpawnDirector" type="Node" parent="."]
 script = ExtResource("10_director")
+
+[node name="BossDirector" type="Node3D" parent="."]
+script = ExtResource("12_bosses")
+
+[node name="Oases" type="Node3D" parent="."]
+script = ExtResource("13_oases")
 
 [node name="GameUI" type="CanvasLayer" parent="." unique_id=516390658]
 

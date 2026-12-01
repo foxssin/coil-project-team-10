@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="OasisRules" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/oasis_rules.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+first_check_seconds = 60.0
+check_interval_seconds = 10.0
+base_chance = 0.0
+chance_per_eligible_second = 0.0012
+max_chance = 0.5
+cooldown_after_use = 60.0
+cooldown_after_expiry = 45.0
+lifetime_seconds = 45.0
+blink_seconds = 8.0
+channel_seconds = 1.5
+ring_radius = 1.6
+dry_seconds = 2.0
+min_distance = 10.0
+max_distance = 15.0

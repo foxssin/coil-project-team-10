@@ -41,9 +41,11 @@ func show_result(victory: bool, elapsed: float, kills: int, details: Dictionary 
 	#   countdown ran out or &"hit" when a hit penalty emptied it.
 	heading.text = "VICTORY" if victory else "GAME OVER"
 	if victory:
-		message.text = "You survived the dunes!"
+		# Package 3: a Survival victory always includes the slain boss.
+		var boss_text := " and slew the Dune Abomination" if int(details.get("bosses_defeated", 0)) > 0 else ""
+		message.text = "You survived the dunes%s!" % boss_text
 		if bool(details.get("infected", false)):
-			message.text = "You survived the dunes, still infected!"
+			message.text = "You survived the dunes%s, still infected!" % boss_text
 	elif StringName(details.get("cause", &"")) == &"hit":
 		message.text = "One bite too many. The infection took you. Try again?"
 	elif details.has("cause"):
@@ -54,7 +56,9 @@ func show_result(victory: bool, elapsed: float, kills: int, details: Dictionary 
 	heading.add_theme_color_override("font_color", heading_color)
 
 	# Use the same formatter as the HUD. Only complete elapsed seconds
-	# are displayed; the arena clamps a Survival victory to exactly 300.
+	# are displayed; the arena clamps a Survival victory to exactly 300
+	# when the boss fell earlier (package 3: a boss killed in overtime wins
+	# at the moment of the kill, so the time can be above 05:00).
 	summary.text = "Time survived: %s\nZombies defeated: %d" % [
 		RunSession.format_time(floori(elapsed)), kills
 	]
@@ -62,6 +66,9 @@ func show_result(victory: bool, elapsed: float, kills: int, details: Dictionary 
 		summary.text += "\nLevel reached: %d\nCures used: %d" % [
 			int(details.get("level", 1)), int(details.get("cures_used", 0))
 		]
+	# Package 3: bosses slain (only shown once one was fought down).
+	if int(details.get("bosses_defeated", 0)) > 0:
+		summary.text += "\nBosses slain: %d" % int(details.get("bosses_defeated", 0))
 	show()
 	# This root processes Always, including while the arena is paused.
 	# Focus after show() so keyboard activation immediately works.

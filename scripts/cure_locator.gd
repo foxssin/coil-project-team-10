@@ -14,12 +14,22 @@ extends Control
 # Drawing uses _draw() primitives and the engine fallback font, so no
 # texture or font file is needed. mouse_filter is IGNORE (set in the HUD
 # scene): the arrow can never block aiming clicks.
+#
+# REUSE (package 3)
+# RunHUD creates two more instances of this script for the boss (red
+# "BOSS") and the oasis (cyan "OASIS 14m"). Only the colour and tag text
+# differ; both default to the original cure arrow, so the scene's CureLocator
+# looks and behaves exactly as before.
 # ---------------------------------------------------------------------------
 
 const EDGE_MARGIN := 46.0
 const ARROW_SIZE := 18.0
 const COLOR_RESCUE := Color(0.45, 1.0, 0.4)
 const COLOR_OUTLINE := Color(0.05, 0.1, 0.03, 0.9)
+
+# Arrow colour and tag text (package 3; defaults = the cure arrow).
+var arrow_color: Color = COLOR_RESCUE
+var label_text: String = "+ CURE"
 
 var target_active := false
 var target_screen := Vector2.ZERO
@@ -63,16 +73,18 @@ func _draw() -> void:
 		_arrow_position - forward * ARROW_SIZE * 0.6 + side * ARROW_SIZE * 0.8,
 		_arrow_position - forward * ARROW_SIZE * 0.6 - side * ARROW_SIZE * 0.8,
 	])
-	draw_colored_polygon(points, COLOR_RESCUE)
+	draw_colored_polygon(points, arrow_color)
 	var outline := points.duplicate()
 	outline.append(points[0])
 	draw_polyline(outline, COLOR_OUTLINE, 2.0)
 	# A small "+ CURE" tag on the inner side of the arrow.
 	var font := ThemeDB.fallback_font
-	var label_center := _arrow_position - forward * (ARROW_SIZE + 16.0)
-	var text := "+ CURE"
+	var text := label_text
 	var font_size := 14
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	# Longer tags ("OASIS 14m") sit a little farther inside the screen; the
+	# short "+ CURE" tag keeps its original 16 px offset.
+	var label_center := _arrow_position - forward * (ARROW_SIZE + 16.0 + maxf(0.0, text_size.x - 50.0) * 0.5)
 	var baseline := label_center + Vector2(-text_size.x * 0.5, text_size.y * 0.3)
 	draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, COLOR_OUTLINE)
-	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_RESCUE)
+	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, arrow_color)

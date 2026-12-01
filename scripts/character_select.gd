@@ -53,6 +53,13 @@ func _ready() -> void:
 		card.focus_entered.connect(_reveal_card.bind(card))
 		cards.append(card)
 		card_by_id[character] = card
+	# Package 3: state the run goal of the chosen mode under the heading.
+	var instructions := get_node_or_null("MarginContainer/VBoxContainer/Instructions") as Label
+	if instructions != null:
+		if RunSession.selected_mode == RunSession.Mode.SURVIVAL:
+			instructions.text = "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
+		else:
+			instructions.text = "Choose a weapon. Shape your run. A boss rises every five minutes."
 	selected_id = clampi(RunSession.selected_character, 0, CHARACTERS.count() - 1)
 	_select_character(selected_id)
 	_card_for_id(selected_id).grab_focus()

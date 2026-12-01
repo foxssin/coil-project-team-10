@@ -500,6 +500,181 @@ const SFX := {
 			{"wave": "noise", "f0": 22050.0, "lp0": 500.0, "lp1": 300.0, "len": 0.25, "vol": 0.15, "attack": 0.03, "release": 0.08, "seed": 0x6E19},
 		],
 	},
+
+	# ---------------- Boss and oasis (package 3) --------------------------
+	# Original synth sounds; all gameplay sounds (cut on Pause/Restart/Title).
+	# One cue per EVENT (a warning, a windup, an attack, an emergence, a
+	# drink), never per frame. Boss telegraph/attack cues use weapon priority
+	# (1) so a crowd of enemy noises can never drop a warning; the arrival
+	# warning, the death payoff and the oasis chimes use priority 2 like the
+	# other player-state cues. Hits on the boss have their own one-voice group
+	# with a 90 ms throttle, so a pistol stream or a shotgun blast of eleven
+	# pellets produces one dull thud, not a buzz.
+	&"boss_warning": {
+		# Arrival warning (one per warning): a slow detuned low horn swelling
+		# over a sand rumble, with a sour minor-second whine (B/C) on top.
+		"volume_db": -8.0, "group": &"boss_alert", "max_voices": 1, "min_interval": 1.0,
+		"steal": false, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.5, "f0": 58.0, "f1": 62.0, "len": 1.7, "vol": 0.5, "vib_rate": 3.5, "vib_depth": 0.03, "attack": 0.35, "release": 0.5},
+			{"wave": "pulse", "duty": 0.25, "f0": 87.0, "f1": 92.0, "len": 1.7, "vol": 0.25, "vib_rate": 3.1, "vib_depth": 0.025, "attack": 0.4, "release": 0.5},
+			{"wave": "triangle", "f0": 41.0, "f1": 46.0, "len": 1.8, "vol": 0.55, "attack": 0.3, "release": 0.5},
+			{"wave": "noise", "f0": 22050.0, "lp0": 250.0, "lp1": 700.0, "len": 1.8, "vol": 0.35, "attack": 0.4, "release": 0.6, "seed": 0x7A11},
+			{"wave": "pulse", "duty": 0.125, "note": 71, "at": 0.6, "len": 1.0, "vol": 0.1, "vib_rate": 7.0, "vib_depth": 0.01, "attack": 0.2, "release": 0.3},
+			{"wave": "pulse", "duty": 0.125, "note": 72, "at": 0.6, "len": 1.0, "vol": 0.08, "attack": 0.2, "release": 0.3},
+		],
+	},
+	&"boss_emerge": {
+		# The boss rises: a sand eruption opening up and settling, a low roar
+		# glide with a heavy growl vibrato and a deep thump.
+		"volume_db": -8.0, "pitch_jitter": 0.03, "group": &"boss_body", "max_voices": 1, "min_interval": 0.5,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 300.0, "lp1": 3500.0, "len": 0.6, "vol": 0.7, "attack": 0.02, "release": 0.3},
+			{"wave": "noise", "f0": 22050.0, "lp0": 3500.0, "lp1": 250.0, "at": 0.5, "len": 0.8, "vol": 0.5, "attack": 0.05, "release": 0.4, "seed": 0x1C5A},
+			{"wave": "pulse", "duty": 0.5, "f0": 70.0, "f1": 110.0, "at": 0.15, "len": 1.0, "vol": 0.45, "vib_rate": 18.0, "vib_depth": 0.08, "attack": 0.1, "release": 0.35},
+			{"wave": "triangle", "f0": 120.0, "f1": 38.0, "len": 0.5, "vol": 0.6, "attack": 0.003, "release": 0.1},
+		],
+	},
+	&"boss_burrow": {
+		# The boss sinks away to relocate: a falling sand slide.
+		"volume_db": -11.0, "group": &"boss_body", "max_voices": 1, "min_interval": 0.5,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 2500.0, "lp1": 200.0, "len": 0.8, "vol": 0.8, "attack": 0.05, "release": 0.3},
+			{"wave": "triangle", "f0": 110.0, "f1": 45.0, "len": 0.7, "vol": 0.4, "attack": 0.02, "release": 0.2},
+		],
+	},
+	&"boss_roar": {
+		# CHARGE telegraph (one per windup): a guttural roar rising over 0.9 s
+		# (the reaction window is 1.0 s) with a thin whine in its second half,
+		# so the ear hears the sprint coming. Lower and longer than the
+		# Jackal's growl.
+		"volume_db": -8.0, "pitch_jitter": 0.03, "group": &"boss_tell", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.5, "f0": 65.0, "f1": 120.0, "len": 0.9, "vol": 0.55, "vib_rate": 22.0, "vib_depth": 0.1, "attack": 0.05, "release": 0.12},
+			{"wave": "noise", "f0": 22050.0, "lp0": 350.0, "lp1": 1400.0, "len": 0.9, "vol": 0.45, "attack": 0.05, "release": 0.12, "seed": 0x2F17},
+			{"wave": "pulse", "duty": 0.125, "f0": 300.0, "f1": 900.0, "at": 0.45, "len": 0.45, "vol": 0.16, "attack": 0.05, "release": 0.06},
+		],
+	},
+	&"boss_slam_windup": {
+		# SLAM telegraph (one per windup): a straining groan rising for 1 s
+		# under a metallic rattle that thickens towards the impact.
+		"volume_db": -9.0, "group": &"boss_tell", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "f0": 90.0, "f1": 160.0, "len": 1.0, "vol": 0.45, "vib_rate": 9.0, "vib_depth": 0.06, "attack": 0.08, "release": 0.1},
+			{"wave": "triangle", "f0": 55.0, "f1": 80.0, "len": 1.0, "vol": 0.45, "attack": 0.1, "release": 0.1},
+			{"wave": "noise", "short": true, "f0": 9000.0, "f1": 14000.0, "at": 0.3, "len": 0.7, "vol": 0.1, "attack": 0.2, "release": 0.1},
+		],
+	},
+	&"boss_charge": {
+		# The sprint starts: a heavy stomp and a rising rush of sand.
+		"volume_db": -9.0, "pitch_jitter": 0.04, "group": &"boss_attack", "max_voices": 2, "min_interval": 0.1,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 140.0, "f1": 45.0, "len": 0.2, "vol": 0.7, "attack": 0.002, "release": 0.05},
+			{"wave": "noise", "f0": 22050.0, "lp0": 600.0, "lp1": 5000.0, "at": 0.03, "len": 0.55, "vol": 0.7, "attack": 0.04, "release": 0.25, "seed": 0x5E3B},
+			{"wave": "pulse", "duty": 0.5, "f0": 95.0, "f1": 70.0, "len": 0.4, "vol": 0.3, "vib_rate": 25.0, "vib_depth": 0.1, "attack": 0.01, "release": 0.12},
+		],
+	},
+	&"boss_slam": {
+		# The slam impact as the centre disc fires: a noise crack, a falling
+		# sub drop, a buzzing body and a settling cloud of sand.
+		"volume_db": -7.0, "pitch_jitter": 0.03, "group": &"boss_attack", "max_voices": 2, "min_interval": 0.1,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 9000.0, "len": 0.5, "vol": 0.8, "decay": 9.0, "attack": 0.001, "release": 0.1},
+			{"wave": "triangle", "f0": 120.0, "f1": 30.0, "len": 0.6, "vol": 0.8, "attack": 0.001, "release": 0.15},
+			{"wave": "pulse", "duty": 0.5, "f0": 85.0, "f1": 35.0, "len": 0.45, "vol": 0.45, "decay": 4.0, "attack": 0.001, "release": 0.1},
+			{"wave": "noise", "f0": 22050.0, "lp0": 1800.0, "lp1": 200.0, "at": 0.08, "len": 0.8, "vol": 0.4, "attack": 0.02, "release": 0.3, "seed": 0x33C1},
+		],
+	},
+	&"boss_pulse": {
+		# The ring discs fire (HazardField requests one per disc on activation;
+		# this group's single voice and 0.15 s throttle merge the six
+		# simultaneous discs into ONE thud).
+		"volume_db": -11.0, "pitch_jitter": 0.05, "group": &"boss_pulse", "max_voices": 1, "min_interval": 0.15,
+		"steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 150.0, "f1": 50.0, "len": 0.22, "vol": 0.7, "attack": 0.002, "release": 0.05},
+			{"wave": "noise", "f0": 22050.0, "lp0": 1600.0, "lp1": 300.0, "len": 0.3, "vol": 0.5, "attack": 0.004, "release": 0.12, "seed": 0x4D2A},
+			{"wave": "pulse", "duty": 0.25, "f0": 420.0, "f1": 160.0, "len": 0.12, "vol": 0.2, "attack": 0.002, "release": 0.03},
+		],
+	},
+	&"boss_hit": {
+		# Non-lethal hit on the boss: a dull, meaty thud (see header note).
+		"volume_db": -13.0, "pitch_jitter": 0.1, "group": &"boss_hit", "max_voices": 1, "min_interval": 0.09,
+		"steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 1300.0, "lp1": 260.0, "len": 0.1, "vol": 0.8, "attack": 0.002, "release": 0.04},
+			{"wave": "triangle", "f0": 170.0, "f1": 90.0, "len": 0.09, "vol": 0.5, "attack": 0.002, "release": 0.03},
+		],
+	},
+	&"boss_death": {
+		# The collapse: a long falling roar, a crashing sand avalanche and a
+		# final sub thump. Priority 2 so nothing can drop the payoff.
+		"volume_db": -6.0, "group": &"boss_death", "max_voices": 1, "min_interval": 0.5,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.5, "f0": 130.0, "f1": 38.0, "len": 1.5, "vol": 0.5, "vib_rate": 14.0, "vib_depth": 0.08, "attack": 0.02, "release": 0.5},
+			{"wave": "noise", "f0": 22050.0, "lp0": 4000.0, "lp1": 180.0, "len": 1.8, "vol": 0.6, "attack": 0.01, "release": 0.7, "seed": 0x6B5D},
+			{"wave": "triangle", "f0": 90.0, "f1": 28.0, "at": 0.9, "len": 0.9, "vol": 0.7, "attack": 0.005, "release": 0.4},
+			{"wave": "noise", "f0": 6000.0, "len": 0.3, "vol": 0.5, "decay": 10.0, "attack": 0.001},
+		],
+	},
+	&"oasis_appear": {
+		# An oasis appeared: a cool, watery rising E major arpeggio on soft
+		# triangles with a faint glassy overtone and a trickle of filtered
+		# noise. Rounder and more "organic" than the bright pulse cure chimes.
+		"volume_db": -10.0, "group": &"oasis", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "note": 64, "at": 0.0, "len": 0.5, "vol": 0.45, "attack": 0.01, "decay": 3.0, "release": 0.2},
+			{"wave": "triangle", "note": 68, "at": 0.11, "len": 0.5, "vol": 0.42, "attack": 0.01, "decay": 3.0, "release": 0.2},
+			{"wave": "triangle", "note": 71, "at": 0.22, "len": 0.5, "vol": 0.4, "attack": 0.01, "decay": 3.0, "release": 0.2},
+			{"wave": "triangle", "note": 76, "at": 0.33, "len": 0.7, "vol": 0.4, "attack": 0.01, "decay": 2.5, "release": 0.3, "vib_rate": 5.0, "vib_depth": 0.006},
+			{"wave": "pulse", "duty": 0.125, "note": 88, "at": 0.33, "len": 0.5, "vol": 0.06, "decay": 4.0, "release": 0.2},
+			{"wave": "noise", "f0": 22050.0, "lp0": 5000.0, "lp1": 2000.0, "len": 1.0, "vol": 0.08, "attack": 0.2, "release": 0.4, "seed": 0x0A51},
+		],
+	},
+	&"oasis_channel": {
+		# Drinking starts (once per channel start, throttled): a soft lapping
+		# "blub-blub" of two rising triangle blips over water noise.
+		"volume_db": -14.0, "pitch_jitter": 0.06, "group": &"oasis_channel", "max_voices": 1, "min_interval": 0.5,
+		"steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 320.0, "f1": 620.0, "len": 0.09, "vol": 0.5, "attack": 0.004, "release": 0.03},
+			{"wave": "triangle", "f0": 380.0, "f1": 700.0, "at": 0.13, "len": 0.08, "vol": 0.4, "attack": 0.004, "release": 0.03},
+			{"wave": "noise", "f0": 22050.0, "lp0": 1400.0, "lp1": 700.0, "len": 0.3, "vol": 0.2, "attack": 0.02, "release": 0.12, "seed": 0x2C44},
+		],
+	},
+	&"oasis_heal": {
+		# The drink is complete (cleansed, or a cure stored): a water splash
+		# opening into a warm triangle E major-seventh arpeggio, a sustained
+		# top note with gentle vibrato and a low, breathing root underneath.
+		"volume_db": -8.0, "group": &"oasis", "max_voices": 1, "min_interval": 0.1,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 3000.0, "lp1": 600.0, "len": 0.35, "vol": 0.35, "attack": 0.005, "release": 0.15, "seed": 0x5A0E},
+			{"wave": "triangle", "note": 64, "at": 0.04, "len": 0.25, "vol": 0.45, "release": 0.1},
+			{"wave": "triangle", "note": 68, "at": 0.12, "len": 0.25, "vol": 0.45, "release": 0.1},
+			{"wave": "triangle", "note": 71, "at": 0.2, "len": 0.25, "vol": 0.45, "release": 0.1},
+			{"wave": "triangle", "note": 75, "at": 0.28, "len": 0.8, "vol": 0.45, "vib_rate": 5.0, "vib_depth": 0.008, "release": 0.35},
+			{"wave": "pulse", "duty": 0.125, "note": 87, "at": 0.28, "len": 0.6, "vol": 0.07, "decay": 3.0, "release": 0.25},
+			{"wave": "triangle", "note": 52, "at": 0.0, "len": 0.9, "vol": 0.3, "attack": 0.08, "release": 0.35},
+		],
+	},
+	&"oasis_dry": {
+		# An untouched oasis dries up: a falling sand hiss and a sagging tone.
+		"volume_db": -12.0, "group": &"oasis", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 2200.0, "lp1": 180.0, "len": 0.9, "vol": 0.6, "attack": 0.05, "release": 0.4, "seed": 0x6D07},
+			{"wave": "triangle", "note": 71, "note_to": 59, "len": 0.7, "vol": 0.3, "attack": 0.02, "release": 0.3},
+		],
+	},
 }
 
 # ---------------------------------------------------------------------------
@@ -777,12 +952,158 @@ const GAME_OVER_LEAD := [
 	[112, 4, 68], [116, 4, 71], [120, 4, 74], [124, 4, 77],
 ]
 
+# ---------------------------------------------------------------------------
+# BOSS THEME "Colossus of the Dunes" (original composition, package 3)
+# 28 bars of 4/4 at 175 BPM = exactly 38.4 s, looped seamlessly while a boss
+# lives. One step (a sixteenth note) lasts 60 / 175 / 4 s = exactly 1890
+# samples at 22.05 kHz (22050 x 60 / 700), so every note starts on a whole
+# sample and the loop is 846,720 samples (28 bars x 16 steps x 1890).
+#
+# KEY AND COLOR
+# B Phrygian dominant (B C D# E F# G A): the "snake charmer" flavour with the
+# flat second (C) and the major third (D#). It is a different tonic and mode
+# from every other cue (title D Phrygian dominant at 120 BPM, combat
+# E Phrygian at 150 BPM, game over A minor at 90 BPM) and clearly faster and
+# heavier: a relentless sixteenth-note bass ostinato, war-drum toms and a
+# nasal 12.5% pulse lead with ornamental trills.
+#
+# FORM (bar numbers inside the loop; one chord per bar)
+#   0-3    WAR DRUMS  B C B C        toms + ostinato, a wailing siren glide
+#   4-11   RIFF A     B C B Am Em C B B   the snake-charmer hook (B C D# E)
+#   12-19  RIFF B     Em C Am B Em C Am B hook a fourth higher, diatonic
+#                                         thirds, sixteenth hats and arps
+#   20-23  BREAK      B C B C        half-time slams, long wailing lead,
+#                                    held pad, snare roll into the surge
+#   24-27  SURGE      Am Em C C      sixteenth-note scale runs over a
+#                                    double-time kick; ends on C
+# The loop ends on C (the flat second) and wraps to the B of the intro: the
+# Phrygian C -> B cadence resolves across the loop point, like the combat
+# cue's F -> E.
+#
+# ROOM FOR SOUND EFFECTS
+# Like the combat cue, the lead stays between A4 and C6, the kick is short,
+# hats are 30 ms ticks and the mix is normalized to BOSS_PEAK (0.55), below
+# the title's MUSIC_PEAK, because boss roars, slams and weapons play on top.
+#
+# DATA FORMAT
+# Lead phrases use [start step, length in steps, MIDI note] like the other
+# cues, optionally with a 4th entry: the note to glide to (siren wails).
+# Steps count from the first bar of their SECTION (16 steps per bar).
+# ---------------------------------------------------------------------------
+const BOSS_CUE := &"boss_battle"
+const BOSS_BPM := 175.0
+const BOSS_BARS := 28
+const BOSS_STEP_FRAMES := 1890
+const BOSS_STEP_SECONDS := 1890.0 / 22050.0
+const BOSS_PEAK := 0.55
+
+# Chord name -> [bass root (octave 1-2), four arpeggio tones (octaves 3-4)].
+const BOSS_CHORDS := {
+	&"B": [35, [59, 63, 66, 71]],
+	&"C": [36, [60, 64, 67, 72]],
+	&"Am": [33, [57, 60, 64, 69]],
+	&"Em": [40, [52, 55, 59, 64]],
+}
+# B Phrygian dominant pitch classes (B C D# E F# G A), for diatonic thirds.
+const BOSS_SCALE := [11, 0, 3, 4, 6, 7, 9]
+
+# WAR DRUMS: a siren that wails up and down a semitone, then climbs into
+# RIFF A's opening B4.
+const BOSS_INTRO_LEAD := [
+	[0, 12, 71, 72], [12, 4, 71], [16, 12, 72, 71], [28, 4, 67],
+	[32, 12, 71, 72], [44, 4, 75], [48, 6, 76], [54, 2, 75], [56, 4, 72], [60, 4, 75],
+]
+# RIFF A: the hook B C D# E D# C B, answered over C, then a falling Am / Em
+# answer and a trilled B (B-C-B-C) to close the phrase.
+const BOSS_RIFF_A := [
+	[0, 2, 71], [2, 1, 72], [3, 1, 75], [4, 2, 76], [6, 2, 75], [8, 1, 72], [9, 1, 75], [10, 2, 72], [12, 4, 71],
+	[16, 2, 72], [18, 1, 75], [19, 1, 76], [20, 2, 79], [22, 2, 78], [24, 1, 76], [25, 1, 78], [26, 2, 76], [28, 4, 75],
+	[32, 2, 71], [34, 1, 72], [35, 1, 75], [36, 2, 76], [38, 2, 78], [40, 2, 79], [42, 2, 78], [44, 4, 76],
+	[48, 2, 76], [50, 2, 72], [52, 2, 69], [54, 2, 72], [56, 6, 76], [62, 2, 75],
+	[64, 2, 79], [66, 2, 76], [68, 1, 79], [69, 1, 81], [70, 4, 83], [74, 2, 81], [76, 4, 79],
+	[80, 2, 79], [82, 2, 76], [84, 2, 72], [86, 2, 76], [88, 4, 79], [92, 2, 78], [94, 2, 76],
+	[96, 3, 75], [99, 3, 76], [102, 2, 75], [104, 2, 72], [106, 2, 75], [108, 4, 71],
+	[112, 1, 71], [113, 1, 72], [114, 1, 71], [115, 1, 72], [116, 4, 75], [120, 8, 71],
+]
+# RIFF B: the hook a fourth higher (from E5), peaking on C6, then a stepwise
+# descent G F# E D# that leads into the BREAK.
+const BOSS_RIFF_B := [
+	[0, 2, 76], [2, 2, 79], [4, 1, 83], [5, 1, 84], [6, 4, 83], [10, 2, 79], [12, 4, 76],
+	[16, 2, 76], [18, 2, 79], [20, 1, 84], [21, 1, 83], [22, 4, 84], [26, 2, 79], [28, 4, 76],
+	[32, 3, 81], [35, 3, 79], [38, 2, 76], [40, 2, 72], [42, 2, 76], [44, 4, 81],
+	[48, 2, 83], [50, 2, 78], [52, 2, 75], [54, 2, 78], [56, 6, 83], [62, 2, 84],
+	[64, 2, 83], [66, 1, 84], [67, 1, 83], [68, 2, 79], [70, 2, 76], [72, 4, 79], [76, 4, 83],
+	[80, 2, 84], [82, 2, 83], [84, 2, 79], [86, 2, 76], [88, 4, 72], [92, 4, 76],
+	[96, 2, 76], [98, 2, 79], [100, 2, 81], [102, 2, 84], [104, 4, 83], [108, 4, 81],
+	[112, 4, 79], [116, 4, 78], [120, 4, 76], [124, 4, 75],
+]
+# BREAK: long wailing notes between B5 and C6 over half-time slams.
+const BOSS_BREAK_LEAD := [
+	[0, 6, 83], [6, 2, 84], [8, 8, 83], [16, 6, 84], [22, 2, 83], [24, 8, 79],
+	[32, 6, 83], [38, 2, 84], [40, 8, 84, 83], [48, 4, 83], [52, 4, 79], [56, 4, 78], [60, 4, 76],
+]
+# SURGE: two bars of sixteenth-note runs up and down the scale, then a
+# falling answer that ends on C5 (the flat second) over the C chord.
+const BOSS_SURGE := [
+	[0, 1, 69], [1, 1, 71], [2, 1, 72], [3, 1, 75], [4, 1, 76], [5, 1, 78], [6, 1, 79], [7, 1, 81],
+	[8, 1, 79], [9, 1, 78], [10, 1, 76], [11, 1, 75], [12, 1, 72], [13, 1, 71], [14, 1, 69], [15, 1, 71],
+	[16, 1, 76], [17, 1, 78], [18, 1, 79], [19, 1, 81], [20, 1, 83], [21, 1, 84], [22, 1, 83], [23, 1, 81],
+	[24, 1, 79], [25, 1, 78], [26, 1, 76], [27, 1, 75], [28, 1, 76], [29, 1, 78], [30, 1, 79], [31, 1, 81],
+	[32, 4, 84], [36, 4, 83], [40, 4, 79], [44, 4, 76],
+	[48, 2, 72], [50, 2, 75], [52, 2, 76], [54, 2, 79], [56, 8, 72],
+]
+# Sixteenth-note bass ostinato, semitones above the bar's root: the root
+# hammers, jumps an octave, and keeps touching the flat second (+1) and the
+# fifth (+7), which is what makes it sound menacing rather than heroic.
+const BOSS_OSTINATO := [0, 0, 12, 0, 0, 1, 0, 0, 0, 0, 12, 0, 7, 0, 1, 0]
+
+# One dictionary per section, in loop order. Keys like COMBAT_SECTIONS:
+#   chords / lead / lead_duty / lead_vol / echo / harmony / arp
+#   bass   "ostinato" (sixteenths) or "pedal" (two held notes per bar)
+#   grit   adds a faint buzzing pulse an octave above the bass
+#   drums  "war", "drive", "drive16", "slam" or "surge" (see _add_boss_drums)
+#   pad    sustained quiet chord tones (BREAK only)
+const BOSS_SECTIONS := [
+	{
+		"name": "WAR DRUMS", "chords": [&"B", &"C", &"B", &"C"],
+		"lead": [BOSS_INTRO_LEAD], "lead_duty": 0.5, "lead_vol": 0.11, "echo": 0.35,
+		"harmony": false, "arp": 0, "bass": "ostinato", "grit": false, "drums": "war",
+		"pad": false, "crash": false,
+	},
+	{
+		"name": "RIFF A", "chords": [&"B", &"C", &"B", &"Am", &"Em", &"C", &"B", &"B"],
+		"lead": [BOSS_RIFF_A], "lead_duty": 0.125, "lead_vol": 0.16, "echo": 0.25,
+		"harmony": false, "arp": 8, "bass": "ostinato", "grit": false, "drums": "drive",
+		"pad": false, "crash": true,
+	},
+	{
+		"name": "RIFF B", "chords": [&"Em", &"C", &"Am", &"B", &"Em", &"C", &"Am", &"B"],
+		"lead": [BOSS_RIFF_B], "lead_duty": 0.25, "lead_vol": 0.16, "echo": 0.25,
+		"harmony": true, "arp": 16, "bass": "ostinato", "grit": true, "drums": "drive16",
+		"pad": false, "crash": true,
+	},
+	{
+		"name": "BREAK", "chords": [&"B", &"C", &"B", &"C"],
+		"lead": [BOSS_BREAK_LEAD], "lead_duty": 0.5, "lead_vol": 0.13, "echo": 0.45,
+		"harmony": false, "arp": 0, "bass": "pedal", "grit": true, "drums": "slam",
+		"pad": true, "crash": true,
+	},
+	{
+		"name": "SURGE", "chords": [&"Am", &"Em", &"C", &"C"],
+		"lead": [BOSS_SURGE], "lead_duty": 0.25, "lead_vol": 0.15, "echo": 0.0,
+		"harmony": true, "arp": 16, "bass": "ostinato", "grit": true, "drums": "surge",
+		"pad": false, "crash": true,
+	},
+]
+
 # Background prefetch order: GameAudio renders these one after another at
 # startup, so the title (needed on the very first screen) gets the CPU first
-# and the arena loop is usually cached long before a run starts. The short
-# game-over loop comes last: it is only needed after a defeat, and if a run
-# ends before it is cached, play_music() simply starts it when ready.
-const MUSIC_CUES := [&"title", COMBAT_CUE, GAME_OVER_CUE]
+# and the arena loop is usually cached long before a run starts. The boss
+# loop (package 3) comes next: the first boss arrives after four or five
+# minutes of play, long after it is cached. The short game-over loop comes
+# last: it is only needed after a defeat, and if a run ends before it is
+# cached, play_music() simply starts it when ready.
+const MUSIC_CUES := [&"title", COMBAT_CUE, BOSS_CUE, GAME_OVER_CUE]
 
 
 static func has_sfx(id: StringName) -> bool:
@@ -822,6 +1143,9 @@ static func render_music(cue: StringName) -> PackedFloat32Array:
 	if cue == GAME_OVER_CUE:
 		var game_over := mix_layers(build_game_over_layers(), get_music_loop_frames(cue), true)
 		return Synth.normalize(game_over, GAME_OVER_PEAK)
+	if cue == BOSS_CUE:
+		var boss := mix_layers(build_boss_layers(), get_music_loop_frames(cue), true)
+		return Synth.normalize(boss, BOSS_PEAK)
 	return PackedFloat32Array()
 
 
@@ -836,6 +1160,8 @@ static func get_music_loop_frames(cue: StringName) -> int:
 		return COMBAT_BARS * 16 * COMBAT_STEP_FRAMES
 	if cue == GAME_OVER_CUE:
 		return GAME_OVER_BARS * 16 * GAME_OVER_STEP_FRAMES
+	if cue == BOSS_CUE:
+		return BOSS_BARS * 16 * BOSS_STEP_FRAMES
 	return 0
 
 
@@ -1230,3 +1556,256 @@ static func build_game_over_layers() -> Array:
 			"attack": 1.6, "release": 2.2, "seed": 0x1F00 + index * 0x0123,
 		})
 	return layers
+
+
+# ------------------------------------------------------------ boss theme --
+
+static func boss_step_time(step: float) -> float:
+	# Seconds at which a boss-theme step starts, with the same quarter-sample
+	# bias as combat_step_time() so truncation lands exactly on the grid.
+	return (step * BOSS_STEP_FRAMES + 0.25) / Synth.SAMPLE_RATE
+
+
+static func build_boss_layers() -> Array:
+	# Converts the BOSS THEME data above into RetroSynth layer dictionaries
+	# (about two thousand short notes). Kept separate from rendering, like
+	# build_combat_layers(), so validation can inspect the event list and
+	# build an unrolled (non-wrapped) reference render of the loop.
+	var layers: Array = []
+	var bar := 0
+	for section in BOSS_SECTIONS:
+		var chords: Array = section["chords"]
+		_add_boss_lead(layers, section, bar * 16)
+		for index in range(chords.size()):
+			var chord: Array = BOSS_CHORDS[chords[index]]
+			var bar_step := (bar + index) * 16
+			_add_boss_bass(layers, section, chord, bar_step)
+			_add_boss_arp(layers, section, chord, bar_step)
+			if bool(section["pad"]):
+				_add_boss_pad(layers, chord, bar_step)
+			_add_boss_drums(layers, section, index, chords.size(), bar_step)
+		bar += chords.size()
+	return layers
+
+
+static func _add_boss_lead(layers: Array, section: Dictionary, first_step: int) -> void:
+	var duty: float = section["lead_duty"]
+	var volume: float = section["lead_vol"]
+	var echo_level: float = section["echo"]
+	for phrase in section["lead"]:
+		for note in phrase:
+			var start: int = first_step + int(note[0])
+			var steps: int = int(note[1])
+			# 88% gate: the fast ornaments stay articulate at 175 BPM.
+			var lead := {
+				"wave": "pulse", "duty": duty, "note": note[2], "at": boss_step_time(start),
+				"len": steps * BOSS_STEP_SECONDS * 0.88, "vol": volume, "attack": 0.003, "release": 0.03,
+			}
+			if note.size() > 3:
+				# Siren wail: glide to the 4th entry over the whole note.
+				lead["note_to"] = note[3]
+			if steps >= 4:
+				# A fast, slightly wide vibrato on held notes: a nervous wail.
+				lead["vib_rate"] = 7.5
+				lead["vib_depth"] = 0.01
+			layers.append(lead)
+			if echo_level > 0.0:
+				# Dotted-eighth echo (3 steps), hollow 50% duty.
+				var echo := lead.duplicate()
+				echo["at"] = boss_step_time(start + 3)
+				echo["vol"] = volume * echo_level
+				echo["duty"] = 0.5
+				layers.append(echo)
+			if bool(section["harmony"]):
+				# Diatonic third below in B Phrygian dominant, thin and quiet.
+				var third := lead.duplicate()
+				third["note"] = _boss_diatonic_below(int(note[2]), 2)
+				if note.size() > 3:
+					third["note_to"] = _boss_diatonic_below(int(note[3]), 2)
+				third["duty"] = 0.125
+				third["vol"] = volume * 0.45
+				layers.append(third)
+
+
+static func _boss_diatonic_below(note: int, scale_steps: int) -> int:
+	# Walk down the B Phrygian dominant scale (see BOSS_SCALE). Bounded: the
+	# scale has a member in every three semitones, so at most 6 steps per
+	# scale step are needed.
+	var result := note
+	var moved := 0
+	var guard := 0
+	while moved < scale_steps and guard < 24:
+		guard += 1
+		result -= 1
+		if BOSS_SCALE.has(posmod(result, 12)):
+			moved += 1
+	return result
+
+
+static func _add_boss_bass(layers: Array, section: Dictionary, chord: Array, bar_step: int) -> void:
+	var root: int = chord[0]
+	var grit: bool = section["grit"]
+	if section["bass"] == "pedal":
+		# BREAK: two held notes per bar under the half-time slams.
+		for half in range(2):
+			var at := boss_step_time(bar_step + half * 8)
+			var length := 8 * BOSS_STEP_SECONDS * 0.92
+			layers.append({
+				"wave": "triangle", "note": root, "at": at, "len": length,
+				"vol": 0.34, "attack": 0.004, "release": 0.06,
+			})
+			if grit:
+				layers.append({
+					"wave": "pulse", "duty": 0.5, "note": root + 12, "at": at, "len": length,
+					"vol": 0.035, "attack": 0.004, "release": 0.06, "vib_rate": 5.0, "vib_depth": 0.01,
+				})
+		return
+	for step in range(16):
+		var note: int = root + int(BOSS_OSTINATO[step])
+		var at := boss_step_time(bar_step + step)
+		# Detached sixteenths (80% gate) so the hammering is audible.
+		layers.append({
+			"wave": "triangle", "note": note, "at": at, "len": BOSS_STEP_SECONDS * 0.8,
+			"vol": 0.28, "attack": 0.002, "release": 0.012,
+		})
+		if grit and step % 2 == 0:
+			# A faint buzzing octave on the eighths adds bite without weight.
+			layers.append({
+				"wave": "pulse", "duty": 0.5, "note": note + 12, "at": at, "len": BOSS_STEP_SECONDS * 0.8,
+				"vol": 0.035, "attack": 0.002, "release": 0.012,
+			})
+
+
+static func _add_boss_arp(layers: Array, section: Dictionary, chord: Array, bar_step: int) -> void:
+	var rate: int = section["arp"]
+	if rate <= 0:
+		return
+	var tones: Array = chord[1]
+	var spacing: int = int(16.0 / float(rate))
+	for index in range(rate):
+		# Thin 12.5% blips an octave above the chord tones, quick decay.
+		layers.append({
+			"wave": "pulse", "duty": 0.125, "note": int(tones[COMBAT_ARP[index % 8]]) + 12,
+			"at": boss_step_time(bar_step + index * spacing),
+			"len": spacing * BOSS_STEP_SECONDS * 0.85, "vol": 0.045, "decay": 7.0, "release": 0.02,
+		})
+
+
+static func _add_boss_pad(layers: Array, chord: Array, bar_step: int) -> void:
+	# BREAK only: three soft 50% pulse chord tones held for the whole bar.
+	var tones: Array = chord[1]
+	for index in range(3):
+		layers.append({
+			"wave": "pulse", "duty": 0.5, "note": int(tones[index]), "at": boss_step_time(bar_step),
+			"len": 16 * BOSS_STEP_SECONDS * 0.97, "vol": 0.03, "attack": 0.15, "release": 0.3,
+			"vib_rate": 4.0, "vib_depth": 0.005,
+		})
+
+
+static func _add_boss_drums(layers: Array, section: Dictionary, bar_index: int, bar_count: int, bar_step: int) -> void:
+	# Grooves per section (steps within the bar, 16 per bar):
+	#   war      kick 1 and 3, a low-tom war pattern and two high-tom answers
+	#   drive    galloping kick (1, a, 3, a), snare 2 and 4, eighth hats
+	#   drive16  drive + sixteenth hats + a metallic "anvil" tick
+	#   slam     half-time: kick + low tom + crash on 1 and 3 only
+	#   surge    double-time eighth kicks, snare 2 and 4, sixteenth hats
+	var kicks: Array = [0, 3, 8, 11]
+	var snares: Array = [4, 12]
+	var hats: Array = [0, 2, 4, 6, 8, 10, 12, 14]
+	var low_toms: Array = []
+	var high_toms: Array = []
+	var anvils: Array = []
+	var slams: Array = []
+	match section["drums"]:
+		"war":
+			kicks = [0, 8]
+			snares = []
+			low_toms = [0, 3, 6, 11, 14]
+			high_toms = [10, 13]
+			hats = [] if bar_index < 2 else [2, 6, 10, 14]
+		"drive16":
+			hats = range(16)
+			anvils = [6, 14]
+		"slam":
+			kicks = []
+			snares = []
+			hats = [4, 12]
+			slams = [0, 8]
+		"surge":
+			kicks = [0, 2, 4, 6, 8, 10, 12, 14]
+			hats = range(16)
+	# Fills: the last bar of each section adds rising snares; the BREAK ends
+	# with a full one-bar sixteenth roll that launches the SURGE.
+	var fill: Array = []
+	if bar_index == bar_count - 1:
+		fill = [12, 13, 14, 15]
+		if section["drums"] == "slam":
+			fill = range(16)
+	for kick in kicks:
+		# Short triangle thump (90 ms), never smearing the shotgun.
+		layers.append({
+			"wave": "triangle", "f0": 155.0, "f1": 45.0, "at": boss_step_time(bar_step + int(kick)),
+			"len": 0.09, "vol": 0.45, "decay": 20.0, "attack": 0.001, "release": 0.015,
+		})
+	for slam in slams:
+		# A heavy hit: kick, low tom and a short crash together.
+		var at := boss_step_time(bar_step + int(slam))
+		layers.append({
+			"wave": "triangle", "f0": 150.0, "f1": 38.0, "at": at, "len": 0.16,
+			"vol": 0.55, "decay": 12.0, "attack": 0.001, "release": 0.03,
+		})
+		layers.append({
+			"wave": "noise", "f0": 11000.0, "at": at, "len": 0.45, "vol": 0.1,
+			"decay": 7.0, "attack": 0.002, "release": 0.15, "seed": 0x2A61,
+		})
+		low_toms.append(int(slam))
+	for tom in low_toms:
+		layers.append({
+			"wave": "triangle", "f0": 190.0, "f1": 85.0, "at": boss_step_time(bar_step + int(tom)),
+			"len": 0.14, "vol": 0.32, "decay": 14.0, "attack": 0.001, "release": 0.03,
+		})
+	for tom in high_toms:
+		layers.append({
+			"wave": "triangle", "f0": 260.0, "f1": 135.0, "at": boss_step_time(bar_step + int(tom)),
+			"len": 0.11, "vol": 0.26, "decay": 16.0, "attack": 0.001, "release": 0.025,
+		})
+	for snare in snares:
+		if fill.has(snare):
+			continue
+		_add_boss_snare(layers, bar_step + int(snare), 1.0)
+	for position in range(fill.size()):
+		var gain := lerpf(0.35, 1.0, float(position + 1) / float(fill.size()))
+		_add_boss_snare(layers, bar_step + int(fill[position]), gain)
+	for hat in hats:
+		var off_beat: bool = int(hat) % 4 == 2
+		var level := 0.05 if off_beat else (0.032 if int(hat) % 2 == 0 else 0.022)
+		layers.append({
+			"wave": "noise", "short": true, "f0": 14000.0, "at": boss_step_time(bar_step + int(hat)),
+			"len": 0.03, "vol": level, "decay": 80.0, "attack": 0.001,
+		})
+	for anvil in anvils:
+		# A short metallic tick (short-mode noise + a thin high pulse).
+		var anvil_at := boss_step_time(bar_step + int(anvil))
+		layers.append({
+			"wave": "pulse", "duty": 0.125, "note": 84, "at": anvil_at, "len": 0.05,
+			"vol": 0.035, "decay": 40.0, "attack": 0.001, "release": 0.01,
+		})
+	if bar_index == 0 and bool(section["crash"]):
+		layers.append({
+			"wave": "noise", "f0": 11000.0, "at": boss_step_time(bar_step), "len": 0.6,
+			"vol": 0.07, "decay": 5.0, "attack": 0.002, "release": 0.2, "seed": 0x3C21,
+		})
+
+
+static func _add_boss_snare(layers: Array, step: int, gain: float) -> void:
+	# Noise burst plus a short triangle body, a little drier than the combat
+	# snare so the faster tempo stays clean.
+	var at := boss_step_time(step)
+	layers.append({
+		"wave": "noise", "f0": 9000.0, "at": at, "len": 0.1, "vol": 0.17 * gain,
+		"decay": 28.0, "attack": 0.001,
+	})
+	layers.append({
+		"wave": "triangle", "f0": 240.0, "f1": 165.0, "at": at, "len": 0.045,
+		"vol": 0.13 * gain, "attack": 0.001,
+	})

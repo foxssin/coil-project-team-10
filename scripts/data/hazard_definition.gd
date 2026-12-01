@@ -44,6 +44,12 @@ extends Resource
 # new one is requested at the cap, the OLDEST one is evicted (see HazardField).
 @export var max_concurrent: int = 6
 @export var color: Color = Color(0.45, 0.85, 0.15)
+# Package 3: when HazardField reaches its NODE cap it removes fading hazards
+# first, then the oldest live hazard with the LOWEST cap_priority. Ordinary
+# puddles keep 0 (exactly the package 2 "oldest first" rule); boss attack
+# markers use 1, so a late puddle can never delete a telegraphed boss marker
+# while the player is reading it.
+@export_range(0, 9) var cap_priority: int = 0
 
 @export_group("Audio")
 # One cue when the hazard turns from WARNING to ACTIVE.
@@ -70,6 +76,7 @@ func sanitized() -> HazardDefinition:
 	copy.fade_seconds = _finite_clamp(fade_seconds, 0.05, 3.0, 0.6)
 	copy.max_concurrent = clampi(max_concurrent, 1, 12)
 	copy.color = color
+	copy.cap_priority = clampi(cap_priority, 0, 9)
 	copy.activation_sound = activation_sound
 	copy.ambient_sound = ambient_sound
 	copy.ambient_interval = _finite_clamp(ambient_interval, 0.5, 10.0, 1.6)

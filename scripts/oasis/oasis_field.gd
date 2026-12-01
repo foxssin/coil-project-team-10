@@ -1,0 +1,209 @@
+extends Node3D
+
+# ---------------------------------------------------------------------------
+# OasisField: the single owner of oases in the arena (package 3).
+#
+# WHO DOES WHAT
+#   OasisModel (pure)   opportunities, chance, lifetime, cooldown, channel.
+#   OasisField (this)   placement, the one site node, its visuals, the
+#                       appear/channel/dry sounds, HUD/locator queries.
+#   Arena               the ONLY place an oasis changes the run: when the
+#                       channel completes it calls RunState.collect_cure()
+#                       (the authoritative healing/storing rule) and reports
+#                       the result back with resolve_completion().
+#
+# ARENA CONTRACT (all calls only while the run is PLAYING)
+#   _process         advance(delta, elapsed)       spawn rolls, lifetime, visuals
+#   _physics_process advance_channel(delta, can_benefit)
+#                                                  AFTER cure pickups and
+#                                                  BEFORE the contact poll
+#   accepted hit     interrupt()                   progress back to zero
+#   result screen    shutdown()
+# Pause, upgrade modal and result never call it, so nothing ages behind a
+# menu; Restart/Title free this node and its site with the arena.
+#
+# PLACEMENT (bounded, reachable, never on top of the player)
+# A random direction and a distance in [min_distance, max_distance] (10-15 m)
+# from the player's CURRENT position, at the player's ground height. The
+# desert ground is an endless walkable plane, so every such point is
+# reachable. A tall beacon marks it; the HUD arrow shows direction and
+# distance while it is off-screen.
+#
+# LIMITS
+#   - at most ONE live site (the model has a single ACTIVE state) plus at
+#     most one drying site; a third node is never created: a new oasis can
+#     only appear after a cooldown that outlasts the dry animation;
+#   - no per-frame allocations; all sounds are one-shot per event and the
+#     channel cue is additionally throttled by its sound group.
+# ---------------------------------------------------------------------------
+
+const SITE_SCRIPT := preload("res://scripts/oasis/oasis_site.gd")
+const MAX_SITE_NODES := 2
+
+@export var rules: OasisRules = preload("res://data/run/standard_oasis_rules.tres")
+
+var model: OasisModel
+var site: Node3D = null
+var placement_rng := RandomNumberGenerator.new()
+var accepting := true
+
+# Diagnostics for validation (never read by gameplay).
+var sites_created: int = 0
+var sites_freed: int = 0
+var channel_cues: int = 0
+var last_completion: StringName = &""
+
+var _player: Node3D
+var _drying: Array[Node3D] = []
+
+
+func configure(player: Node3D, seed_value: int = 0) -> void:
+	# Called once by Arena._ready(). seed_value 0 randomizes.
+	_player = player
+	model = OasisModel.new(rules, seed_value)
+	if seed_value != 0:
+		placement_rng.seed = seed_value * 6271 + 7
+	else:
+		placement_rng.randomize()
+
+
+func is_active() -> bool:
+	return model != null and model.is_active() and is_instance_valid(site)
+
+
+func get_site_position() -> Variant:
+	return site.global_position if is_active() and site.is_inside_tree() else null
+
+
+func get_channel_ratio() -> float:
+	return model.get_channel_ratio() if model != null else 0.0
+
+
+func get_lifetime_remaining() -> float:
+	return model.lifetime_remaining if is_active() else 0.0
+
+
+func is_player_inside() -> bool:
+	return is_active() and is_instance_valid(_player) and site.contains_point(_player.global_position)
+
+
+func get_distance_to_player() -> float:
+	if not is_active() or not is_instance_valid(_player):
+		return -1.0
+	var offset := site.global_position - _player.global_position
+	offset.y = 0.0
+	return offset.length()
+
+
+# ------------------------------------------------------------------ advance --
+
+func advance(delta: float, elapsed: float) -> StringName:
+	# One PLAYING frame. Returns the model event (for tests and the arena).
+	if not accepting or model == null:
+		return OasisModel.EVENT_NONE
+	var event := model.advance(delta, elapsed)
+	if event == OasisModel.EVENT_APPEAR:
+		if _place_site():
+			model.appear()
+			GameAudio.play_sfx(&"oasis_appear")
+		else:
+			model.decline_appear()
+			event = OasisModel.EVENT_NONE
+	elif event == OasisModel.EVENT_EXPIRED:
+		_dry_current(false)
+	if is_instance_valid(site):
+		site.advance(delta)
+	_advance_drying(delta)
+	return event
+
+
+func advance_channel(delta: float, can_benefit: bool) -> StringName:
+	# Physics step (see ARENA CONTRACT). Returns EVENT_CHANNEL_COMPLETE when
+	# the arena must resolve the drink now, else another model event.
+	if not accepting or model == null or not is_active():
+		return OasisModel.EVENT_NONE
+	var inside := is_player_inside()
+	var event := model.advance_channel(delta, inside, can_benefit)
+	if event == OasisModel.EVENT_CHANNEL_STARTED:
+		channel_cues += 1
+		GameAudio.play_sfx(&"oasis_channel")
+	site.set_progress(model.get_channel_ratio())
+	return event
+
+
+func resolve_completion(result: StringName) -> bool:
+	# The arena applied RunState.collect_cure(); returns true if the oasis
+	# was used up (healed or stored), false if it stays (full / run over).
+	last_completion = result
+	if result == RunState.PICKUP_HEALED or result == RunState.PICKUP_STORED:
+		model.complete_used()
+		_dry_current(true)
+		return true
+	model.complete_rejected()
+	if is_instance_valid(site):
+		site.set_progress(0.0)
+	return false
+
+
+func interrupt() -> void:
+	# An accepted hit resets the drinking progress.
+	if model != null and model.interrupt() and is_instance_valid(site):
+		site.set_progress(0.0)
+
+
+func shutdown() -> void:
+	# Result screen: freeze for good (the scene is freed by Restart/Title).
+	accepting = false
+
+
+func debug_spawn_now() -> bool:
+	# Validation hook: place an oasis immediately through the normal path.
+	if model == null or model.state != OasisModel.State.IDLE or not _place_site():
+		return false
+	model.appear()
+	return true
+
+
+# ---------------------------------------------------------------- internals --
+
+func _place_site() -> bool:
+	if not is_instance_valid(_player) or not _player.is_inside_tree():
+		return false
+	if is_instance_valid(site) or get_child_count() >= MAX_SITE_NODES:
+		return false
+	var feet := _player.global_position
+	var angle := placement_rng.randf() * TAU
+	var distance := placement_rng.randf_range(model.rules.min_distance, model.rules.max_distance)
+	var node := SITE_SCRIPT.new()
+	node.configure(model.rules.ring_radius, model.rules.lifetime_seconds, model.rules.blink_seconds, model.rules.dry_seconds)
+	add_child(node)
+	node.global_position = Vector3(feet.x + cos(angle) * distance, feet.y, feet.z + sin(angle) * distance)
+	site = node
+	sites_created += 1
+	return true
+
+
+func _dry_current(after_use: bool) -> void:
+	if not is_instance_valid(site):
+		site = null
+		return
+	site.start_drying(after_use)
+	_drying.append(site)
+	site = null
+	# A used oasis is announced by the arena's oasis_heal chime; only an
+	# untouched one that runs out gets the falling "dried up" hiss.
+	if not after_use:
+		GameAudio.play_sfx(&"oasis_dry")
+
+
+func _advance_drying(delta: float) -> void:
+	for index in range(_drying.size() - 1, -1, -1):
+		var node := _drying[index]
+		if not is_instance_valid(node):
+			_drying.remove_at(index)
+			continue
+		if node.advance(delta):
+			_drying.remove_at(index)
+			remove_child(node)
+			node.queue_free()
+			sites_freed += 1

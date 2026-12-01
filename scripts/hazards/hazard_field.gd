@@ -41,10 +41,20 @@ extends Node3D
 #              newest puddle (the one the player is reacting to) always
 #              appears, even when its zombie died off-screen.
 #   nodes      at most HARD_MAX_HAZARDS hazard NODES (including fading ones)
-#              exist. Beyond that the oldest node is removed immediately.
+#              exist. Beyond that the oldest node is removed immediately:
+#              fading ones first, then (package 3) the oldest LIVE hazard
+#              with the lowest HazardDefinition.cap_priority. Puddles all
+#              have priority 0, so for them this is the package 2 rule; boss
+#              attack markers have priority 1 and therefore survive a burst
+#              of puddles while the player is reading them.
 #   requests   at most MAX_PENDING_REQUESTS are queued per frame; a request
-#              from the same source for the same hazard id in the same frame
-#              is ignored (a death can never drop two puddles).
+#              from the same source for the same hazard id AT THE SAME
+#              POSITION in the same frame is ignored (a death can never drop
+#              two puddles). Package 3: the boss slam legitimately requests
+#              several ring discs of one id in one frame, at different
+#              positions, so the position is part of the duplicate test.
+#   kind       evict_kind(id) fades out every live hazard of one id (the boss
+#              uses it when it dies, so its pending markers disappear).
 #
 # AUDIO (one cue per event, never per frame)
 #   activation  HazardDefinition.activation_sound once per WARNING -> ACTIVE
@@ -94,7 +104,8 @@ func request_hazard(definition: HazardDefinition, position_value: Vector3, sourc
 		return false
 	if source_id != 0:
 		for entry in _pending:
-			if int(entry["source"]) == source_id and (entry["definition"] as HazardDefinition).id == definition.id:
+			if int(entry["source"]) == source_id and (entry["definition"] as HazardDefinition).id == definition.id \
+					and (entry["position"] as Vector3).is_equal_approx(position_value):
 				requests_rejected += 1
 				return false
 	_pending.append({"definition": definition, "position": position_value, "source": source_id})
@@ -130,6 +141,8 @@ func _create_hazard(source: HazardDefinition, position_value: Vector3) -> Node3D
 	# Node cap: remove the oldest node outright (fading ones first).
 	while _node_count() >= HARD_MAX_HAZARDS:
 		var victim := _oldest_node(true)
+		if victim == null:
+			victim = _lowest_priority_live_node()
 		if victim == null:
 			victim = _oldest_node(false)
 		if victim == null:
@@ -225,6 +238,38 @@ func _node_count() -> int:
 		if not hazard.is_queued_for_deletion():
 			count += 1
 	return count
+
+
+func evict_kind(id: StringName) -> int:
+	# Fade out every LIVE hazard of one id (and drop queued requests of it).
+	# Returns how many were evicted. Safe to call at any time.
+	var kept: Array[Dictionary] = []
+	for entry in _pending:
+		if (entry["definition"] as HazardDefinition).id != id:
+			kept.append(entry)
+	_pending = kept
+	var count := 0
+	for hazard in _live_of_kind(id):
+		hazard.evict()
+		hazards_evicted += 1
+		count += 1
+	return count
+
+
+func _lowest_priority_live_node() -> Node3D:
+	# Node-cap victim among LIVE hazards: lowest cap_priority, then oldest.
+	var best: Node3D = null
+	for hazard in get_children():
+		if hazard.is_queued_for_deletion() or not hazard.is_live():
+			continue
+		if best == null:
+			best = hazard
+			continue
+		var priority: int = hazard.definition.cap_priority
+		var best_priority: int = best.definition.cap_priority
+		if priority < best_priority or (priority == best_priority and hazard.spawn_order < best.spawn_order):
+			best = hazard
+	return best
 
 
 func _oldest_node(fading_only: bool) -> Node3D:

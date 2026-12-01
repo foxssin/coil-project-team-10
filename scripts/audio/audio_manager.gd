@@ -27,16 +27,25 @@ extends Node
 #
 # CACHING
 # Every SFX is rendered once in _ready() and cached as an AudioStreamWAV.
-# The music loops (16 s title, 57.6 s arena theme, 21.3 s game-over loop)
-# are rendered on WorkerThreadPool threads so the first frame is not
-# delayed. Startup prefetch renders them ONE AT A TIME in
-# SoundBank.MUSIC_CUES order (title first, game over last), so at most one
-# background render competes with the game and the title is never queued
-# behind a longer cue; a scene that asks for a cue that is not even queued
-# yet starts it immediately. play_music() calls made before a cue is ready
-# are remembered and start automatically when the render finishes. Cached
-# music costs about 4.1 MB (16-bit mono PCM: 0.7 MB title + 2.5 MB arena +
-# 0.94 MB game over) and is never re-rendered.
+# The music loops (16 s title, 57.6 s arena theme, 38.4 s boss theme added
+# in package 3, 21.3 s game-over loop) are rendered on WorkerThreadPool
+# threads so the first frame is not delayed. Startup prefetch renders them
+# ONE AT A TIME in SoundBank.MUSIC_CUES order (title, arena, boss, game
+# over), so at most one background render competes with the game and the
+# title is never queued behind a longer cue; a scene that asks for a cue
+# that is not even queued yet starts it immediately. play_music() calls made
+# before a cue is ready are remembered and start automatically when the
+# render finishes. Cached music costs about 5.8 MB (16-bit mono PCM: 0.7 MB
+# title + 2.5 MB arena + 1.7 MB boss + 0.94 MB game over) and is never
+# re-rendered.
+#
+# BOSS MUSIC (package 3)
+# The BossDirector calls play_music(&"boss_battle") when a boss emerges and
+# play_music(map cue) on the next PLAYING frame after it dies. Both go
+# through the same single player and generation tokens as every other
+# request, so a result screen (stop_music + stinger), Restart or Back to
+# Title always wins, the upgrade/pause duck applies unchanged, and the saved
+# Music/SFX bus volumes apply to the boss loop like to any other cue.
 #
 # DELAYED HANDOVER (game-over loop after the defeat stinger)
 # play_music_after(cue, delay, fade_in) remembers the music generation at

@@ -29,7 +29,14 @@ func _ready() -> void:
 	# select() expects an item index, while get_item_index() resolves an ID.
 	mode_selector.clear()
 	mode_selector.add_item("Endless", RunSession.Mode.ENDLESS)
-	mode_selector.add_item("Survive 5 Minutes", RunSession.Mode.SURVIVAL)
+	# Package 3: Survival is no longer "just survive". The finale boss
+	# arrives at 4:00 and must be slain; the run is won once BOTH the five
+	# minutes are over and the boss is dead (it can go into overtime).
+	mode_selector.add_item("Survive 5 Min + Slay the Boss", RunSession.Mode.SURVIVAL)
+	mode_selector.set_item_tooltip(mode_selector.get_item_index(RunSession.Mode.ENDLESS),
+		"Endless waves. A boss rises every five minutes.")
+	mode_selector.set_item_tooltip(mode_selector.get_item_index(RunSession.Mode.SURVIVAL),
+		"Survive five minutes AND defeat the Dune Abomination (it arrives at 4:00).")
 	mode_selector.select(mode_selector.get_item_index(RunSession.selected_mode))
 	# Godot calls _ready() after this node and its children are ready.
 	# Connect each button's pressed signal to the corresponding method.

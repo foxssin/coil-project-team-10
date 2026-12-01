@@ -43,10 +43,25 @@ extends Node
 #
 # TEST AND FUTURE-EVENT HOOKS
 #   spawning_enabled   false stops the NORMAL schedule only (rescue still
-#                      works); a future boss event can use it, tests use it
-#                      for a clean arena.
-#   spawn_definition() the same instancing path for scripted spawns.
+#                      works); tests use it for a clean arena.
+#   spawn_definition() the same instancing path for scripted spawns (the
+#                      boss too); modifiers may carry a "setup" Callable that
+#                      runs on the new instance BEFORE it enters the tree.
 #   model / to_snapshot()  the seedable SpawnBudget behind the schedule.
+#
+# BOSS EVENTS (package 3)
+# The BossDirector does not stop this schedule. While an event is active it
+# calls set_event_pressure(true, income_scale, live_cap): ordinary income is
+# scaled down and ordinary arrivals stop at min(max_enemies -
+# reserved_slots, live_cap) live enemies (the boss counts as one), which
+# keeps one slot free for the rescue carrier. A crowd that was already
+# larger than that is thinned gradually (thin_crowd: farthest off-screen
+# ordinary enemies dissolve, no rewards). Each ON/OFF transition discards
+# the banked points, the tick phase and the planned pick, so the end of a
+# boss fight never releases a saved-up wave. The boss is spawned through
+# spawn_definition() with explicit modifiers (never elite, never from a map
+# stage) after make_room_for_special() made a slot if the arena was full.
+# Neither the rescue nor the boss ever removes the boss or a marked carrier.
 # ---------------------------------------------------------------------------
 
 signal enemy_spawned(enemy: Node3D)
@@ -69,6 +84,21 @@ var max_enemies: int = 80:
 	set(value):
 		max_enemies = clampi(value, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
 var spawning_enabled := true
+
+# Boss-event pressure (package 3, see BOSS EVENTS). Set every PLAYING frame
+# by the BossDirector; the defaults mean "no event".
+var event_pressure_active := false
+var event_income_scale: float = 1.0
+var event_live_cap: int = DirectorRules.HARD_MAX_LIVE_ENEMIES
+var event_reserved_slots: int = 0
+# Ordinary arrivals while an event was active (diagnostics for validation).
+var event_arrivals: int = 0
+# Enemies removed to make room for a boss (no kill, no XP, no drop).
+var enemies_replaced_for_boss: int = 0
+# Off-screen ordinary enemies dissolved by thin_crowd() during an event.
+var enemies_thinned: int = 0
+# Pressure ON/OFF transitions (each one discarded the budget's bank).
+var event_transitions: int = 0
 
 # The marked rescue carrier (null when none). See RESCUE CARRIER in arena.gd.
 var rescue_carrier: Node3D = null
@@ -125,17 +155,98 @@ func advance(delta: float, elapsed: float) -> int:
 		_spawn_points.update_positions(_camera, _player.global_position.y)
 	if not spawning_enabled or model == null or _enemies == null:
 		return 0
-	var picks := model.advance(delta, elapsed, _enemies.get_child_count(), live_by_id, max_enemies)
+	var cap := get_ordinary_cap()
+	var income_scale := event_income_scale if event_pressure_active else 1.0
+	var picks := model.advance(delta, elapsed, _enemies.get_child_count(), live_by_id, cap, income_scale)
 	var spawned := 0
 	for pick in picks:
-		var enemy := spawn_definition(pick.get("definition", null), pick)
+		# The per-event cap is enforced here too (spawn_definition only knows
+		# max_enemies), so a boss event can never be crowded by ordinary adds.
+		var enemy: Node3D = null
+		if _enemies.get_child_count() < cap:
+			enemy = spawn_definition(pick.get("definition", null), pick)
 		if enemy == null:
 			# No marker / no room after all: return the points to the bank.
 			model.refund(pick)
 			spawn_failures += 1
 		else:
 			spawned += 1
+			if event_pressure_active:
+				event_arrivals += 1
 	return spawned
+
+
+func set_event_pressure(active: bool, income_scale: float = 1.0, live_cap: int = 120, reserved_slots: int = 0) -> void:
+	# Called by the BossDirector every PLAYING frame (see BOSS EVENTS). The
+	# values are instance-local; the shared DirectorRules are never touched.
+	# On every ON/OFF TRANSITION the budget's bank, tick phase and planned
+	# pick are discarded, so neither the start nor the end of a boss event
+	# can release points that were saved up under the other regime (no
+	# stored burst when the boss dies).
+	if active != event_pressure_active:
+		event_transitions += 1
+		if model != null:
+			model.points = 0.0
+			model.tick_accumulator = 0.0
+			model.next_pick = {}
+	event_pressure_active = active
+	event_income_scale = clampf(income_scale, 0.0, 1.0) if is_finite(income_scale) else 1.0
+	event_live_cap = clampi(live_cap, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
+	event_reserved_slots = clampi(reserved_slots, 0, 4)
+
+
+func thin_crowd(max_removals: int, min_distance: float) -> int:
+	# Package 3: while a boss event is active and MORE ordinary enemies live
+	# than the event cap allows, remove up to max_removals of the FARTHEST
+	# ordinary enemies that are at least min_distance away AND off-screen,
+	# so nobody sees them vanish. Exactly like distance cleanup: no kill, no
+	# XP, no cure drop, no death puddle. The rescue carrier and the boss are
+	# never removed; visible enemies are left for the player to fight.
+	if not event_pressure_active or _enemies == null or not is_instance_valid(_player):
+		return 0
+	var removed := 0
+	var cap := get_ordinary_cap()
+	var min_sq := min_distance * min_distance
+	while removed < max_removals and _enemies.get_child_count() > cap:
+		var farthest: Node3D = null
+		var best := min_sq
+		for enemy in _enemies.get_children():
+			if enemy.is_cure_carrier or enemy.is_in_group(&"bosses") or enemy.is_dead:
+				continue
+			var offset: Vector3 = enemy.global_position - _player.global_position
+			offset.y = 0.0
+			var distance := offset.length_squared()
+			if distance >= best and _is_off_screen(enemy):
+				best = distance
+				farthest = enemy
+		if farthest == null:
+			break
+		_enemies.remove_child(farthest)
+		farthest.queue_free()
+		removed += 1
+	enemies_thinned += removed
+	return removed
+
+
+func _is_off_screen(enemy: Node3D) -> bool:
+	# Projected body centre outside the viewport grown by 60 px. Without a
+	# usable camera (headless edge cases) only the distance rule applies.
+	if _camera == null or not _camera.is_inside_tree() or not enemy.is_inside_tree():
+		return true
+	var point := enemy.global_position + Vector3.UP * 0.9
+	if _camera.is_position_behind(point):
+		return true
+	var rect := _camera.get_viewport().get_visible_rect().grow(60.0)
+	return not rect.has_point(_camera.unproject_position(point))
+
+
+func get_ordinary_cap() -> int:
+	# Live-enemy limit for ORDINARY arrivals right now (the boss and the
+	# rescue carrier are placed through their own paths and only ever obey
+	# max_enemies). Never below 1.
+	if not event_pressure_active:
+		return max_enemies
+	return clampi(mini(max_enemies - event_reserved_slots, event_live_cap), 1, max_enemies)
 
 
 func spawn_definition(definition: EnemyDefinition, modifiers: Dictionary = {}, at_position: Variant = null) -> Node3D:
@@ -160,6 +271,11 @@ func spawn_definition(definition: EnemyDefinition, modifiers: Dictionary = {}, a
 		bool(modifiers.get("elite", false)),
 		int(modifiers.get("xp_reward", -1)),
 		marker_rng.randi())
+	# Optional per-spawn setup before _ready() (package 3: the boss receives
+	# its BossDefinition and stage here). Never present in ordinary picks.
+	var setup: Variant = modifiers.get("setup", null)
+	if setup is Callable and (setup as Callable).is_valid():
+		(setup as Callable).call(enemy)
 	_add_enemy(enemy, position)
 	return enemy
 
@@ -308,21 +424,44 @@ func _make_room_for_rescue() -> bool:
 	# than exceeding it. remove_child() frees the slot immediately (queue_free
 	# alone would still count until the end of the frame). The removed enemy
 	# emits nothing, exactly like distance cleanup: no kill, XP, drop or puddle.
+	var removed := _make_room()
+	enemies_replaced_for_rescue += maxi(0, removed)
+	return removed >= 0
+
+
+func make_room_for_special() -> bool:
+	# Package 3: the boss uses the same replacement rule as the rescue
+	# carrier when it must emerge into a full arena. Returns true when a slot
+	# is free now.
+	if _enemies == null or _player == null:
+		return false
+	var removed := _make_room()
+	enemies_replaced_for_boss += maxi(0, removed)
+	return removed >= 0
+
+
+func _make_room() -> int:
+	# Shared replacement loop. Returns how many ordinary enemies were removed,
+	# or -1 when the cap could not be met (nothing replaceable is left). A
+	# marked carrier and a boss (group "bosses", alive or collapsing) are
+	# NEVER removed, so a rescue can never evict the boss and the boss can
+	# never evict the rescue. Everything else follows the package 2 rule.
+	var removed := 0
 	var guard := _enemies.get_child_count()
 	while _enemies.get_child_count() >= max_enemies and guard > 0:
 		guard -= 1
 		var farthest: Node3D = null
 		var best := -1.0
 		for enemy in _enemies.get_children():
-			if enemy.is_cure_carrier:
+			if enemy.is_cure_carrier or enemy.is_in_group(&"bosses"):
 				continue
 			var distance: float = (enemy.global_position - _player.global_position).length_squared()
 			if distance > best:
 				best = distance
 				farthest = enemy
 		if farthest == null:
-			return false
+			return -1
 		_enemies.remove_child(farthest)
 		farthest.queue_free()
-		enemies_replaced_for_rescue += 1
-	return _enemies.get_child_count() < max_enemies
+		removed += 1
+	return removed if _enemies.get_child_count() < max_enemies else -1

@@ -55,8 +55,12 @@ extends CharacterBody3D
 #   _build_body_visual(radius, height, color)  extra/alternative geometry
 #   _base_glow()                           persistent emission (telegraphs)
 #   _on_death()                            cleanup when killed
+#   _is_despawn_exempt()                   (package 3) skip distance cleanup
+#   get_hit_radius_bonus()                 (package 3) wider melee target
 # Knockback, bleed, the dash collision exception, distance cleanup, hit
 # flash and the death squash stay here, so they work for every variant.
+# Package 3's boss (scripts/enemies/dune_abomination.gd) is such a variant;
+# it also overrides can_infect()/can_take_damage() while underground.
 #
 # HAZARD REQUESTS (package 2)
 # hazard_requested(definition, position) asks the arena for a ground hazard
@@ -253,12 +257,13 @@ func _physics_process(delta: float) -> void:
 	# Recalculate horizontal pursuit each physics step; gravity handles Y.
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
-	if to_player.length_squared() > despawn_distance * despawn_distance and not is_cure_carrier:
+	if to_player.length_squared() > despawn_distance * despawn_distance and not _is_despawn_exempt():
 		# Distance cleanup does not emit defeated and therefore awards no kill,
 		# no XP and no cure drop (and requests no death hazard). A marked
 		# rescue carrier is exempt: it keeps walking towards the player, so
 		# the one rescue per infection cannot disappear just because the
-		# player ran the other way.
+		# player ran the other way. (Package 3: bosses are exempt as well, see
+		# _is_despawn_exempt(); they relocate near the player instead.)
 		queue_free()
 		return
 	# The behavior decides where to go; knockback is added on top for every
@@ -273,6 +278,20 @@ func _physics_process(delta: float) -> void:
 	# move_and_slide() applies the physics timestep internally.
 	move_and_slide()
 	_after_move(delta)
+
+
+func _is_despawn_exempt() -> bool:
+	# Hook (package 3): true keeps this enemy alive however far away it is.
+	# The marked rescue carrier is exempt here; the boss script overrides it.
+	return is_cure_carrier
+
+
+func get_hit_radius_bonus() -> float:
+	# Hook (package 3): extra metres added to MELEE reach against this enemy,
+	# because the arena measures reach to the target's centre. Ordinary
+	# enemies (radius about 0.45 m) add nothing; a much wider body (the boss)
+	# returns its extra radius so the saber reaches its surface, not its core.
+	return 0.0
 
 
 func _behavior_velocity(_delta: float, to_player: Vector3) -> Vector3:

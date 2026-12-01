@@ -1,13 +1,13 @@
 extends Node3D
 
-# The arena scene provides a 3 × 3 grid of nine reusable ground tiles.
+# The surface area scene provides a 3 x 3 grid of reusable ground tiles.
 # TILE_SIZE must match the X and Z dimensions of both the mesh and the
 # collision shape in desert_tile.tscn.
 const GRID_WIDTH := 3
 const TILE_SIZE := 32.0
 
-# The arena scene assigns its Player node to this Inspector property.
-# (Package 5: the surface area scene forwards the live Player instead.)
+# The surface area forwards the live Player reference before entering the
+# tree; standalone area previews may leave this property unassigned.
 # This script only needs the player's position, so Node3D is sufficient.
 @export var player: Node3D
 

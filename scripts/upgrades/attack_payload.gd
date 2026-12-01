@@ -22,7 +22,7 @@ extends RefCounted
 #   x crit_multiplier       (if this projectile rolled a critical hit)
 #   x execute_damage_mult   (if the target is at or below execute_threshold)
 # Execution only MULTIPLIES damage. It never sets health to zero, so a
-# future boss with a large health pool is damaged, not instantly killed.
+# boss with a large health pool is damaged, not instantly killed.
 #
 # WHY FALLOFF STOPS AT 1.0 DAMAGE (balance decision)
 # Walkers and Runners, most of every wave, have exactly 1 health, and every
@@ -32,7 +32,7 @@ extends RefCounted
 # keeps min(base, 1.0) in full and only the BONUS damage above it falls off:
 #   pistol 1.0, any chain        -> 1.0 (still kills Walkers)
 #   Heavy Rounds 5 (2.5), keep 0.6 -> 1.0 + 1.5 x 0.6 = 1.9 on the 2nd target
-# Falloff therefore bounds upgraded damage against Tanks and future bosses,
+# Falloff therefore bounds upgraded damage against Tanks and bosses,
 # which is what it exists for.
 #
 # NO RECURSIVE PROCS

@@ -40,7 +40,8 @@ extends Resource
 #   With the standard values: 20, 30, 42, 54, 68, 82, 98, 114, 132, 150 ...
 #   The cumulative totals 20 / 50 / 92 closely match the old fixed kill
 #   milestones 20 / 50 / 90 while only Walkers (1 XP) are around, and the
-#   requirement keeps rising forever (no level cap).
+#   level keeps increasing without a level cap; RunState bounds the curve's
+#   arithmetic at a high safety ceiling rather than letting it overflow.
 #
 # All values are clamped by sanitized() before use, so a mistyped resource can
 # never create a zero-length infection, negative capacity or an XP loop that

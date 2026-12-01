@@ -2,8 +2,8 @@ extends Node
 
 # Registered as the RunSession autoload in project.godot. An autoload
 # stays in the SceneTree when the title screen or arena is replaced.
-# Keep only the chosen mode here. Statistics belong to each Arena instance
-# so elapsed time and kills automatically reset when restarting a run.
+# Keep menu choices and the one-shot debug-entry flag here. Statistics belong
+# to each Arena instance, so elapsed time and kills reset when restarting.
 enum Mode { ENDLESS, SURVIVAL }
 
 # The title stores the choice before opening the arena. Restart preserves

@@ -15,7 +15,8 @@ extends RefCounted
 #    but it is the deterministic order offers are drawn from, so appending
 #    keeps old seeded test expectations stable.
 # validate() reports mistakes (duplicate IDs, unknown stats, wrong table
-# lengths, missing prerequisites); validation/upgrade_package_check.gd runs it.
+# lengths, missing prerequisites). Call it explicitly when checking new data;
+# the repository does not currently include an automatic validation runner.
 #
 # SHARED UPGRADES
 # A definition tagged "*" is offered to every character. The only shared

@@ -41,7 +41,8 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # enemy cap and the endless difficulty curves are now tuned in
 # data/run/standard_director_rules.tres, assigned to the SpawnDirector node.)
 
-# Survival ends after this many active gameplay seconds. Inspector access
+# Survival requires at least this many active gameplay seconds AND the finale
+# boss defeated; the clock continues into overtime if necessary. Inspector access
 # allows shorter test runs without editing code. The menu advertises the
 # default five minutes, so keep 300 for normal builds.
 @export var survival_duration: float = 300.0
@@ -50,8 +51,8 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # their relative weights), and the optional arena music cue. The director
 # reads the stages; Desert Dunes adds Jackals at 90 s and Bloated Zombies at
 # 165 s to the original Walkers / Runners (60 s) / Tanks (120 s). Assign
-# another MapDefinition in the Inspector of an inherited arena scene to
-# build a new map without editing this script.
+# another MapDefinition here to retune the surface fallback. Other areas use
+# their AreaDefinition.map and visual scene, registered with AreaController.
 @export var map: MapDefinition = preload("res://data/maps/desert_dunes.tres")
 
 # Infection, cure and XP tuning (see scripts/data/run_rules.gd). A copy is
@@ -1840,7 +1841,8 @@ func _perform_area_swap(target_id: StringName) -> bool:
 	_apply_area_context(true)
 	director.relocate_carrier()
 	_carry_rescue_pickup(arrival)
-	# The ONLY run change: contact protection max(existing, 2 s).
+	# Arrival protection is max(existing, 2 s), never a heal or timer reset.
+	# The area-enter callback below may also start the one-time cistern trial.
 	run_state.grant_arrival_protection(areas.model.rules.arrival_protection_seconds)
 	spawn_points.update_positions(camera, player.global_position.y)
 	var cue := areas.get_music_cue()
@@ -1900,7 +1902,7 @@ func _clear_transient_actors() -> void:
 func _carry_rescue_pickup(arrival: Vector3) -> void:
 	# The rescue cure travels WITH the player (same node, same remaining
 	# lifetime, never duplicated), so an infected traveller is never
-	# stranded without it. Ordinary/boss cures stay hidden in their area.
+	# stranded without it. Non-rescue cures stay hidden in their own area.
 	if not _has_rescue_pickup():
 		return
 	rescue_pickup.area_id = areas.get_current_id()
@@ -1912,7 +1914,8 @@ func _carry_rescue_pickup(arrival: Vector3) -> void:
 # ------------------------------------------------- area debug / inspection --
 # Preview and validation hooks (package 5). They use the REAL pipeline and
 # the same blockers; they are not cheats for normal play (no input binds
-# them). The full debug arena is planned in docs/DEBUG_TEST_ARENA_PLAN.md.
+# them). The full fixture is scenes/debug/debug_arena.tscn (F6), and these
+# wrappers require its authorized debug_hooks. Boss/trial blockers still apply.
 
 func get_area_id() -> StringName:
 	return areas.get_current_id()
@@ -1933,7 +1936,8 @@ func debug_open_portal_now() -> void:
 func debug_travel_now(ignore_cooldown: bool = false) -> bool:
 	# Starts the real travel through the current area's portal at once
 	# (PLAYING only). Places/opens the surface quicksand first if needed.
-	# Boss/victory blockers still apply; the cooldown only with the flag.
+	# Boss/victory/trial blockers still apply; cooldown is skipped only with
+	# the flag. This cannot unlock an unfinished cistern trial.
 	if debug_hooks == null or flow_state != Flow.PLAYING:
 		return false
 	var id := areas.get_current_id()
@@ -1949,7 +1953,7 @@ func debug_travel_now(ignore_cooldown: bool = false) -> bool:
 
 
 func get_travel_snapshot() -> Dictionary:
-	# Plain data for tests and the planned debug inspector.
+	# Plain data for validation and the live debug inspector.
 	var data := areas.model.to_snapshot() if areas.model != null else {}
 	data["area"] = areas.get_current_id()
 	data["flow"] = flow_state

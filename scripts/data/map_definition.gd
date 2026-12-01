@@ -7,11 +7,12 @@ extends Resource
 # CURRENT SCOPE (deliberately small)
 # - which enemy variants appear, and when (spawn_stages)
 # - which music cue the arena requests (music_cue; empty = no arena music)
-# The ground tiles, light and spawn markers are still nodes in arena.tscn.
-# A visually different map is therefore: an inherited/duplicated arena scene
-# with different ground nodes + a different MapDefinition assigned to the
-# Arena node's "map" property. A map-selection menu is future work; see
-# ARCHITECTURE_REVIEW.md for the suggested path.
+# AreaDefinition references this map's spawn mix and a separate visual scene.
+# AreaController swaps that visual under AreaRoot while the SAME Arena and
+# run models stay alive. Ground and lighting belong to scenes/areas/; spawn
+# markers remain under Arena/SpawnPoints. Arena.map is the surface fallback.
+# To add an area, register an AreaDefinition with its visual scene/map and
+# portal metadata; do not duplicate the whole arena or reset its run state.
 # ---------------------------------------------------------------------------
 
 @export var display_name: String = "Map"

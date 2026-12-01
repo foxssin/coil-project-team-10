@@ -10,8 +10,7 @@ extends RefCounted
 # BossDirector node asks it once per PLAYING frame and reports what happened
 # (event started / finished). Pausing, the upgrade modal and result screens
 # simply do not call it, so nothing can fire behind a menu, and every rule
-# here can be tested headlessly with arbitrary times
-# (validation/boss_model_check.gd).
+# here can be exercised headlessly by calling the model with arbitrary times.
 #
 # LIFECYCLE OF ONE EVENT
 #   is_due(t)          true when no event is active, the schedule is not
@@ -140,8 +139,8 @@ func survival_requirement_met(elapsed: float) -> bool:
 
 
 func to_snapshot() -> Dictionary:
-	# Plain data for a future area transition (run state must survive it
-	# without resetting the boss schedule, see the roadmap).
+	# Plain data for inspection and validation. Area travel preserves this
+	# SAME live schedule; it does not serialize/restore it or restart its slots.
 	return {
 		"version": 1,
 		"survival": survival,

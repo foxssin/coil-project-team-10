@@ -11,7 +11,7 @@ extends RefCounted
 # returned "picks" into enemies at off-screen markers. That split makes the
 # director testable headlessly and deterministically: the same seed and the
 # same sequence of advance() calls always produce the same enemies with the
-# same health, elite status and XP (validation/director_model_check.gd).
+# same health, elite status and XP.
 #
 # ONE ADVANCE STEP (called by SpawnDirector.advance(), only while PLAYING)
 #   1. Make sure an enemy is PLANNED (next_pick): one weighted roll from the
@@ -321,8 +321,9 @@ static func _is_type_full(definition: EnemyDefinition, counts: Dictionary) -> bo
 # ----------------------------------------------------------------- snapshot --
 
 func to_snapshot() -> Dictionary:
-	# Plain data for tests and a future area transition: the bank, the tick
-	# phase, the planned enemy (by ID) and the RNG position.
+	# Plain data for validation and inspection: bank, tick phase, planned
+	# enemy (by ID) and RNG position. Area travel retains this live model and
+	# retargets its map; it does not recreate it from this snapshot.
 	var planned: EnemyDefinition = next_pick.get("definition", null)
 	return {
 		"version": SNAPSHOT_VERSION,

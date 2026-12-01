@@ -130,7 +130,8 @@ func describe_active() -> String:
 
 
 # ----------------------------------------------------------------- snapshot --
-# Plain data for a future area transition (no area code exists yet).
+# Plain data for inspection/validation and possible future persistence.
+# Area travel already preserves this same live blessing and its remaining time.
 
 func to_snapshot() -> Dictionary:
 	return {

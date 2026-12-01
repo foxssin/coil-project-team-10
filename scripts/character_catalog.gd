@@ -5,8 +5,9 @@ extends RefCounted
 # gameplay manager. Never modify a returned definition: ranks and cooldowns
 # belong to Player, and every scene shares the same cached .tres instances.
 #
-# The array ORDER is the menu order and also the meaning of the integer
-# RunSession.selected_character (0 = first entry, the default Gunslinger).
+# Array order defines stable gameplay IDs, including the integer stored in
+# RunSession.selected_character (0 = Gunslinger). Display order is separate:
+# get_menu_order() sorts the definitions by CharacterDefinition.menu_order.
 # To add a character, create data/characters/<name>.tres (see
 # CharacterDefinition) and append it here. Appending keeps existing indices
 # stable; inserting in the middle would shift a remembered selection.

@@ -13,7 +13,7 @@ const TITLE_PATH := "res://scenes/title_screen.tscn"
 # cards are displayed in Easy/Medium/Hard order. The order and the two-line
 # card titles now come from each CharacterDefinition (menu_order, card_title).
 
-# Optional future artwork, indexed by gameplay ID (0=Pistol, 1=Sabre,
+# Optional card artwork, indexed by gameplay ID (0=Pistol, 1=Sabre,
 # 2=Shotgun). Empty entries fall back to CharacterDefinition.portrait, and
 # when that is empty too the framed placeholder stays empty. Artists can
 # assign these textures in the Inspector without changing gameplay code.

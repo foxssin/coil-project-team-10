@@ -58,7 +58,7 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 @export_group("Damage")
 # Damage per projectile or per enemy hit by a melee sweep. Damage is a float
 # since package 0: enemy health is a float too, so a +25% rank on a 1-damage
-# pistol really is 1.25 and a 3-health Tank then needs fewer hits once the
+# pistol really is 1.25 and a base 6-health Tank needs fewer hits once the
 # fractions add up (see enemy.gd take_hit()).
 @export var damage: float = 1.0
 # Critical hits multiply one projectile's damage. The chance starts at 0 and

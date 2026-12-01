@@ -129,7 +129,8 @@ func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, tim
 		# lets the clock pass the limit in that case).
 		time_label.text = "OVERTIME +" + RunSession.format_time(floori(elapsed - time_limit))
 	elif survival:
-		# Round remaining time upward: 299.9 seconds should still show 05:00.
+		# Round REMAINING time upward: 299.9 left shows 05:00; 0.1 left
+		# shows 00:01. Do not confuse remaining time with elapsed time.
 		# Victory uses the exact elapsed time in arena.gd, not rounded text.
 		var remaining := ceili(maxf(0.0, time_limit - elapsed))
 		time_label.text = "Remaining: " + RunSession.format_time(remaining)

@@ -7,11 +7,11 @@ extends RefCounted
 # and the endless character level / XP.
 #
 # OWNERSHIP AND LIFETIME
-# The Arena creates one RunState in _ready() (RunState.new(run_rules)) and is
-# its only writer. Restart and Back to Title replace the arena scene, so the
-# next run always starts from a fresh, empty state. Nothing is stored in the
-# RunSession autoload, which keeps holding only the menu choices (mode and
-# character). Weapon ranks stay in the Player's UpgradeState: "character
+# The Arena owns one RunState created in _ready() (RunState.new(run_rules));
+# its services act on that same instance. Restart and Back to Title replace
+# the arena scene, so the next run starts from a fresh state. No run progress
+# is stored in RunSession, which holds menu choices and a one-shot debug-entry
+# flag. Weapon ranks stay in the Player's UpgradeState: "character
 # level" (this file) and "weapon investment" (UpgradeState) are different
 # things. Each level grants one upgrade CHOICE; the rank itself is bought
 # through UpgradeState as before.
@@ -21,12 +21,12 @@ extends RefCounted
 # Arena only does that while its flow state is PLAYING. Pausing, the upgrade
 # modal, result screens and scene transitions therefore freeze infection and
 # immunity automatically, and the rules can be tested headlessly by calling
-# methods in any order (validation/run_state_check.gd). A future area
-# transition can carry the run over with to_snapshot() / restore_snapshot().
+# methods in any order. Area travel retains this same live model; snapshots
+# support inspection/validation and possible future persistence instead.
 #
 # RESULT CODES
-# Every mutating method returns a StringName describing what happened, so
-# the Arena can pick the matching sound/HUD feedback and tests can assert it.
+# Infection and pickup methods return StringName outcome codes for sound/HUD
+# feedback. XP helpers instead report level counts or the awarded bonus XP.
 #   register_hit()   HIT_IMMUNE    ignored: inside the post-hit immunity
 #                    HIT_ENDED     ignored: the infection already ran out
 #                    HIT_CURED     a carried cure was used up automatically
@@ -391,7 +391,8 @@ func get_xp_ratio() -> float:
 # ----------------------------------------------------------------- snapshot --
 
 func to_snapshot() -> Dictionary:
-	# Plain data (no objects) for a future area transition or save point.
+	# Plain data (no objects) for inspection and possible future persistence.
+	# Current area travel keeps this model alive rather than using a snapshot.
 	# World objects (cure pickups on the ground, the rescue carrier) are NOT
 	# part of it: they belong to the arena that spawned them.
 	return {

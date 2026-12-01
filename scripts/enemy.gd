@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
-# All variants share enemy.tscn. The arena assigns an EnemyDefinition
+# Ordinary chasers use enemy.tscn; specialists use scenes extending this script.
+# The SpawnDirector assigns an EnemyDefinition
 # (data/enemies/*.tres) before add_child(), letting _ready() configure
 # independent stats, geometry, materials and sounds. The former Kind enum
 # and its match statement became data, so a new variant needs no edit here.
@@ -8,10 +9,10 @@ extends CharacterBody3D
 #
 # DAMAGE PRECISION (package 0)
 # Health and damage are floats. A Heavy Rounds pistol deals 1.25, so a
-# 3-health Tank still needs three plain hits at rank 1 but only two at rank 2
-# (1.5 + 1.5), and partial damage from bleed, pierce falloff or a weaker
-# Double Blast volley accumulates instead of being rounded away. Death uses a
-# tiny epsilon so 3 x 1.0 always kills despite float rounding.
+# base 6-health Tank needs five hits at rank 1 but four at rank 2 (1.5 each).
+# Fractional damage from bleed and pierce falloff accumulates instead of being
+# rounded away. Double Blast is weaker by pellet COUNT, not damage per pellet.
+# Death uses a tiny epsilon so whole-damage hits still kill at the boundary.
 #
 # BLEED (Desert Reaper's Bleeding Edge)
 # apply_bleed() adds a stack that deals its total damage in equal ticks over
@@ -336,8 +337,8 @@ func get_health_fraction() -> float:
 func apply_knockback(direction: Vector3, strength: float) -> void:
 	# A dead enemy only plays its existing flash. Ignore pushes then, and
 	# keep impulses horizontal so they cannot launch capsules off the floor.
-	# Heavy variants resist (EnemyDefinition.knockback_resistance): a Tank
-	# keeps only part of the impulse, and a future boss should resist more.
+	# EnemyDefinition.knockback_resistance reduces the impulse only when
+	# nonzero: 0 keeps the full push, while 0.85 keeps just 15 percent.
 	# The impulse REPLACES the previous one instead of adding to it, so
 	# eleven pellets landing together push no further than a single pellet.
 	if is_dead:

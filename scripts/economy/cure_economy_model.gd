@@ -9,8 +9,7 @@ extends RefCounted
 # cooldown, a separate cap for ordinary ground cures, a full-pouch rule and
 # balancing telemetry. Keeping those counters and decisions here keeps
 # arena.gd an orchestrator ("a kill happened -> ask the model -> spawn"),
-# and lets validation drive thousands of seeded kills without a scene
-# (validation/cure_economy_check.gd).
+# and allows thousands of seeded kill opportunities to be checked without a scene.
 #
 # OWNERSHIP AND LIFETIME
 # The Arena creates one model in _ready() with its CureEconomyRules and is

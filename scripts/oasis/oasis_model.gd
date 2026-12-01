@@ -10,8 +10,7 @@ extends RefCounted
 # opportunity. No nodes, timers or audio: OasisField (the node) turns events
 # into visuals/sounds, the Arena turns a finished channel into a RunState
 # call. Pause, upgrade modal and result screens freeze everything because
-# nobody calls advance() then. Fully deterministic with a fixed seed
-# (validation/oasis_check.gd).
+# nobody calls advance() then. Fully deterministic with a fixed seed.
 #
 # STATES
 #   IDLE      no oasis. After rules.first_check_seconds of the run, eligible

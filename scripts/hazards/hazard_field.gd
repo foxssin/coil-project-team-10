@@ -213,8 +213,8 @@ func pending_count() -> int:
 
 
 func clear_all() -> void:
-	# Removes every hazard and pending request at once (future area
-	# transitions; Restart/Title already free the whole arena).
+	# Removes every hazard and pending request for the current area swap.
+	# Restart/Title free this field together with the whole arena.
 	_pending.clear()
 	for hazard in get_children():
 		remove_child(hazard)

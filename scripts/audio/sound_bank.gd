@@ -675,6 +675,40 @@ const SFX := {
 			{"wave": "triangle", "note": 71, "note_to": 59, "len": 0.7, "vol": 0.3, "attack": 0.02, "release": 0.3},
 		],
 	},
+
+	# ---------------- Oasis rewards (package 4) ---------------------------
+	# Two original chimes. oasis_reward_open plays ONCE when the paused gift
+	# modal opens (like upgrade_unlock, a UI cue: it is not cut by
+	# stop_gameplay_sfx and shares nothing with the upgrade group, so the two
+	# jingles never steal each other when Supplies leads straight into a
+	# level-up). blessing_gain confirms a chosen Desert Blessing. The Drink
+	# gift reuses oasis_heal and Supplies reuses ui_confirm.
+	&"oasis_reward_open": {
+		# A shimmering "treasure found" figure: a quick rising B major
+		# arpeggio on soft triangles under a thin, high 12.5% pulse sparkle.
+		"volume_db": -9.0, "group": &"oasis_reward", "max_voices": 1, "min_interval": 0.15,
+		"steal": true, "priority": 2,
+		"layers": [
+			{"wave": "triangle", "note": 71, "at": 0.0, "len": 0.14, "vol": 0.45, "release": 0.05},
+			{"wave": "triangle", "note": 75, "at": 0.07, "len": 0.14, "vol": 0.45, "release": 0.05},
+			{"wave": "triangle", "note": 78, "at": 0.14, "len": 0.14, "vol": 0.45, "release": 0.05},
+			{"wave": "triangle", "note": 83, "at": 0.21, "len": 0.45, "vol": 0.45, "vib_rate": 6.0, "vib_depth": 0.008, "release": 0.25},
+			{"wave": "pulse", "duty": 0.125, "note": 95, "at": 0.21, "len": 0.35, "vol": 0.06, "decay": 5.0, "release": 0.2},
+			{"wave": "noise", "f0": 22050.0, "lp0": 6000.0, "lp1": 2500.0, "len": 0.5, "vol": 0.05, "attack": 0.05, "release": 0.25, "seed": 0x0A5E},
+		],
+	},
+	&"blessing_gain": {
+		# A warm, swelling two-note "power" call: a low fifth rising into a
+		# sustained octave with gentle vibrato over a short upward sweep.
+		"volume_db": -9.0, "group": &"oasis_reward", "max_voices": 1, "min_interval": 0.1,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 220.0, "f1": 660.0, "len": 0.18, "vol": 0.3, "release": 0.05},
+			{"wave": "pulse", "duty": 0.25, "note": 69, "at": 0.08, "len": 0.14, "vol": 0.4, "release": 0.04},
+			{"wave": "pulse", "duty": 0.25, "note": 76, "at": 0.2, "len": 0.5, "vol": 0.42, "vib_rate": 7.0, "vib_depth": 0.01, "release": 0.25},
+			{"wave": "triangle", "note": 57, "at": 0.08, "len": 0.6, "vol": 0.35, "attack": 0.03, "release": 0.25},
+		],
+	},
 }
 
 # ---------------------------------------------------------------------------

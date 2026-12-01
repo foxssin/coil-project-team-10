@@ -56,10 +56,15 @@ extends Resource
 # far away is not a kill and gives nothing.
 @export_range(0, 1000) var xp_reward: int = 1
 # Chance (0..1) that a kill drops a physical cure pickup where the enemy
-# fell. The rescue carrier ignores this and always drops one. Shipped
-# values: Walker 1%, Runner 2%, Tank 5%. The default 0 keeps a new variant
-# from dropping cures until a designer decides it should.
-@export_range(0.0, 1.0) var cure_drop_chance: float = 0.0
+# fell. The rescue carrier ignores this and always drops one. Package 4
+# (cure economy) shipped values: Walker 0.15%, Runner 0.3%, Jackal 0.4%,
+# Bloated 0.75%, Tank 1%, boss 100%. An ordinary (non-boss) roll is further
+# gated by CureEconomyRules (one success per 30 active seconds, at most 2
+# ordinary cures on the ground, none while the pouch is full); see
+# scripts/economy/cure_economy_model.gd. The default 0 keeps a new variant
+# from dropping cures until a designer decides it should. The 0.0001 step
+# lets the inspector show these small per-mille values exactly.
+@export_range(0.0, 1.0, 0.0001) var cure_drop_chance: float = 0.0
 
 @export_group("Director")
 # Points the spawn director pays for one of these (Walker 1, Runner 2,

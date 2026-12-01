@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="OasisRewardRules" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/oasis_reward_rules.gd" id="1_rules"]
+[ext_resource type="Script" path="res://scripts/data/blessing_definition.gd" id="2_blessing"]
+[ext_resource type="Resource" path="res://data/blessings/swift_sands.tres" id="3_swift"]
+[ext_resource type="Resource" path="res://data/blessings/suns_fury.tres" id="4_fury"]
+
+[resource]
+script = ExtResource("1_rules")
+supplies_xp_fraction = 0.25
+supplies_min_xp = 1
+blessings = Array[ExtResource("2_blessing")]([ExtResource("3_swift"), ExtResource("4_fury")])

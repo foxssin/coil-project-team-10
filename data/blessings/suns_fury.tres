@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="BlessingDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/blessing_definition.gd" id="1_blessing"]
+
+[resource]
+script = ExtResource("1_blessing")
+id = &"suns_fury"
+display_name = "Sun's Fury"
+kind = 1
+bonus = 0.15
+duration_seconds = 30.0
+flavor = "The noon heat quickens your hands."

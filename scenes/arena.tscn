@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/hazards/hazard_field.gd" id="11_hazards"]
 [ext_resource type="Script" path="res://scripts/boss/boss_director.gd" id="12_bosses"]
 [ext_resource type="Script" path="res://scripts/oasis/oasis_field.gd" id="13_oases"]
+[ext_resource type="Script" path="res://scripts/oasis_reward_menu.gd" id="14_oasis_menu"]
 
 [node name="Arena" type="Node3D" unique_id=1106873797]
 script = ExtResource("4")
@@ -145,6 +146,17 @@ visible = false
 
 [node name="UpgradeMenu" parent="GameUI" instance=ExtResource("7")]
 visible = false
+
+[node name="OasisRewardMenu" type="Control" parent="GameUI"]
+process_mode = 3
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("14_oasis_menu")
 
 [node name="PauseMenu" parent="GameUI" instance=ExtResource("9_pause")]
 visible = false

@@ -25,6 +25,14 @@ extends Area3D
 # is PLAYING, so cures do not rot behind the pause menu or an upgrade modal.
 # The last BLINK_SECONDS blink as a warning. A rescue cure (dropped by the
 # rescue carrier) is larger, brighter and lives longer than any infection.
+#
+# SOURCE (package 4)
+# Every pickup remembers WHY it exists: &"normal" (random kill drop),
+# &"boss" (guaranteed boss reward) or &"rescue" (rescue carrier), the
+# CureEconomyModel.SOURCE_* values. The arena uses it to count ordinary
+# cures against their own ground cap and to attribute spawn/pickup/expiry
+# statistics. It never changes after configure(). Older callers that pass
+# no source get &"rescue" for a rescue pickup and &"normal" otherwise.
 # ---------------------------------------------------------------------------
 
 const CURE_COLOR := Color(0.35, 1.0, 0.45)
@@ -36,15 +44,21 @@ const BLINK_SECONDS := 4.0
 var lifetime: float = 20.0
 var age: float = 0.0
 var is_rescue := false
+# See SOURCE above.
+var source: StringName = &"normal"
 # Set by consume(); a consumed pickup is never collected or counted again.
 var consumed := false
 var _visual: Node3D
 
 
-func configure(seconds: float, rescue: bool) -> void:
+func configure(seconds: float, rescue: bool, source_value: StringName = &"") -> void:
 	# Call before add_child().
 	lifetime = maxf(0.5, seconds)
 	is_rescue = rescue
+	if source_value != &"":
+		source = source_value
+	else:
+		source = &"rescue" if rescue else &"normal"
 
 
 func _ready() -> void:

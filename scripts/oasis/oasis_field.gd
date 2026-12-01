@@ -7,10 +7,15 @@ extends Node3D
 #   OasisModel (pure)   opportunities, chance, lifetime, cooldown, channel.
 #   OasisField (this)   placement, the one site node, its visuals, the
 #                       appear/channel/dry sounds, HUD/locator queries.
-#   Arena               the ONLY place an oasis changes the run: when the
-#                       channel completes it calls RunState.collect_cure()
-#                       (the authoritative healing/storing rule) and reports
-#                       the result back with resolve_completion().
+#   Arena               the ONLY place an oasis changes the run. Since
+#                       package 4 a completed channel opens the paused
+#                       reward choice (Flow.OASIS, OasisRewardModel); once a
+#                       VALID reward of ANY kind was claimed the arena calls
+#                       resolve_reward(true) and the site dries up. The
+#                       field never learns WHICH reward was taken: it does
+#                       not need a faked RunState code for XP or a blessing.
+#                       (resolve_completion(RunState code) is kept as a thin
+#                       wrapper for package 3 callers.)
 #
 # ARENA CONTRACT (all calls only while the run is PLAYING)
 #   _process         advance(delta, elapsed)       spawn rolls, lifetime, visuals
@@ -18,6 +23,8 @@ extends Node3D
 #                                                  AFTER cure pickups and
 #                                                  BEFORE the contact poll
 #   accepted hit     interrupt()                   progress back to zero
+#   reward claimed   resolve_reward(true/false)    (from the paused OASIS
+#                                                  flow, see above)
 #   result screen    shutdown()
 # Pause, upgrade modal and result never call it, so nothing ages behind a
 # menu; Restart/Title free this node and its site with the arena.
@@ -131,18 +138,41 @@ func advance_channel(delta: float, can_benefit: bool) -> StringName:
 	return event
 
 
-func resolve_completion(result: StringName) -> bool:
-	# The arena applied RunState.collect_cure(); returns true if the oasis
-	# was used up (healed or stored), false if it stays (full / run over).
-	last_completion = result
-	if result == RunState.PICKUP_HEALED or result == RunState.PICKUP_STORED:
+func resolve_reward(claimed: bool) -> bool:
+	# Package 4: the arena reports the end of a completed channel.
+	#   claimed = true   ONE valid reward (drink, supplies or blessing) was
+	#                    applied: the oasis is used up and dries.
+	#   claimed = false  nothing was applied: the oasis stays, progress 0.
+	# Returns true if the oasis was used up. Safe to call when no channel is
+	# pending (a duplicate call cannot dry a second site: the used site has
+	# already left `site`, and complete_used() ignores a non-ACTIVE model).
+	if model == null:
+		return false
+	if claimed:
+		last_completion = &"claimed"
+		if not model.is_active():
+			model.awaiting_choice = false
+			return false
 		model.complete_used()
 		_dry_current(true)
 		return true
+	last_completion = &"rejected"
 	model.complete_rejected()
 	if is_instance_valid(site):
 		site.set_progress(0.0)
 	return false
+
+
+func resolve_completion(result: StringName) -> bool:
+	# Package 3 wrapper (RunState.collect_cure() codes): healed or stored
+	# means "a reward was claimed". Kept for backward compatibility.
+	var used := resolve_reward(result == RunState.PICKUP_HEALED or result == RunState.PICKUP_STORED)
+	last_completion = result
+	return used
+
+
+func is_awaiting_choice() -> bool:
+	return model != null and model.awaiting_choice
 
 
 func interrupt() -> void:

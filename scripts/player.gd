@@ -69,7 +69,30 @@ const IMMUNITY_TRANSPARENCY := 0.55
 # movement; the dash cooldown is an independent timer for the same reason.
 enum MovePhase { NORMAL, DASHING, GRACE }
 
+# BLESSINGS (package 4)
+# A temporary oasis blessing (BlessingState, owned by the arena) reaches the
+# Player ONLY as two plain multipliers pushed through
+# set_blessing_modifiers(); Player never stores the blessing, never changes
+# movement_speed, its UpgradeState or any definition resource:
+#   blessing_move_multiplier         scales WALKING velocity only. The Sand
+#                                    Step dash keeps its own distance, speed
+#                                    and protection window untouched.
+#   blessing_attack_rate_multiplier  get_attack_interval() divides the FINAL
+#                                    weapon interval (after upgrades/caps)
+#                                    by it, but never below the weapon's
+#                                    existing interval floor and never above
+#                                    the unblessed interval.
+# Both are recomputed from the live stats on every use, so an expiring or
+# replaced blessing simply returns them to 1.0: nothing is divided back and
+# nothing can drift or stack across frames. They are clamped here as a final
+# guard (MAX_BLESSING_*). The pump cue and Double Blast keep their timing
+# rules: the pump is still scheduled inside the (now shorter) cooldown.
+const MAX_BLESSING_MOVE_MULTIPLIER := 1.5
+const MAX_BLESSING_ATTACK_RATE_MULTIPLIER := 1.5
+
 @export var movement_speed: float = 8.0
+var blessing_move_multiplier: float = 1.0
+var blessing_attack_rate_multiplier: float = 1.0
 
 # Only this Player owns ranks and cooldowns. A new scene always resets them,
 # while RunSession remembers just the character and Endless/Survival choice.
@@ -201,8 +224,10 @@ func _physics_process(delta: float) -> void:
 		if dash_distance_left <= 0.0001:
 			_end_dash()
 	else:
-		velocity.x = input_direction.x * movement_speed
-		velocity.z = input_direction.y * movement_speed
+		# Walking only: a blessing never touches the dash branch above.
+		var walk_speed := get_walk_speed()
+		velocity.x = input_direction.x * walk_speed
+		velocity.z = input_direction.y * walk_speed
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 	move_and_slide()
@@ -280,7 +305,9 @@ func _perform_attack(direction: Vector3) -> void:
 	# Exactly ONE attack sound per trigger, outside the pellet loop:
 	# a five-pellet shotgun blast must not play five overlapping blasts.
 	GameAudio.play_sfx(sound)
-	shot_cooldown = stats.interval
+	# Package 4: an attack-rate blessing shortens the cooldown from the live
+	# stats (see BLESSINGS); without one this is exactly stats.interval.
+	shot_cooldown = get_attack_interval(stats)
 	# Schedule the optional pump/reload cue inside the existing cooldown.
 	# A fraction below 1.0 guarantees it lands before the next shot is
 	# allowed, even after Fast Pump ranks shorten the interval.
@@ -489,6 +516,36 @@ func get_stats() -> WeaponStats:
 func get_weapon_level() -> int:
 	# 1 + every bought rank, like before (three ranks => level 4).
 	return 1 + upgrades.get_total_ranks()
+
+
+# ------------------------------------------------------------- blessings --
+
+func set_blessing_modifiers(move_multiplier: float, attack_rate_multiplier: float) -> void:
+	# Called by the arena when a blessing starts, changes or ends (see
+	# BLESSINGS). Non-finite or below-neutral values fall back to 1.0.
+	blessing_move_multiplier = clampf(move_multiplier, 1.0, MAX_BLESSING_MOVE_MULTIPLIER) \
+		if is_finite(move_multiplier) else 1.0
+	blessing_attack_rate_multiplier = clampf(attack_rate_multiplier, 1.0, MAX_BLESSING_ATTACK_RATE_MULTIPLIER) \
+		if is_finite(attack_rate_multiplier) else 1.0
+
+
+func get_walk_speed() -> float:
+	return movement_speed * blessing_move_multiplier
+
+
+func get_attack_interval_floor() -> float:
+	# The existing floor of WeaponStats: the weapon's own minimum and the
+	# absolute hard minimum, whichever is larger.
+	return maxf(weapon.minimum_interval, WeaponStats.HARD_MIN_INTERVAL)
+
+
+func get_attack_interval(stats: WeaponStats = null) -> float:
+	# The cooldown one attack starts. BlessingState.blessed_interval() is
+	# the shared formula (also used by the reward card preview).
+	if stats == null:
+		stats = upgrades.get_stats()
+	return BlessingState.blessed_interval(stats.interval, blessing_attack_rate_multiplier,
+		get_attack_interval_floor())
 
 
 func get_upgrade_rank(id: StringName) -> int:

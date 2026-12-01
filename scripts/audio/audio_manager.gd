@@ -65,8 +65,10 @@ extends Node
 # MUSIC GAIN = fade + duck (both in dB, added onto the player volume)
 #   fade  short fade-in on every start (no click when a loop begins on a
 #         non-zero sample) and the fade-out of stop_music()
-#   duck  a temporary dip while the upgrade modal pauses the run, so the
-#         unlock jingle and menu blips stand out; the music keeps running
+#   duck  a temporary dip while the upgrade modal (or, since package 4, the
+#         oasis gift modal) pauses the run, so the jingle and menu blips
+#         stand out; the music keeps running. Going from the gift modal
+#         straight into an upgrade modal keeps the duck (idempotent call)
 # The two are tweened separately, so a fade never cancels a duck or the
 # other way round. A new cue (scene change) always starts un-ducked.
 #

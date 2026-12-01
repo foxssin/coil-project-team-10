@@ -29,9 +29,20 @@ extends RefCounted
 #   left the ring / cannot benefit      -> progress resets to 0 (interrupt)
 #   interrupt()  (an accepted hit)      -> progress resets to 0
 #   progress >= channel_seconds         -> EVENT_CHANNEL_COMPLETE; the Arena
-#                                          resolves it through RunState and
-#                                          reports back with complete_used()
-#                                          or complete_rejected().
+#                                          resolves it and reports back with
+#                                          complete_used() or
+#                                          complete_rejected().
+#
+# PACKAGE 4: REWARD CHOICE PENDING
+# Since package 4 a completed channel opens the paused oasis reward modal
+# (arena Flow.OASIS) instead of applying a cure at once. Between
+# EVENT_CHANNEL_COMPLETE and the arena's answer, awaiting_choice is true:
+# advance_channel() then reports nothing (no second completion, no reset),
+# and only complete_used() (a VALID reward was claimed; the oasis dries up)
+# or complete_rejected() (nothing was claimed; the oasis stays) end it.
+# A completion also needs a POSITIVE time step: the zero-time re-check the
+# arena runs when Sand Step protection ends can never complete (or credit)
+# a channel twice.
 #
 # RANDOMNESS: exactly one randf() per opportunity roll, nothing else, so a
 # seed reproduces the whole appearance sequence. Seed 0 randomizes.
@@ -59,6 +70,9 @@ var lifetime_remaining: float = 0.0
 var channel_progress: float = 0.0
 # True after EVENT_APPEAR was returned until appear()/decline_appear().
 var appear_pending := false
+# Package 4: true between EVENT_CHANNEL_COMPLETE and complete_used() /
+# complete_rejected() (see REWARD CHOICE PENDING).
+var awaiting_choice := false
 
 # Statistics (validation and the report; never read by gameplay).
 var rolls: int = 0
@@ -157,7 +171,7 @@ func decline_appear() -> void:
 
 func advance_channel(delta: float, inside: bool, can_benefit: bool) -> StringName:
 	# See CHANNEL in the header. Physics step, PLAYING only.
-	if state != State.ACTIVE or not is_finite(delta) or delta < 0.0:
+	if state != State.ACTIVE or awaiting_choice or not is_finite(delta) or delta < 0.0:
 		return EVENT_NONE
 	if not inside or not can_benefit:
 		if channel_progress > 0.0:
@@ -167,14 +181,17 @@ func advance_channel(delta: float, inside: bool, can_benefit: bool) -> StringNam
 		return EVENT_NONE
 	var was_idle := channel_progress <= 0.0
 	channel_progress = minf(channel_progress + delta, rules.channel_seconds)
-	if channel_progress >= rules.channel_seconds - 0.000001:
+	if delta > 0.0 and channel_progress >= rules.channel_seconds - 0.000001:
+		awaiting_choice = true
 		return EVENT_CHANNEL_COMPLETE
 	return EVENT_CHANNEL_STARTED if was_idle and delta > 0.0 else EVENT_NONE
 
 
 func interrupt() -> bool:
 	# An accepted hit resets the channel. Returns true if progress was lost.
-	if channel_progress <= 0.0:
+	# A finished channel waiting for the reward choice is not interrupted
+	# (no hit can be accepted outside PLAYING anyway).
+	if channel_progress <= 0.0 or awaiting_choice:
 		return false
 	channel_progress = 0.0
 	interruptions += 1
@@ -182,7 +199,9 @@ func interrupt() -> bool:
 
 
 func complete_used() -> void:
-	# The Arena applied the oasis (healed or stored a cure): one use only.
+	# The Arena applied ONE reward (package 4: drink, supplies or blessing;
+	# package 3: healed or stored a cure): one use only.
+	awaiting_choice = false
 	if state != State.ACTIVE:
 		return
 	uses += 1
@@ -190,8 +209,9 @@ func complete_used() -> void:
 
 
 func complete_rejected() -> void:
-	# The Arena could not apply it (full pouch / run over): the oasis stays,
-	# the progress starts again from zero.
+	# The Arena could not apply anything: the oasis stays, the progress
+	# starts again from zero.
+	awaiting_choice = false
 	rejections += 1
 	channel_progress = 0.0
 

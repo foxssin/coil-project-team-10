@@ -81,9 +81,22 @@ var toast_tween: Tween
 var boss_locator: Control
 var oasis_locator: Control
 
+# ---------------------------------------------------------------------------
+# PACKAGE 4: ACTIVE BLESSING
+# One side-panel line ("Swift Sands: +10% walk speed (23s)") and a thin gold
+# bar for the remaining time, built in code below the cure/infection block
+# with the same 220 px word-wrapped width as the oasis line. The arena sends
+# the formatted line every PLAYING frame (update_blessing); an empty text
+# hides both. hide_event_widgets() clears it under a result.
+# ---------------------------------------------------------------------------
+const BLESSING_COLOR := Color(1.0, 0.83, 0.42)
+var blessing_label: Label
+var blessing_progress: ProgressBar
+
 
 func _ready() -> void:
 	_build_event_widgets()
+	_build_blessing_widgets()
 
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
@@ -249,13 +262,30 @@ func update_oasis(active: bool, distance: float, ratio: float, inside: bool, can
 	oasis_progress.visible = active and inside and can_benefit
 	if not active:
 		return
+	# Package 4: a finished drink offers a choice of ONE gift, and the arena
+	# reports can_benefit = true for every live run (a full pouch no longer
+	# blocks drinking); the "pouch full" line stays for package 3 callers.
 	if inside and can_benefit:
 		oasis_label.text = "Drinking from the oasis... %d%%" % roundi(clampf(ratio, 0.0, 1.0) * 100.0)
 		oasis_progress.value = clampf(ratio, 0.0, 1.0)
 	elif inside:
 		oasis_label.text = "Oasis: cure pouch full (%d/%d)" % [cures, capacity]
 	else:
-		oasis_label.text = "OASIS %dm - stand in its ring (dries in %ds)" % [roundi(maxf(0.0, distance)), ceili(maxf(0.0, lifetime_left))]
+		oasis_label.text = "OASIS %dm - stand in its ring for a gift (dries in %ds)" % [roundi(maxf(0.0, distance)), ceili(maxf(0.0, lifetime_left))]
+
+
+func update_blessing(text: String, ratio: float) -> void:
+	# Package 4 (see ACTIVE BLESSING). text "" = no blessing.
+	if blessing_label == null:
+		return
+	var active := text != ""
+	blessing_label.visible = active
+	blessing_progress.visible = active
+	if not active:
+		return
+	if blessing_label.text != text:
+		blessing_label.text = text
+	blessing_progress.value = clampf(ratio, 0.0, 1.0)
 
 
 func update_boss_locator(active: bool, screen_position: Vector2) -> void:
@@ -292,6 +322,9 @@ func hide_event_widgets() -> void:
 	boss_line.visible = false
 	oasis_label.visible = false
 	oasis_progress.visible = false
+	if blessing_label != null:
+		blessing_label.visible = false
+		blessing_progress.visible = false
 	if toast_tween != null and toast_tween.is_valid():
 		toast_tween.kill()
 	toast_label.visible = false
@@ -364,6 +397,19 @@ func _build_event_widgets() -> void:
 	# Extra edge arrows (same script as the cure arrow).
 	boss_locator = _make_locator(BOSS_COLOR, "BOSS")
 	oasis_locator = _make_locator(OASIS_COLOR, "OASIS")
+
+
+func _build_blessing_widgets() -> void:
+	# Directly below the oasis bar (itself below the infection bar).
+	var box := kills_label.get_parent()
+	blessing_label = _make_label(16, BLESSING_COLOR)
+	blessing_label.custom_minimum_size.x = 220.0
+	blessing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(blessing_label)
+	box.move_child(blessing_label, oasis_progress.get_index() + 1)
+	blessing_progress = _make_bar(BLESSING_COLOR, 6.0)
+	box.add_child(blessing_progress)
+	box.move_child(blessing_progress, blessing_label.get_index() + 1)
 
 
 func _make_label(font_size: int, color: Color) -> Label:

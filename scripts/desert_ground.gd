@@ -7,6 +7,7 @@ const GRID_WIDTH := 3
 const TILE_SIZE := 32.0
 
 # The arena scene assigns its Player node to this Inspector property.
+# (Package 5: the surface area scene forwards the live Player instead.)
 # This script only needs the player's position, so Node3D is sufficient.
 @export var player: Node3D
 
@@ -31,6 +32,12 @@ func _physics_process(_delta: float) -> void:
 
 
 func _update_tiles() -> void:
+	# Package 5: this ground now lives in scenes/areas/surface_area.tscn and
+	# receives the player from the area scene before entering the tree. If
+	# that scene is opened on its own (F6, editor preview) there is no player
+	# yet; keep the tiles where they are instead of failing every step.
+	if not is_instance_valid(player):
+		return
 	# Convert the player's world position into the ground node's local
 	# coordinate space. The tile positions below use that same space.
 	var player_position := to_local(player.global_position)

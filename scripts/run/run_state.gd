@@ -88,6 +88,8 @@ const LEVEL_CURVE_CAP := 10000
 const MAX_LEVELS_PER_GRANT := 10000
 # Remaining time at or below this counts as zero (float safety).
 const TIME_EPSILON := 0.0001
+# Package 5: upper bound of grant_arrival_protection().
+const MAX_ARRIVAL_PROTECTION := 5.0
 
 var rules: RunRules
 
@@ -292,6 +294,18 @@ func collect_cure() -> StringName:
 	cures += 1
 	cures_collected += 1
 	return PICKUP_STORED
+
+
+func grant_arrival_protection(seconds: float) -> float:
+	# Package 5 (area travel): contact protection after arriving in another
+	# area, as immunity_remaining = max(existing, seconds). It NEVER cures,
+	# never touches the infection countdown, the episode or the cures, and
+	# never shortens a longer running immunity. Clamped to 0..5 s; ignored
+	# once the run is lost. Returns the resulting immunity.
+	if expired or not is_finite(seconds):
+		return immunity_remaining
+	immunity_remaining = maxf(immunity_remaining, clampf(seconds, 0.0, MAX_ARRIVAL_PROTECTION))
+	return immunity_remaining
 
 
 func mark_rescue_granted() -> void:

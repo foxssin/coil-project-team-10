@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="AreaDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/area_definition.gd" id="1_area"]
+[ext_resource type="Resource" path="res://data/maps/sunken_cistern.tres" id="2_map"]
+
+[resource]
+script = ExtResource("1_area")
+id = &"cistern"
+display_name = "The Sunken Cistern"
+visual_scene_path = "res://scenes/areas/cistern_area.tscn"
+map = ExtResource("2_map")
+music_cue = &""
+bounded = true
+bounds = Rect2(-48, -2436, 96, 72)
+floor_y = 0.0
+oasis_allowed = false
+portal_fixed = true
+portal_point = Vector3(0, 0, -2426)
+portal_target = &"surface"
+portal_style = &"stairs"
+portal_label = "RETURN"
+has_arrival_point = true
+arrival_point = Vector3(0, 0, -2394)

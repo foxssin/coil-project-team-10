@@ -62,6 +62,31 @@ extends Node
 # spawn_definition() with explicit modifiers (never elite, never from a map
 # stage) after make_room_for_special() made a slot if the arena was full.
 # Neither the rescue nor the boss ever removes the boss or a marked carrier.
+#
+# AREAS (package 5)
+# The arena keeps THIS director (same SpawnBudget instance, RNG, points,
+# tick phase and statistics) when the player travels. It only calls:
+#   set_map(map)          retarget the stage table. Only the map-dependent,
+#                         UNSPENT planned pick is discarded (it may name an
+#                         enemy the new map does not use); points, tick phase,
+#                         RNG state, live counts and history stay. Stages keep
+#                         using the GLOBAL run time (a cistern visit at 4:10
+#                         uses the cistern's 240 s stage at once).
+#   set_area_bounds(rect) empty rect = the endless desert (the package 2
+#                         marker rule, unchanged draw for draw). A bounded room
+#                         validates every candidate: inside the walls (with
+#                         SPAWN_WALL_MARGIN), off-screen and at least
+#                         min_player_distance (8 m) from the player. At most
+#                         MAX_MARKER_TRIES marker draws, then MAX_INTERIOR_TRIES
+#                         random points on a ring 8-24 m around the player
+#                         (inside the room); if all fail the spawn is
+#                         SKIPPED (the normal schedule refunds the pick, the
+#                         rescue retries next frame). No unavoidable on-screen
+#                         pop, no spawn behind a wall, and never an unbounded
+#                         loop, whatever the viewport size.
+#   relocate_carrier()    the marked rescue carrier (same node, health and
+#                         marker) is moved to a valid spawn point of the new
+#                         area instead of being freed or re-created.
 # ---------------------------------------------------------------------------
 
 signal enemy_spawned(enemy: Node3D)
@@ -73,6 +98,12 @@ const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 # Enemy.configure_cure_carrier().
 const RESCUE_CARRIER_DEFINITION := preload("res://data/enemies/tank.tres")
 const MARKER_HISTORY_LIMIT := 64
+# Package 5 bounded placement (see AREAS).
+const MAX_MARKER_TRIES := 6
+const MAX_INTERIOR_TRIES := 10
+const SPAWN_WALL_MARGIN := 1.5
+const OFF_SCREEN_GROW_PIXELS := 40.0
+const INTERIOR_RING_WIDTH := 16.0
 
 # Tuning (read-only; SpawnBudget sanitizes a copy).
 @export var rules: DirectorRules = preload("res://data/run/standard_director_rules.tres")
@@ -118,6 +149,14 @@ var marker_rng := RandomNumberGenerator.new()
 # Live enemies per definition ID (for EnemyDefinition.max_alive). Kept up to
 # date with each spawned enemy's tree_exiting signal.
 var live_by_id: Dictionary = {}
+
+# Package 5 (see AREAS): empty rect = unbounded.
+var area_bounds: Rect2 = Rect2()
+var min_player_distance: float = 8.0
+# Diagnostics: bounded placements that found no valid point (skipped).
+var bounded_spawn_skips: int = 0
+var carriers_relocated: int = 0
+var map_retargets: int = 0
 
 var _player: Node3D
 var _camera: Camera3D
@@ -260,9 +299,11 @@ func spawn_definition(definition: EnemyDefinition, modifiers: Dictionary = {}, a
 	if at_position is Vector3:
 		position = at_position
 	else:
-		if _spawn_points == null or _spawn_points.get_child_count() == 0:
+		# Package 5: a bounded area may find no valid point (null = skip).
+		var found: Variant = _find_spawn_position()
+		if not (found is Vector3):
 			return null
-		position = _next_marker_position()
+		position = found
 	var enemy := _instantiate(definition)
 	if enemy == null:
 		return null
@@ -297,6 +338,95 @@ func to_snapshot() -> Dictionary:
 	data["last_spawn_index"] = last_spawn_index
 	data["marker_rng_state"] = marker_rng.state
 	return data
+
+
+# ----------------------------------------------------------------- areas --
+
+func set_map(map: MapDefinition) -> void:
+	# Package 5 (see AREAS): retarget WITHOUT configure()/reset. The SAME
+	# SpawnBudget keeps its RNG, bank, tick phase and statistics; only the
+	# planned-but-unspent pick (map dependent) is discarded and re-planned
+	# from the new map on the next step.
+	if model == null:
+		return
+	if model.map != map:
+		map_retargets += 1
+	model.map = map
+	model.next_pick = {}
+
+
+func set_area_bounds(bounds: Rect2, player_distance: float = 8.0) -> void:
+	area_bounds = bounds
+	min_player_distance = maxf(0.0, player_distance) if is_finite(player_distance) else 8.0
+
+
+func relocate_carrier() -> bool:
+	# Package 5: move the SAME marked rescue carrier (health, marker, XP,
+	# identity unchanged) to a valid spawn point of the current area. If no
+	# ideal point exists this frame it goes to the inside point farthest from
+	# the player (never outside the walls, never deleted, never re-created).
+	if not has_marked_carrier() or not is_instance_valid(_player):
+		return false
+	var found: Variant = _find_spawn_position()
+	var point: Vector3
+	if found is Vector3:
+		point = found
+	else:
+		point = AreaBounds.farthest_inside_point(area_bounds, _player.global_position, SPAWN_WALL_MARGIN) \
+			if AreaBounds.is_bounded(area_bounds) else _player.global_position + Vector3(0.0, 0.0, -20.0)
+	point.y = _player.global_position.y
+	rescue_carrier.global_position = point
+	rescue_carrier.velocity = Vector3.ZERO
+	rescue_carrier.knockback_velocity = Vector3.ZERO
+	carriers_relocated += 1
+	return true
+
+
+func _find_spawn_position() -> Variant:
+	# One placement decision (Vector3, or null = skip this spawn).
+	# Unbounded (the desert): exactly the package 2 marker rule, one marker
+	# draw, so seeded desert sequences are unchanged. Bounded: see AREAS.
+	if _spawn_points == null or _spawn_points.get_child_count() == 0 or not is_instance_valid(_player):
+		return null
+	if not AreaBounds.is_bounded(area_bounds):
+		return _next_marker_position()
+	for _attempt in range(MAX_MARKER_TRIES):
+		var candidate := _next_marker_position()
+		if is_valid_bounded_spawn(candidate):
+			return candidate
+	# Fallback: random points on a ring just beyond the minimum distance
+	# (min .. min + INTERIOR_RING_WIDTH metres), so arrivals stay close to the
+	# action and a rescue carrier stays reachable even under the 5 s
+	# infection floor (8 m/s x 5 s = 40 m > the 24 m outer ring).
+	var feet := _player.global_position
+	for _attempt in range(MAX_INTERIOR_TRIES):
+		var angle := marker_rng.randf() * TAU
+		var distance := min_player_distance + marker_rng.randf() * INTERIOR_RING_WIDTH
+		var candidate := Vector3(feet.x + cos(angle) * distance, feet.y, feet.z + sin(angle) * distance)
+		if is_valid_bounded_spawn(candidate):
+			return candidate
+	bounded_spawn_skips += 1
+	return null
+
+
+func is_valid_bounded_spawn(point: Vector3) -> bool:
+	# Inside the walls (with margin), far enough from the player, off-screen.
+	if not AreaBounds.contains(area_bounds, point, SPAWN_WALL_MARGIN):
+		return false
+	if is_instance_valid(_player):
+		var offset := Vector2(point.x - _player.global_position.x, point.z - _player.global_position.z)
+		if offset.length() < min_player_distance:
+			return false
+	return _is_point_off_screen(point + Vector3.UP * 0.9)
+
+
+func _is_point_off_screen(point: Vector3) -> bool:
+	if _camera == null or not _camera.is_inside_tree():
+		return true
+	if _camera.is_position_behind(point):
+		return true
+	var rect := _camera.get_viewport().get_visible_rect().grow(OFF_SCREEN_GROW_PIXELS)
+	return not rect.has_point(_camera.unproject_position(point))
 
 
 # --------------------------------------------------------------- markers --
@@ -403,7 +533,13 @@ func release_rescue_carrier() -> void:
 
 
 func _spawn_rescue_carrier() -> bool:
-	if _spawn_points == null or _spawn_points.get_child_count() == 0 or not _make_room_for_rescue():
+	if _spawn_points == null or _spawn_points.get_child_count() == 0:
+		return false
+	# Package 5: find the point FIRST, so a bounded area without a valid
+	# point this frame neither replaces an enemy nor creates a node (the
+	# arena simply retries next frame).
+	var found: Variant = _find_spawn_position()
+	if not (found is Vector3) or not _make_room_for_rescue():
 		return false
 	var enemy := _instantiate(RESCUE_CARRIER_DEFINITION)
 	if enemy == null:
@@ -413,7 +549,7 @@ func _spawn_rescue_carrier() -> bool:
 	# rescue_health_scale_cap); never elite; base Tank XP (xp -1).
 	var scale := model.rescue_health_multiplier(_elapsed) if model != null else 1.0
 	enemy.configure_spawn(scale, false, -1, marker_rng.randi())
-	_add_enemy(enemy, _next_marker_position())
+	_add_enemy(enemy, found)
 	rescue_carrier = enemy
 	rescue_carriers_spawned += 1
 	return true

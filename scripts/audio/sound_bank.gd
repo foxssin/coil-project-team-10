@@ -709,6 +709,60 @@ const SFX := {
 			{"wave": "triangle", "note": 57, "at": 0.08, "len": 0.6, "vol": 0.35, "attack": 0.03, "release": 0.25},
 		],
 	},
+
+	# ---------------- Quicksand and areas (package 5) ----------------------
+	# Four original cues. quicksand_form plays ONCE when the surface quicksand
+	# appears (its 3 s forming warning starts), portal_channel once per channel
+	# start (throttled like the oasis drink), quicksand_sink when a travel is
+	# committed and area_arrival when the new area fades in. All are gameplay
+	# sounds with their own groups, so they never steal the oasis, upgrade or
+	# weapon groups.
+	&"quicksand_form": {
+		# A low churning rumble: a rising filtered-noise swell over a slowly
+		# climbing triangle, with a soft pulse "gurgle" on top.
+		"volume_db": -8.0, "group": &"quicksand", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 250.0, "lp1": 1400.0, "len": 1.2, "vol": 0.55, "attack": 0.25, "release": 0.4, "seed": 0x5A4D},
+			{"wave": "triangle", "f0": 55.0, "f1": 95.0, "len": 1.1, "vol": 0.6, "attack": 0.1, "release": 0.4},
+			{"wave": "pulse", "duty": 0.25, "f0": 180.0, "f1": 120.0, "at": 0.35, "len": 0.12, "vol": 0.15, "release": 0.05},
+			{"wave": "pulse", "duty": 0.25, "f0": 200.0, "f1": 130.0, "at": 0.62, "len": 0.12, "vol": 0.13, "release": 0.05},
+		],
+	},
+	&"portal_channel": {
+		# Sinking starts: a short sand trickle and a falling soft blip.
+		"volume_db": -13.0, "pitch_jitter": 0.05, "group": &"portal_channel", "max_voices": 1, "min_interval": 0.4,
+		"steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 2200.0, "lp1": 800.0, "len": 0.4, "vol": 0.4, "attack": 0.03, "release": 0.15, "seed": 0x3B71},
+			{"wave": "triangle", "f0": 330.0, "f1": 190.0, "len": 0.16, "vol": 0.45, "attack": 0.004, "release": 0.05},
+		],
+	},
+	&"quicksand_sink": {
+		# The travel commits: a long downward swoosh of sand closing overhead
+		# (noise low-pass sweeping down) with a falling pulse and a dull thud.
+		"volume_db": -7.0, "group": &"quicksand_sink", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 3200.0, "lp1": 180.0, "len": 0.9, "vol": 0.6, "attack": 0.02, "release": 0.35, "seed": 0x6E19},
+			{"wave": "pulse", "duty": 0.5, "f0": 420.0, "f1": 70.0, "len": 0.7, "vol": 0.22, "attack": 0.01, "release": 0.25},
+			{"wave": "triangle", "f0": 110.0, "f1": 40.0, "at": 0.6, "len": 0.3, "vol": 0.6, "attack": 0.003, "release": 0.12},
+		],
+	},
+	&"area_arrival": {
+		# Arrival: two cool echoing water-drop chimes (a fifth apart, each
+		# repeated quieter like an echo in a vault) over a low breath.
+		"volume_db": -9.0, "group": &"area_arrival", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "note": 81, "note_to": 76, "len": 0.12, "vol": 0.45, "attack": 0.002, "release": 0.06},
+			{"wave": "triangle", "note": 81, "note_to": 76, "at": 0.22, "len": 0.12, "vol": 0.18, "attack": 0.002, "release": 0.06},
+			{"wave": "triangle", "note": 74, "note_to": 69, "at": 0.3, "len": 0.14, "vol": 0.42, "attack": 0.002, "release": 0.07},
+			{"wave": "triangle", "note": 74, "note_to": 69, "at": 0.55, "len": 0.14, "vol": 0.16, "attack": 0.002, "release": 0.07},
+			{"wave": "triangle", "note": 50, "len": 0.9, "vol": 0.3, "attack": 0.15, "release": 0.4},
+			{"wave": "noise", "f0": 22050.0, "lp0": 900.0, "lp1": 400.0, "len": 0.9, "vol": 0.1, "attack": 0.2, "release": 0.4, "seed": 0x1D2E},
+		],
+	},
 }
 
 # ---------------------------------------------------------------------------
@@ -1137,7 +1191,65 @@ const BOSS_SECTIONS := [
 # minutes of play, long after it is cached. The short game-over loop comes
 # last: it is only needed after a defeat, and if a run ends before it is
 # cached, play_music() simply starts it when ready.
-const MUSIC_CUES := [&"title", COMBAT_CUE, BOSS_CUE, GAME_OVER_CUE]
+const MUSIC_CUES := [&"title", COMBAT_CUE, BOSS_CUE, GAME_OVER_CUE, &"cistern_depths"]
+
+# ---------------------------------------------------------------------------
+# CISTERN THEME "Cistern Depths" (original composition, package 5)
+# 16 bars of 4/4. One step (a sixteenth) = 2940 samples = 0.1333 s at
+# 22.05 kHz (112.5 BPM), so the loop is exactly 16 x 16 x 2940 = 752,640
+# samples = 34.13 s and every note starts on a whole sample.
+#
+# MOOD
+# Underground, damp and tense rather than driving: D natural minor with a
+# borrowed A MAJOR dominant (C#) at the phrase ends. Held triangle bass, a quiet
+# 50% pulse pad, thin dripping 12.5% arpeggios with a dotted echo, a sparse
+# pulse lead with a long echo ("the vault answers"), high "water drop"
+# glides, a soft two-beat kick, a rim tick and a slow filtered-noise wash.
+# It is slower and darker than the desert loop and the boss loop, so the
+# area change is audible at once, and it leaves room for weapon SFX (lead
+# between F4 and F5, short percussion, peak CISTERN_PEAK).
+#
+# FORM (chords one per bar)
+#   0-7    Dm Dm Bb C | Dm Am Bb A     the descending lead
+#   8-15   Dm F C Gm  | Bb C A A        the higher answer; A -> Dm resolves
+#                                       across the loop point
+# Added to MUSIC_CUES LAST, so the background prefetch order of the title,
+# desert, boss and game-over loops is unchanged; the first quicksand opens
+# after 90 s, long after every render finished on normal machines, and a
+# play_music() request for a cue still rendering starts it when ready.
+# ---------------------------------------------------------------------------
+const CISTERN_CUE := &"cistern_depths"
+const CISTERN_BARS := 16
+const CISTERN_STEP_FRAMES := 2940
+const CISTERN_STEP_SECONDS := 2940.0 / 22050.0
+const CISTERN_PEAK := 0.5
+const CISTERN_CHORDS := {
+	&"Dm": [38, [50, 53, 57, 62]],
+	&"Bb": [34, [46, 50, 53, 58]],
+	&"C": [36, [48, 52, 55, 60]],
+	&"Am": [33, [45, 48, 52, 57]],
+	&"A": [33, [45, 49, 52, 57]],
+	&"F": [41, [53, 57, 60, 65]],
+	&"Gm": [43, [55, 58, 62, 67]],
+}
+const CISTERN_PROGRESSION := [&"Dm", &"Dm", &"Bb", &"C", &"Dm", &"Am", &"Bb", &"A",
+	&"Dm", &"F", &"C", &"Gm", &"Bb", &"C", &"A", &"A"]
+# [start step, length in steps, MIDI note]; steps count from bar 0 / bar 8.
+const CISTERN_LEAD_A := [
+	[0, 6, 69], [6, 2, 72], [8, 8, 74], [16, 6, 72], [22, 2, 70], [24, 8, 69],
+	[32, 4, 65], [36, 4, 67], [40, 8, 70], [48, 6, 72], [54, 2, 74], [56, 8, 76],
+	[64, 6, 74], [70, 2, 72], [72, 8, 69], [80, 4, 72], [84, 4, 69], [88, 8, 64],
+	[96, 6, 70], [102, 2, 69], [104, 8, 65], [112, 4, 64], [116, 4, 67], [120, 8, 73],
+]
+const CISTERN_LEAD_B := [
+	[0, 4, 74], [4, 4, 72], [8, 8, 69], [16, 4, 72], [20, 4, 69], [24, 8, 65],
+	[32, 8, 67], [40, 4, 64], [44, 4, 67], [48, 8, 70], [56, 8, 67],
+	[64, 4, 70], [68, 4, 74], [72, 8, 77], [80, 8, 76], [88, 8, 72],
+	[96, 4, 73], [100, 4, 76], [104, 8, 73], [112, 8, 71], [120, 8, 69],
+]
+# Steps (inside the 256-step loop) of the high water-drop glides.
+const CISTERN_DROPS := [6, 27, 45, 70, 93, 118, 141, 166, 187, 205, 230, 251]
+const CISTERN_DROP_NOTES := [93, 88, 96, 91, 89, 95, 92, 88, 94, 90, 96, 89]
 
 
 static func has_sfx(id: StringName) -> bool:
@@ -1180,6 +1292,9 @@ static func render_music(cue: StringName) -> PackedFloat32Array:
 	if cue == BOSS_CUE:
 		var boss := mix_layers(build_boss_layers(), get_music_loop_frames(cue), true)
 		return Synth.normalize(boss, BOSS_PEAK)
+	if cue == CISTERN_CUE:
+		var cistern := mix_layers(build_cistern_layers(), get_music_loop_frames(cue), true)
+		return Synth.normalize(cistern, CISTERN_PEAK)
 	return PackedFloat32Array()
 
 
@@ -1196,6 +1311,8 @@ static func get_music_loop_frames(cue: StringName) -> int:
 		return GAME_OVER_BARS * 16 * GAME_OVER_STEP_FRAMES
 	if cue == BOSS_CUE:
 		return BOSS_BARS * 16 * BOSS_STEP_FRAMES
+	if cue == CISTERN_CUE:
+		return CISTERN_BARS * 16 * CISTERN_STEP_FRAMES
 	return 0
 
 
@@ -1843,3 +1960,100 @@ static func _add_boss_snare(layers: Array, step: int, gain: float) -> void:
 		"wave": "triangle", "f0": 240.0, "f1": 165.0, "at": at, "len": 0.045,
 		"vol": 0.13 * gain, "attack": 0.001,
 	})
+
+
+# --------------------------------------------------------- cistern theme --
+
+static func cistern_step_time(step: float) -> float:
+	# Same quarter-sample bias as combat_step_time() (exact grid placement).
+	return (step * CISTERN_STEP_FRAMES + 0.25) / Synth.SAMPLE_RATE
+
+
+static func build_cistern_layers() -> Array:
+	# Converts the CISTERN THEME data into RetroSynth layers (a few hundred
+	# notes). Pure computation: safe on a WorkerThreadPool thread, and kept
+	# separate from rendering like the other loops so validation can inspect
+	# the event list (loop length, note range, no events past the end).
+	var layers: Array = []
+	for bar in range(CISTERN_BARS):
+		var chord: Array = CISTERN_CHORDS[CISTERN_PROGRESSION[bar]]
+		var bar_step := bar * 16
+		var root: int = chord[0]
+		var tones: Array = chord[1]
+		# Held triangle bass: root, then root again an octave up on beat 3.
+		for half in range(2):
+			layers.append({
+				"wave": "triangle", "note": root + 12 * half, "at": cistern_step_time(bar_step + half * 8),
+				"len": 8 * CISTERN_STEP_SECONDS * 0.95, "vol": 0.3, "attack": 0.02, "release": 0.12,
+			})
+		# Quiet 50% pulse pad (three chord tones, slow swell).
+		for index in range(3):
+			layers.append({
+				"wave": "pulse", "duty": 0.5, "note": int(tones[index + 1]), "at": cistern_step_time(bar_step),
+				"len": 16 * CISTERN_STEP_SECONDS * 0.97, "vol": 0.022, "attack": 0.4, "release": 0.5,
+				"vib_rate": 3.5, "vib_depth": 0.004,
+			})
+		# Dripping arpeggio on the eighths with a dotted (3-step) echo.
+		for index in range(8):
+			var tone: int = int(tones[ARP_PATTERN[index]]) + 12
+			var arp := {
+				"wave": "pulse", "duty": 0.125, "note": tone, "at": cistern_step_time(bar_step + index * 2),
+				"len": 2 * CISTERN_STEP_SECONDS * 0.8, "vol": 0.04, "decay": 6.0, "release": 0.02,
+			}
+			layers.append(arp)
+			var echo := arp.duplicate()
+			# Keep event starts within the loop; only their release tails wrap.
+			echo["at"] = cistern_step_time(posmod(bar_step + index * 2 + 3, CISTERN_BARS * 16))
+			echo["vol"] = 0.016
+			layers.append(echo)
+		# Soft kick on beats 1 and the "and" of 3, a rim tick on beat 3,
+		# quiet quarter hats.
+		for kick in [0, 10]:
+			layers.append({
+				"wave": "triangle", "f0": 140.0, "f1": 45.0, "at": cistern_step_time(bar_step + int(kick)),
+				"len": 0.1, "vol": 0.35, "decay": 16.0, "attack": 0.001, "release": 0.02,
+			})
+		layers.append({
+			"wave": "noise", "short": true, "f0": 7000.0, "at": cistern_step_time(bar_step + 8),
+			"len": 0.05, "vol": 0.06, "decay": 50.0, "attack": 0.001,
+		})
+		for hat in [2, 6, 10, 14]:
+			layers.append({
+				"wave": "noise", "short": true, "f0": 14000.0, "at": cistern_step_time(bar_step + int(hat)),
+				"len": 0.025, "vol": 0.018, "decay": 90.0, "attack": 0.001,
+			})
+		if bar % 4 == 0:
+			# A slow, dark water wash every four bars (wraps across the loop).
+			layers.append({
+				"wave": "noise", "f0": 22050.0, "lp0": 700.0, "lp1": 350.0, "at": cistern_step_time(bar_step),
+				"len": 64 * CISTERN_STEP_SECONDS * 0.9, "vol": 0.03, "attack": 2.0, "release": 2.5,
+				"seed": 0x2C1A + bar,
+			})
+	# Lead with a long echo ("the vault answers").
+	for half in range(2):
+		var phrase: Array = CISTERN_LEAD_A if half == 0 else CISTERN_LEAD_B
+		for note in phrase:
+			var start: int = half * 128 + int(note[0])
+			var steps: int = int(note[1])
+			var lead := {
+				"wave": "pulse", "duty": 0.25, "note": note[2], "at": cistern_step_time(start),
+				"len": steps * CISTERN_STEP_SECONDS * 0.9, "vol": 0.11, "attack": 0.01, "release": 0.08,
+			}
+			if steps >= 4:
+				lead["vib_rate"] = 5.0
+				lead["vib_depth"] = 0.007
+			layers.append(lead)
+			var echo := lead.duplicate()
+			echo["at"] = cistern_step_time(posmod(start + 3, CISTERN_BARS * 16))
+			echo["vol"] = 0.04
+			echo["duty"] = 0.5
+			layers.append(echo)
+	# High water drops: a quick downward glide.
+	for index in range(CISTERN_DROPS.size()):
+		var drop_note: int = CISTERN_DROP_NOTES[index]
+		layers.append({
+			"wave": "triangle", "note": drop_note, "note_to": drop_note - 7,
+			"at": cistern_step_time(int(CISTERN_DROPS[index])), "len": 0.07, "vol": 0.06,
+			"attack": 0.001, "release": 0.03,
+		})
+	return layers

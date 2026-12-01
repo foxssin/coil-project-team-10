@@ -83,6 +83,12 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # only; off by default, never per frame, nothing on the HUD).
 @export var log_economy_summary: bool = false
 
+# Package 5: seconds of EACH half of the black travel fade (out, then in).
+# Validation sets 0.0 (the steps then run as plain deferred calls).
+@export var travel_fade_seconds: float = 0.35
+# Seed for the quicksand placement rolls (same convention as upgrade_seed).
+@export var area_seed: int = 0
+
 # Cache the nodes used throughout the run. @onready waits until the
 # children are available, immediately before Godot calls _ready().
 # $ paths are relative to this Arena node and must match arena.tscn.
@@ -107,6 +113,8 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Package 3: boss events and the oasis (see BOSS EVENTS AND THE OASIS).
 @onready var bosses: Node3D = $BossDirector
 @onready var oases: Node3D = $Oases
+# Package 5: areas, area visuals and portals (see AREA TRAVEL).
+@onready var areas: AreaController = $Areas
 
 # ---------------------------------------------------------------------------
 # RUN FLOW STATE MACHINE (package 0 refactor)
@@ -131,9 +139,13 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 #               numbers) an oasis drinking channel completed: combat is
 #               disarmed at once, the paused reward modal opens deferred and
 #               stays until ONE valid gift was claimed (no Escape skip)
+#   AREA_TRAVEL (package 5, APPENDED, value 6) a portal channel committed:
+#               combat disarmed at once, the tree pauses deferred for the
+#               fade and the area swap (see AREA TRAVEL below)
 #
 # Allowed transitions (FLOW_TRANSITIONS, enforced by _set_flow() only):
-#   PLAYING    -> PAUSED, UPGRADE, RESULT, OASIS
+#   PLAYING    -> PAUSED, UPGRADE, RESULT, OASIS, AREA_TRAVEL
+#   AREA_TRAVEL -> PLAYING, UPGRADE, RESULT   (package 5)
 #   PAUSED     -> PLAYING, TRANSITION
 #   UPGRADE    -> PLAYING, RESULT      (RESULT: a boss kill landing in the
 #                                       frame the modal was queued can still
@@ -168,15 +180,20 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Always, so timers, movement and run time cannot advance while the tree is
 # paused.
 # ---------------------------------------------------------------------------
-enum Flow { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS }
+enum Flow { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS, AREA_TRAVEL }
 const FLOW_TRANSITIONS := {
-	Flow.PLAYING: [Flow.PAUSED, Flow.UPGRADE, Flow.RESULT, Flow.OASIS],
+	Flow.PLAYING: [Flow.PAUSED, Flow.UPGRADE, Flow.RESULT, Flow.OASIS, Flow.AREA_TRAVEL],
 	Flow.PAUSED: [Flow.PLAYING, Flow.TRANSITION],
 	Flow.UPGRADE: [Flow.PLAYING, Flow.RESULT],
 	Flow.RESULT: [],
 	Flow.TRANSITION: [Flow.PAUSED],
 	Flow.OASIS: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT],
+	Flow.AREA_TRAVEL: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT],
 }
+# Package 5: minimum distance between the player and a bounded-area spawn.
+const AREA_SPAWN_MIN_PLAYER_DISTANCE := 8.0
+# Package 5: the carried rescue cure lands this far from the arrival point.
+const RESCUE_CARRY_DISTANCE := 3.0
 const FLOW_HISTORY_LIMIT := 64
 var flow_state: Flow = Flow.PLAYING
 # Accepted states in order (capped) and rejected requests, for validation.
@@ -357,6 +374,70 @@ var oasis_choice_pending: bool:
 # the clock keeps counting, the HUD demands the kill, and the infection can
 # still end the run. A boss killed before the limit never wins early. Once
 # the boss is dead the clock is clamped to the exact limit as before.
+#
+# AREA TRAVEL (package 5: quicksand, the Sunken Cistern and the way back)
+# ONE live arena per run. Travel does NOT reload this scene: the Areas node
+# (AreaController, scripts/areas/area_controller.gd) swaps the area VISUAL
+# scene inside its AreaRoot and this arena retargets the long-lived systems.
+#
+# TRAVEL / PERSISTENCE CONTRACT
+#   SAME objects before and after (identity, not copies): Player, run_state
+#   (RunState), player.upgrades (UpgradeState), cure_economy, blessings,
+#   oasis_rewards, bosses.schedule (BossSchedule), director.model
+#   (SpawnBudget), every RNG. Therefore mode, character, weapon, ranks,
+#   pending choices, level/XP, cures, infection remaining/episode/start
+#   duration, immunity, shot and dash cooldowns, the blessing time, the 30 s
+#   ordinary-drop cooldown, RNG states, the next boss slot/stage and the run
+#   clock are all preserved. The ONLY change to the run is the arrival
+#   protection: RunState.immunity_remaining = max(existing, 2 s) (never a
+#   cure, never an infection reset). No XP, cure, level, upgrade, blessing
+#   refresh or new run is ever granted by travelling. Restart/Title still
+#   free this arena, so a new run always starts on the surface from scratch.
+#
+# FLOW
+#   Flow.AREA_TRAVEL is APPENDED (value 6); 0..5 keep their numbers, and it
+#   is separate from TRANSITION (Restart/Title scene changes).
+#     PLAYING     -> AREA_TRAVEL   a portal channel committed (physics step)
+#     AREA_TRAVEL -> PLAYING       arrived (or rolled back), no level queued
+#     AREA_TRAVEL -> UPGRADE       arrived with queued levels: the upgrade
+#                                  modal follows with the tree STILL paused,
+#                                  no unpaused combat frame in the new area
+#     AREA_TRAVEL -> RESULT        a same-frame eligible result preempts it
+#   Escape, oasis/upgrade modals and level-ups cannot start during it, and a
+#   portal can only commit from PLAYING (never from pause, upgrade, oasis,
+#   result or a Restart/Title transition).
+#
+# SEQUENCE (every step checks is_inside_tree(), the flow AND the travel
+# generation, so a stale deferred call or tween callback does nothing)
+#   1. commit (physics step, after the contact poll, revalidated: boss event,
+#      eligible Survival win, cooldown, failed destination) -> AREA_TRAVEL:
+#      disarm at once, cancel the pending Double Blast volley/pump cue and a
+#      running dash (cooldowns kept), sink cue, music duck. Kills already in
+#      flight in this frame still count (XP queued, drops tagged with the
+#      old area), like UPGRADE/OASIS.
+#   2. deferred: pause the tree, fade to black (travel_fade_seconds).
+#   3. swap: load the new visual FIRST. Failure -> rollback (the old visual,
+#      music, models and position were never touched; the cooldown starts
+#      and a non-home destination is closed for the run). Success -> clear
+#      transient actors, move the player to the arrival point (>= 4 m from
+#      the destination portal), activate the new visual (old one freed),
+#      retarget director/boss/oasis/pickups, relocate the marked rescue
+#      carrier and carry the rescue cure, arrival protection, area music.
+#   4. fade in, then PLAYING (unpause) or UPGRADE (stay paused).
+# Only PLAYING advances clocks, so the whole sequence freezes run time,
+# infection, immunity, cooldowns, blessings, pickups, oases and the boss.
+#
+# TRANSIENTS ON TRAVEL
+#   removed without death/XP/drops/puddles: every enemy except the marked
+#   rescue carrier, all bullets, melee effects, hazards (and queued ones);
+#   relocated: the marked rescue carrier (same node, health, marker) and the
+#   rescue cure pickup (same node, SAME remaining lifetime, never a copy);
+#   kept hidden: ordinary/boss cures of the other area (they keep ageing and
+#   keep counting towards the global cap of 4 and the ordinary cap of 2,
+#   but cannot be seen, collected or pointed at) and a surface oasis (its
+#   lifetime/cooldown keep running; no new rolls in the cistern).
+#   A boss event blocks every portal, so a boss can never be despawned or
+#   farmed by travelling, and RunState.rescue_episode is never reset.
 # ---------------------------------------------------------------------------
 var run_state: RunState
 var loot_rng := RandomNumberGenerator.new()
@@ -410,6 +491,19 @@ var oasis_rejections: int = 0
 var cure_economy: CureEconomyModel
 var oasis_rewards: OasisRewardModel
 var blessings: BlessingState
+
+# Package 5 travel state (see AREA TRAVEL). The generation invalidates every
+# deferred step / tween callback of an older (or cancelled) travel.
+var _travel_generation: int = 0
+var _travel_target: StringName = &""
+var _travel_tween: Tween
+# Diagnostics (validation and the debug inspector; never read by gameplay).
+var travels_completed: int = 0
+var travel_failures: int = 0
+var travel_rejections: int = 0
+var travel_enemies_cleared: int = 0
+var travel_bullets_cleared: int = 0
+var rescue_pickups_carried: int = 0
 
 # Read-only views of state that moved into the SpawnDirector (package 2),
 # kept so existing callers and validation keep working unchanged.
@@ -479,22 +573,30 @@ func _ready() -> void:
 	player.contact_protection_ended.connect(_on_contact_protection_ended)
 	spawn_points.update_positions(camera, player.global_position.y)
 
+	# Package 5: the home area (the surface) is loaded synchronously, so its
+	# floor exists before the first physics step. The surface uses this
+	# arena's `map` export (AreaDefinition.map is empty for it).
+	areas.configure(player, map, area_seed)
+	var area_map := areas.get_map()
+
 	# The director owns arrivals from now on (see SPAWN DIRECTOR AND
 	# HAZARDS). It is advanced from _process while PLAYING only; the first
 	# Walker arrives after about one second of play, as before. Every enemy
 	# it creates is announced through enemy_spawned before entering the tree.
 	director.enemy_spawned.connect(_on_enemy_spawned)
-	director.configure(player, camera, spawn_points, enemies, map, spawn_seed,
+	director.configure(player, camera, spawn_points, enemies, area_map, spawn_seed,
 		run_state.rules.rescue_health_multiplier)
 	# New hazards sit at the player's ground height.
 	hazards.ground_reference = player
 	# Package 3: boss events and the oasis. Both are advanced only from
 	# PLAYING frames below; the boss director hands the music back to the
-	# map cue after a boss dies.
-	var map_cue: StringName = map.music_cue if map != null else &""
+	# map cue after a boss dies (package 5: the CURRENT AREA's cue).
+	var map_cue: StringName = areas.get_music_cue()
 	bosses.configure(player, camera, director, hazards, map_cue, is_survival,
 		maxf(0.1, survival_duration), boss_seed)
 	oases.configure(player, oasis_seed)
+	# Package 5: bounds / oasis presence / pickups of the starting area.
+	_apply_area_context(false)
 
 	# GameAudio is an autoload, so it survives this scene. Cut stingers or
 	# enemy sounds left over from a previous run (Restart reloads this scene
@@ -504,9 +606,10 @@ func _ready() -> void:
 	# replaces the title on the single music player and starts from its
 	# first bar on every new run or Restart. If it is still rendering in
 	# the background, GameAudio starts it as soon as it is ready.
+	# (Package 5: the cue comes from the starting area, i.e. this map.)
 	GameAudio.stop_gameplay_sfx()
-	if map != null and map.music_cue != &"":
-		GameAudio.play_music(map.music_cue)
+	if map_cue != &"":
+		GameAudio.play_music(map_cue)
 	else:
 		GameAudio.stop_music(0.6)
 
@@ -585,6 +688,13 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			hud.hide_event_widgets()
 			bosses.shutdown()
 			oases.shutdown()
+			# Package 5: a result preempts a travel (same-frame boss win) or a
+			# pending commit: the fade tween dies, the commit is dropped (the
+			# portal and the run's models stay as they are) and every queued
+			# travel step finds the wrong flow and does nothing.
+			_kill_travel_tween()
+			if areas != null and areas.model != null:
+				areas.model.cancel_commit()
 			# call_deferred() schedules the method outside the active physics
 			# callback, rather than changing the paused state inside an area
 			# query. Contact and timeout may occur very close together; only
@@ -593,6 +703,16 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 		Flow.TRANSITION:
 			# Lock every pause-menu action while Godot replaces the scene.
 			pause_menu.set_busy(true)
+		Flow.AREA_TRAVEL:
+			# Package 5 (see AREA TRAVEL). Disarm NOW and cancel what would
+			# carry over into the new area (pending volley, pump cue, a dash
+			# in progress); every cooldown is preserved. Pause/fade/swap run
+			# deferred, outside the physics callback that committed.
+			player.combat_enabled = false
+			player.cancel_transient_actions()
+			GameAudio.play_sfx(&"quicksand_sink")
+			GameAudio.set_music_ducked(true)
+			_travel_fade_out.call_deferred(_travel_generation)
 
 
 func _toggle_pause() -> void:
@@ -640,6 +760,10 @@ func _physics_process(delta: float) -> void:
 	# the oasis channel, then hits. A drink completed in this step is
 	# therefore applied (healing grants the normal immunity) before a bite
 	# in the same step is judged, exactly like a cure pickup.
+	# Package 5: the portal channel runs LAST, after the contact poll, so an
+	# accepted hit in this same step resets it first (shared pipeline:
+	# _try_contact_hit -> areas.interrupt_channel()) and can never be skipped
+	# by a travel committing in the same step.
 	if flow_state != Flow.PLAYING:
 		return
 	_collect_touching_cures()
@@ -647,6 +771,8 @@ func _physics_process(delta: float) -> void:
 		_advance_oasis_channel(delta)
 	if flow_state == Flow.PLAYING:
 		_poll_contact_hits()
+	if flow_state == Flow.PLAYING:
+		_advance_portal_channel(delta)
 
 
 func _process(delta: float) -> void:
@@ -690,6 +816,9 @@ func _process(delta: float) -> void:
 	director.advance(delta, elapsed_time)
 	hazards.advance(delta)
 	oases.advance(delta, elapsed_time)
+	# Package 5: discovery schedule, forming warnings and the global reuse
+	# cooldown (ACTIVE time only, like everything above).
+	_advance_areas(delta)
 	_update_infection_warning(delta)
 
 	# The director derives the endless difficulty level from active time
@@ -734,14 +863,19 @@ func _update_event_hud() -> void:
 			run_state.cures, run_state.get_capacity())
 	if blessings != null:
 		hud.update_blessing(blessings.describe_active(), blessings.get_ratio())
+	if areas != null and areas.model != null:
+		hud.update_portal(areas.get_hud_state(_portal_block_reason()))
 
 
 func _accepts_same_frame_events() -> bool:
-	# Kills and hazard requests are accepted while PLAYING, and in the two
-	# modal states a PLAYING physics step can enter mid-frame (UPGRADE and,
-	# since package 4, OASIS): a bullet that was already resolving in that
-	# step still lands. RESULT, PAUSED and TRANSITION reject them.
-	return flow_state == Flow.PLAYING or flow_state == Flow.UPGRADE or flow_state == Flow.OASIS
+	# Kills and hazard requests are accepted while PLAYING, and in the
+	# states a PLAYING physics step can enter mid-frame (UPGRADE, since
+	# package 4 OASIS, since package 5 AREA_TRAVEL): a bullet that was
+	# already resolving in that step still lands. RESULT, PAUSED and
+	# TRANSITION reject them. (During AREA_TRAVEL the actors are cleared at
+	# the swap, so only kills before it can arrive.)
+	return flow_state == Flow.PLAYING or flow_state == Flow.UPGRADE or flow_state == Flow.OASIS \
+		or flow_state == Flow.AREA_TRAVEL
 
 
 func _check_survival_victory() -> bool:
@@ -945,6 +1079,8 @@ func _try_contact_hit(enemy: Node3D) -> bool:
 		hazard_hits += 1
 	# Package 3: every ACCEPTED hit interrupts an oasis drink in progress.
 	oases.interrupt()
+	# Package 5: ... and a portal channel (the same shared pipeline).
+	areas.interrupt_channel()
 	if result == RunState.HIT_CURED:
 		# The bite still lands (sound and flash), but the carried cure
 		# removes the infection at once: heal cue and green flash.
@@ -1215,6 +1351,9 @@ func _spawn_cure(origin: Vector3, rescue: bool, guaranteed: bool = false, source
 	var lifetime := run_state.rules.rescue_cure_lifetime if rescue else run_state.rules.cure_pickup_lifetime
 	var pickup := CURE_PICKUP.new()
 	pickup.configure(lifetime, rescue, source)
+	# Package 5: every pickup belongs to the area it dropped in (see
+	# cure_pickup.gd AREA PRESENCE); the global caps above count all areas.
+	pickup.area_id = areas.get_current_id()
 	pickups.add_child(pickup)
 	pickup.global_position = _cure_drop_position(origin)
 	cure_drops += 1
@@ -1310,7 +1449,16 @@ func _update_event_locators() -> void:
 	if not camera.is_inside_tree():
 		hud.update_boss_locator(false, Vector2.ZERO)
 		hud.update_oasis_locator(false, Vector2.ZERO, -1.0)
+		hud.update_portal_locator(false, Vector2.ZERO, -1.0, "")
 		return
+	# Package 5: the current area's portal (direction + distance).
+	var portal_point: Variant = areas.get_portal_point()
+	if portal_point is Vector3:
+		var portal_label := areas.current.portal_label if areas.current != null else "PORTAL"
+		hud.update_portal_locator(true, camera.unproject_position((portal_point as Vector3) + Vector3.UP),
+			areas.get_distance_to_portal(), portal_label)
+	else:
+		hud.update_portal_locator(false, Vector2.ZERO, -1.0, "")
 	var boss_point: Variant = bosses.get_locator_point()
 	if boss_point is Vector3:
 		hud.update_boss_locator(true, camera.unproject_position(boss_point))
@@ -1334,6 +1482,9 @@ func _locator_target() -> Node3D:
 	var nearest: Node3D = null
 	var best := INF
 	for pickup in _live_cure_pickups():
+		# Package 5: hidden cures of another area are never pointed at.
+		if not pickup.present:
+			continue
 		var distance: float = (pickup.global_position - player.global_position).length_squared()
 		if distance < best:
 			best = distance
@@ -1510,6 +1661,264 @@ func _continue_after_level_up() -> void:
 	# UPGRADE -> PLAYING hides the modal, re-arms the player, restores the
 	# crosshair, un-ducks the music and unpauses (see _enter_flow).
 	_set_flow(Flow.PLAYING)
+
+
+# ----------------------------------------------------------- area travel --
+# Package 5. See AREA TRAVEL in the header for the contract and sequence.
+
+func _portal_block_reason() -> StringName:
+	# The arena-level blockers of every portal (the model adds forming,
+	# cooldown and failed destinations itself):
+	#   boss     a boss warning, fight or relocation is active (or a boss
+	#            still lives): finish it first; travel can never despawn it
+	#   victory  an eligible Survival win is due this frame: the win wins
+	if bosses.is_event_active() or bosses.is_boss_alive():
+		return AreaTravelModel.BLOCK_BOSS
+	if is_survival and bosses.survival_requirement_met(elapsed_time):
+		return AreaTravelModel.BLOCK_VICTORY
+	return AreaTravelModel.BLOCK_NONE
+
+
+func _advance_areas(delta: float) -> void:
+	# _process, PLAYING only: discovery, forming, cooldown, portal visuals.
+	var event: StringName = areas.advance(delta)
+	if event == AreaTravelModel.EVENT_DISCOVERED:
+		hud.show_toast("Quicksand is forming nearby... wait for it to settle")
+	elif event == AreaTravelModel.EVENT_PORTAL_OPEN:
+		hud.show_toast("The quicksand is open: stand in it to sink below")
+	areas.update_portal_visual(_portal_block_reason())
+
+
+func _advance_portal_channel(delta: float) -> void:
+	# Physics step, PLAYING only, AFTER the contact poll (see
+	# _physics_process). A completed channel commits a travel.
+	var event: StringName = areas.advance_channel(delta, _portal_block_reason())
+	if event == AreaTravelModel.EVENT_COMMIT:
+		_begin_area_travel()
+
+
+func _begin_area_travel() -> bool:
+	# REVALIDATION at commit time: same blockers again, the flow must allow
+	# AREA_TRAVEL and the destination must be a known area. Anything wrong
+	# drops the commit (the portal stays; nothing else changed).
+	var from_id := areas.get_current_id()
+	var target_id := areas.get_current_target()
+	var reason := _portal_block_reason()
+	if not can_enter_flow(Flow.AREA_TRAVEL) or not areas.model.can_commit(from_id, reason):
+		areas.model.cancel_commit()
+		travel_rejections += 1
+		return false
+	if areas.get_definition(target_id) == null:
+		# An unknown destination is a failed load without any visual change.
+		areas.model.cancel_commit()
+		areas.fail_travel(target_id)
+		travel_failures += 1
+		return false
+	_travel_generation += 1
+	_travel_target = target_id
+	_set_flow(Flow.AREA_TRAVEL)
+	return true
+
+
+func _travel_step_valid(generation: int) -> bool:
+	# Every deferred travel step / tween callback checks this first.
+	return is_inside_tree() and flow_state == Flow.AREA_TRAVEL and generation == _travel_generation
+
+
+func _travel_fade_out(generation: int) -> void:
+	if not _travel_step_valid(generation):
+		return
+	# Freeze everything (enemies, bullets, player physics) for the fade.
+	get_tree().paused = true
+	_run_travel_fade(1.0, _travel_swap.bind(generation))
+
+
+func _travel_swap(generation: int) -> void:
+	if not _travel_step_valid(generation):
+		return
+	_perform_area_swap(_travel_target)
+	_run_travel_fade(0.0, _travel_finish.bind(generation))
+
+
+func _travel_finish(generation: int) -> void:
+	if not _travel_step_valid(generation):
+		return
+	hud.set_travel_fade(0.0)
+	_update_hud()
+	if run_state.pending_level_ups > 0:
+		# Kills in the commit frame gained a level: open the upgrade modal
+		# straight away, the tree stays paused (no combat frame in between).
+		_set_flow(Flow.UPGRADE)
+	else:
+		# Unpauses, re-arms, restores the crosshair and un-ducks the music.
+		_set_flow(Flow.PLAYING)
+
+
+func _run_travel_fade(target_alpha: float, then: Callable) -> void:
+	# A tween that keeps running while the tree is paused (TWEEN_PAUSE_
+	# PROCESS), bound to THIS arena (freed with it). With travel_fade_seconds
+	# 0 the next step simply runs deferred.
+	_kill_travel_tween()
+	var seconds := maxf(0.0, travel_fade_seconds) if is_finite(travel_fade_seconds) else 0.0
+	if seconds <= 0.0:
+		hud.set_travel_fade(target_alpha)
+		then.call_deferred()
+		return
+	_travel_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_travel_tween.tween_method(Callable(hud, &"set_travel_fade"), float(hud.get_travel_fade()), target_alpha, seconds)
+	_travel_tween.tween_callback(then)
+
+
+func _kill_travel_tween() -> void:
+	if _travel_tween != null and _travel_tween.is_valid():
+		_travel_tween.kill()
+	_travel_tween = null
+
+
+func _perform_area_swap(target_id: StringName) -> bool:
+	# Step 3 of AREA TRAVEL. Returns true when the player is now in target_id.
+	var target := areas.get_definition(target_id)
+	var visual: Node3D = areas.instantiate_visual(target) if target != null else null
+	if visual == null:
+		# ROLLBACK: nothing was touched yet. Same area, visual, music,
+		# models and player position; the portal goes dormant (cooldown) and
+		# a non-home destination is closed for the run, so no retry spam and
+		# no softlock. The finish step returns to PLAYING / UPGRADE.
+		areas.fail_travel(target_id)
+		travel_failures += 1
+		hud.show_toast("The way is blocked - the sand collapsed")
+		return false
+	# Point of no return.
+	_clear_transient_actors()
+	var arrival := areas.compute_arrival(target)
+	# The player moves BEFORE the new visual enters the tree, so ground that
+	# follows the player (the desert tiles) lays itself out around it.
+	player.global_position = arrival
+	player.velocity = Vector3.ZERO
+	areas.activate(target, visual)
+	areas.complete_travel(target.id)
+	_apply_area_context(true)
+	director.relocate_carrier()
+	_carry_rescue_pickup(arrival)
+	# The ONLY run change: contact protection max(existing, 2 s).
+	run_state.grant_arrival_protection(areas.model.rules.arrival_protection_seconds)
+	spawn_points.update_positions(camera, player.global_position.y)
+	var cue := areas.get_music_cue()
+	if cue != &"":
+		GameAudio.play_music(cue, 0.6)
+	else:
+		GameAudio.stop_music(0.6)
+	GameAudio.play_sfx(&"area_arrival")
+	hud.show_toast(areas.get_display_name())
+	travels_completed += 1
+	_update_locator()
+	_update_hud()
+	return true
+
+
+func _apply_area_context(retarget_map: bool) -> void:
+	# Tell the long-lived systems about the CURRENT area. Never resets a
+	# model: the director keeps its SpawnBudget, the boss director its
+	# schedule, the oasis field its model (see each node's AREAS section).
+	if retarget_map:
+		director.set_map(areas.get_map())
+	director.set_area_bounds(areas.get_bounds(), AREA_SPAWN_MIN_PLAYER_DISTANCE)
+	bosses.set_area_context(areas.get_music_cue(), areas.get_bounds())
+	oases.set_area_presence(areas.is_oasis_allowed())
+	var current_id := areas.get_current_id()
+	for pickup in pickups.get_children():
+		if pickup.consumed:
+			continue
+		var tag: StringName = pickup.area_id
+		pickup.set_area_presence(tag == &"" or tag == current_id)
+
+
+func _clear_transient_actors() -> void:
+	# Removed WITHOUT death: no kill, XP, drop or puddle (remove_child +
+	# queue_free, exactly like distance cleanup). The marked rescue carrier
+	# is kept and relocated afterwards. Queued hazard requests go too.
+	var carrier: Node3D = director.get_marked_carrier()
+	for enemy in enemies.get_children():
+		if enemy == carrier:
+			continue
+		enemies.remove_child(enemy)
+		enemy.queue_free()
+		travel_enemies_cleared += 1
+	for bullet in bullets.get_children():
+		bullets.remove_child(bullet)
+		bullet.queue_free()
+		travel_bullets_cleared += 1
+	for effect in effects.get_children():
+		effects.remove_child(effect)
+		effect.queue_free()
+	hazards.clear_all()
+
+
+func _carry_rescue_pickup(arrival: Vector3) -> void:
+	# The rescue cure travels WITH the player (same node, same remaining
+	# lifetime, never duplicated), so an infected traveller is never
+	# stranded without it. Ordinary/boss cures stay hidden in their area.
+	if not _has_rescue_pickup():
+		return
+	rescue_pickup.area_id = areas.get_current_id()
+	rescue_pickup.global_position = areas.find_safe_point_near(arrival, RESCUE_CARRY_DISTANCE)
+	rescue_pickup.set_area_presence(true)
+	rescue_pickups_carried += 1
+
+
+# ------------------------------------------------- area debug / inspection --
+# Preview and validation hooks (package 5). They use the REAL pipeline and
+# the same blockers; they are not cheats for normal play (no input binds
+# them). The full debug arena is planned in docs/DEBUG_TEST_ARENA_PLAN.md.
+
+func get_area_id() -> StringName:
+	return areas.get_current_id()
+
+
+func debug_discover_portal_now() -> void:
+	# The next PLAYING frame on the surface places the quicksand (forming).
+	areas.debug_discover_now()
+
+
+func debug_open_portal_now() -> void:
+	# Skip the current portal's forming warning.
+	areas.debug_open_now()
+
+
+func debug_travel_now(ignore_cooldown: bool = false) -> bool:
+	# Starts the real travel through the current area's portal at once
+	# (PLAYING only). Places/opens the surface quicksand first if needed.
+	# Boss/victory blockers still apply; the cooldown only with the flag.
+	if flow_state != Flow.PLAYING:
+		return false
+	var id := areas.get_current_id()
+	if not areas.model.has_portal(id):
+		areas.debug_discover_now()
+		areas.advance(0.0001)
+	areas.debug_open_now()
+	if ignore_cooldown:
+		areas.model.cooldown_remaining = 0.0
+	if not areas.model.begin_forced_commit(id, _portal_block_reason()):
+		return false
+	return _begin_area_travel()
+
+
+func get_travel_snapshot() -> Dictionary:
+	# Plain data for tests and the planned debug inspector.
+	var data := areas.model.to_snapshot() if areas.model != null else {}
+	data["area"] = areas.get_current_id()
+	data["flow"] = flow_state
+	data["travels_completed"] = travels_completed
+	data["travel_failures"] = travel_failures
+	data["travel_rejections"] = travel_rejections
+	data["enemies_cleared"] = travel_enemies_cleared
+	data["bullets_cleared"] = travel_bullets_cleared
+	data["rescue_pickups_carried"] = rescue_pickups_carried
+	data["visuals_loaded"] = areas.visuals_loaded
+	data["visuals_freed"] = areas.visuals_freed
+	data["load_failures"] = areas.load_failures
+	data["area_root_children"] = areas.area_root_child_count()
+	return data
 
 
 func _finish_run(victory: bool) -> void:

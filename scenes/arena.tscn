@@ -1,8 +1,6 @@
 [gd_scene format=3 uid="uid://cp6tk1y1gyfir"]
 
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
-[ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/desert_ground.gd" id="2"]
-[ext_resource type="PackedScene" uid="uid://76xaqckagxwv" path="res://scenes/desert_tile.tscn" id="3"]
 [ext_resource type="Script" uid="uid://cj8b3u556y67l" path="res://scripts/arena.gd" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/game_over.tscn" id="5"]
 [ext_resource type="PackedScene" uid="uid://xaa5busxlbn1" path="res://scenes/run_hud.tscn" id="6"]
@@ -15,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/boss/boss_director.gd" id="12_bosses"]
 [ext_resource type="Script" path="res://scripts/oasis/oasis_field.gd" id="13_oases"]
 [ext_resource type="Script" path="res://scripts/oasis_reward_menu.gd" id="14_oasis_menu"]
+[ext_resource type="Script" path="res://scripts/areas/area_controller.gd" id="15_areas"]
 
 [node name="Arena" type="Node3D" unique_id=1106873797]
 script = ExtResource("4")
@@ -91,31 +90,10 @@ position = Vector3(20, 0.05, 9)
 metadata/screen_side = 3
 metadata/fraction = 0.75
 
-[node name="Sun" type="DirectionalLight3D" parent="." unique_id=401540720]
-transform = Transform3D(0.8660254, 0.40957603, -0.28678823, 0, 0.57357645, 0.81915206, 0.5, -0.7094065, 0.49673176, 0, 0, 0)
-shadow_enabled = true
+[node name="Areas" type="Node3D" parent="."]
+script = ExtResource("15_areas")
 
-[node name="DesertGround" type="Node3D" parent="." unique_id=860112978 node_paths=PackedStringArray("player")]
-script = ExtResource("2")
-player = NodePath("../Player")
-
-[node name="Tile1" parent="DesertGround" unique_id=1547186413 instance=ExtResource("3")]
-
-[node name="Tile2" parent="DesertGround" unique_id=1868195310 instance=ExtResource("3")]
-
-[node name="Tile3" parent="DesertGround" unique_id=476826207 instance=ExtResource("3")]
-
-[node name="Tile4" parent="DesertGround" unique_id=180504649 instance=ExtResource("3")]
-
-[node name="Tile5" parent="DesertGround" unique_id=1966648915 instance=ExtResource("3")]
-
-[node name="Tile6" parent="DesertGround" unique_id=292013551 instance=ExtResource("3")]
-
-[node name="Tile7" parent="DesertGround" unique_id=1829446443 instance=ExtResource("3")]
-
-[node name="Tile8" parent="DesertGround" unique_id=408374798 instance=ExtResource("3")]
-
-[node name="Tile9" parent="DesertGround" unique_id=1167595101 instance=ExtResource("3")]
+[node name="AreaRoot" type="Node3D" parent="Areas"]
 
 [node name="Enemies" type="Node3D" parent="." unique_id=469207128]
 

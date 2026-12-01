@@ -29,7 +29,13 @@ extends Node
 # Every SFX is rendered once in _ready() and cached as an AudioStreamWAV.
 # The music loops (16 s title, 57.6 s arena theme, 38.4 s boss theme added
 # in package 3, 21.3 s game-over loop) are rendered on WorkerThreadPool
-# threads so the first frame is not delayed. Startup prefetch renders them
+# threads so the first frame is not delayed. (Package 5 appends the 34.1 s
+# "Cistern Depths" loop, about 1.5 MB, LAST in the prefetch order, so the
+# order of the four older cues below is unchanged; the area cue is requested
+# through the same play_music() path on every area swap, and the boss
+# director's cached map cue follows the current area, so a boss-death
+# restore can never restart the music of an area the player has left.)
+# Startup prefetch renders them
 # ONE AT A TIME in SoundBank.MUSIC_CUES order (title, arena, boss, game
 # over), so at most one background render competes with the game and the
 # title is never queued behind a longer cue; a scene that asks for a cue

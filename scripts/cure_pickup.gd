@@ -48,6 +48,16 @@ var is_rescue := false
 var source: StringName = &"normal"
 # Set by consume(); a consumed pickup is never collected or counted again.
 var consumed := false
+# AREA PRESENCE (package 5). The arena tags every pickup with the area it
+# was dropped in. Pickups are global run objects (the cap of 4 and the
+# ordinary cap of 2 count ALL of them, and their lifetime keeps ageing in
+# every PLAYING frame), but only those of the CURRENT area are present:
+# visible and collectable. set_area_presence(false) hides the pickup and
+# makes is_touching() false at once (monitoring is switched off deferred as
+# well), so a hidden cure of another area can never be collected, shown or
+# pointed at. The carried rescue cure is re-tagged instead (see arena.gd).
+var area_id: StringName = &""
+var present := true
 var _visual: Node3D
 
 
@@ -129,9 +139,18 @@ func advance(delta: float) -> bool:
 func is_touching(body: Node3D) -> bool:
 	# Physics overlap with the player. A brand-new pickup reports nothing
 	# until the next physics step has updated its overlaps.
-	if consumed or body == null or not monitoring:
+	if consumed or not present or body == null or not monitoring:
 		return false
 	return overlaps_body(body)
+
+
+func set_area_presence(value: bool) -> void:
+	# Package 5 (see AREA PRESENCE). Visibility of the whole pickup (its
+	# blink animation only toggles a child) plus the overlap switch.
+	present = value
+	visible = value
+	if not consumed:
+		set_deferred("monitoring", value)
 
 
 func consume() -> void:

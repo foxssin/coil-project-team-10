@@ -109,14 +109,20 @@ func get_channel_ratio() -> float:
 	return clampf(channel_progress / maxf(rules.channel_seconds, 0.001), 0.0, 1.0)
 
 
-func advance(delta: float, elapsed: float) -> StringName:
+func advance(delta: float, elapsed: float, rolls_allowed: bool = true) -> StringName:
 	# One frame of ACTIVE play (Arena._process while PLAYING). Returns
 	# EVENT_APPEAR (the field must call appear() or decline_appear()),
 	# EVENT_EXPIRED or EVENT_NONE. A long frame performs at most one roll.
+	# Package 5: rolls_allowed = false (an area without oases, the cistern)
+	# stops IDLE eligibility from accumulating and rolling there, while an
+	# ACTIVE oasis keeps losing lifetime and a COOLDOWN keeps running: time
+	# passes everywhere, new oases only appear where they are allowed.
 	if not is_finite(delta) or delta <= 0.0 or appear_pending:
 		return EVENT_NONE
 	match state:
 		State.IDLE:
+			if not rolls_allowed:
+				return EVENT_NONE
 			if not is_finite(elapsed) or elapsed < rules.first_check_seconds:
 				return EVENT_NONE
 			# A hitch (debugger break, slow frame) credits at most MAX_STEP of

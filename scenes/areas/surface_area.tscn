@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/areas/surface_area.gd" id="1_surface"]
+[ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/desert_ground.gd" id="2_ground"]
+[ext_resource type="PackedScene" uid="uid://76xaqckagxwv" path="res://scenes/desert_tile.tscn" id="3_tile"]
+
+[node name="SurfaceArea" type="Node3D"]
+script = ExtResource("1_surface")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8660254, 0.40957603, -0.28678823, 0, 0.57357645, 0.81915206, 0.5, -0.7094065, 0.49673176, 0, 0, 0)
+shadow_enabled = true
+
+[node name="DesertGround" type="Node3D" parent="."]
+script = ExtResource("2_ground")
+
+[node name="Tile1" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile2" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile3" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile4" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile5" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile6" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile7" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile8" parent="DesertGround" instance=ExtResource("3_tile")]
+
+[node name="Tile9" parent="DesertGround" instance=ExtResource("3_tile")]

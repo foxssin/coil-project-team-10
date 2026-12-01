@@ -53,6 +53,15 @@ var model: OasisModel
 var site: Node3D = null
 var placement_rng := RandomNumberGenerator.new()
 var accepting := true
+# AREA PRESENCE (package 5). False while the player is in an area where
+# oases are not allowed (AreaDefinition.oasis_allowed, the cistern):
+#   - no new opportunity rolls and no eligible time there (OasisModel);
+#   - an existing site (and a drying one) is HIDDEN and inert: not active
+#     for the HUD/locator, no channel, no drink, no "dried up" hiss;
+#   - its 45 s lifetime and any cooldown keep running in PLAYING frames, so
+#     returning restores it only if it is still alive. Nothing about the
+#     one-use state or the eligibility counter is reset by travel.
+var present := true
 
 # Diagnostics for validation (never read by gameplay).
 var sites_created: int = 0
@@ -75,7 +84,18 @@ func configure(player: Node3D, seed_value: int = 0) -> void:
 
 
 func is_active() -> bool:
-	return model != null and model.is_active() and is_instance_valid(site)
+	return present and model != null and model.is_active() and is_instance_valid(site)
+
+
+func set_area_presence(value: bool) -> void:
+	# Package 5 (see AREA PRESENCE). Visibility of every site node follows.
+	present = value
+	for child in get_children():
+		(child as Node3D).visible = value
+	if not value and model != null:
+		# Leaving the area interrupts a drink in progress (never a pending
+		# reward choice: travel is impossible while one is open).
+		model.interrupt()
 
 
 func get_site_position() -> Variant:
@@ -108,7 +128,7 @@ func advance(delta: float, elapsed: float) -> StringName:
 	# One PLAYING frame. Returns the model event (for tests and the arena).
 	if not accepting or model == null:
 		return OasisModel.EVENT_NONE
-	var event := model.advance(delta, elapsed)
+	var event := model.advance(delta, elapsed, present)
 	if event == OasisModel.EVENT_APPEAR:
 		if _place_site():
 			model.appear()
@@ -188,7 +208,7 @@ func shutdown() -> void:
 
 func debug_spawn_now() -> bool:
 	# Validation hook: place an oasis immediately through the normal path.
-	if model == null or model.state != OasisModel.State.IDLE or not _place_site():
+	if model == null or not present or model.state != OasisModel.State.IDLE or not _place_site():
 		return false
 	model.appear()
 	return true
@@ -221,8 +241,10 @@ func _dry_current(after_use: bool) -> void:
 	_drying.append(site)
 	site = null
 	# A used oasis is announced by the arena's oasis_heal chime; only an
-	# untouched one that runs out gets the falling "dried up" hiss.
-	if not after_use:
+	# untouched one that runs out gets the falling "dried up" hiss (and only
+	# where the player can see it: a hidden oasis of another area dries up
+	# silently, package 5).
+	if not after_use and present:
 		GameAudio.play_sfx(&"oasis_dry")
 
 

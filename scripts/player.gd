@@ -442,6 +442,30 @@ func request_dash(direction: Vector3) -> bool:
 	return true
 
 
+func cancel_transient_actions() -> void:
+	# Package 5 (area travel): called by the arena the moment a travel is
+	# committed. Things that would otherwise CONTINUE into the new area are
+	# cancelled; everything that belongs to the run is PRESERVED.
+	#   cancelled  the pending Double Blast volley (an old shot must never
+	#              appear in, or hit anything of, the new area), the delayed
+	#              pump cue, a running Sand Step dash/grace (the physical move)
+	#              and the current velocity
+	#   preserved  shot_cooldown, dash_cooldown_remaining, ranks, the
+	#              Whirlwind swing counter, blessing multipliers, RNG
+	# Ending the dash goes through _set_move_phase(), so the normal
+	# contact_protection_ended signal fires; the arena ignores it outside
+	# PLAYING, and the arrival protection covers the first seconds anyway.
+	pending_volley = null
+	pending_volley_direction = Vector3.ZERO
+	pending_volley_remaining = -1.0
+	follow_up_remaining = -1.0
+	if move_phase != MovePhase.NORMAL:
+		_set_move_phase(MovePhase.NORMAL)
+	dash_direction = Vector3.ZERO
+	dash_speed = 0.0
+	velocity = Vector3.ZERO
+
+
 func _end_dash() -> void:
 	# Called when the dash distance is used up (or its safety timer ends).
 	if move_phase == MovePhase.DASHING:

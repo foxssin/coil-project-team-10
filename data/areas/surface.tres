@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="AreaDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/area_definition.gd" id="1_area"]
+
+[resource]
+script = ExtResource("1_area")
+id = &"surface"
+display_name = "The Desert Dunes"
+visual_scene_path = "res://scenes/areas/surface_area.tscn"
+music_cue = &""
+bounded = false
+bounds = Rect2(0, 0, 0, 0)
+floor_y = 0.0
+oasis_allowed = true
+portal_fixed = false
+portal_point = Vector3(0, 0, 0)
+portal_target = &"cistern"
+portal_style = &"quicksand"
+portal_label = "QUICKSAND"
+has_arrival_point = false
+arrival_point = Vector3(0, 0, 0)

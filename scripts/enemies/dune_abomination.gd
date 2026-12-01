@@ -108,6 +108,14 @@ var pattern_streak: int = 0
 var relocation_pending := false
 # Test hook: -1 uses the real camera, 0 forces "off screen", 1 "on screen".
 var screen_check_override: int = -1
+# BOUNDED ROOMS (package 5). The BossDirector passes the area's walls
+# (empty rect = the endless desert). On WINDUP entry of a CHARGE the sprint
+# length is SNAPSHOTTED as min(pattern distance, free distance to the wall
+# minus the body radius), so the marked lane ends exactly where the body
+# will stop instead of promising a path through the wall. Unbounded areas
+# keep the full pattern distance (package 3 behaviour unchanged).
+var arena_bounds: Rect2 = Rect2()
+var charge_distance_snapshot: float = -1.0
 
 # Diagnostics for validation (never read by gameplay).
 var state_history: Array[int] = [BossState.EMERGE]
@@ -209,6 +217,18 @@ func get_phase_text() -> String:
 func _is_despawn_exempt() -> bool:
 	# The boss never vanishes through distance cleanup; it relocates instead.
 	return true
+
+
+func set_arena_bounds(bounds: Rect2) -> void:
+	# Package 5 (see BOUNDED ROOMS).
+	arena_bounds = bounds
+
+
+func get_charge_distance() -> float:
+	# The sprint length of the CURRENT charge (snapshot), else the pattern's.
+	if charge_distance_snapshot >= 0.0:
+		return charge_distance_snapshot
+	return active_pattern.charge_distance if active_pattern != null else 0.0
 
 
 # -------------------------------------------------------------- behavior --
@@ -341,6 +361,12 @@ func _start_windup(pattern: BossAttackPattern, to_player: Vector3) -> void:
 	aim_direction = direction.normalized()
 	facing = aim_direction
 	charge_travelled = 0.0
+	charge_distance_snapshot = -1.0
+	if pattern.kind == BossAttackPattern.Kind.CHARGE:
+		# Package 5: end the lane at the wall (see BOUNDED ROOMS).
+		var free_distance := AreaBounds.distance_to_wall(arena_bounds, aim_origin, aim_direction)
+		var body_radius := definition.radius if definition != null else 0.45
+		charge_distance_snapshot = clampf(free_distance - body_radius - 0.1, 0.0, pattern.charge_distance)
 	pulse_positions.clear()
 	if pattern.id == last_pattern_id:
 		pattern_streak += 1
@@ -370,7 +396,7 @@ func _attack_velocity(delta: float) -> Vector3:
 	if active_pattern.kind == BossAttackPattern.Kind.CHARGE:
 		# Straight along the snapshot; the final step is shortened so the
 		# sprint covers exactly charge_distance (never past the lane).
-		var remaining := maxf(0.0, active_pattern.charge_distance - charge_travelled)
+		var remaining := maxf(0.0, get_charge_distance() - charge_travelled)
 		var speed := active_pattern.charge_speed
 		if delta > 0.0:
 			speed = minf(speed, remaining / delta)
@@ -387,7 +413,7 @@ func _after_move(_delta: float) -> void:
 	# charge_distance even if something slowed the body) and body facing.
 	if state == BossState.ATTACK and active_pattern != null \
 			and active_pattern.kind == BossAttackPattern.Kind.CHARGE:
-		if charge_travelled >= active_pattern.charge_distance - 0.001 or is_on_wall() \
+		if charge_travelled >= get_charge_distance() - 0.001 or is_on_wall() \
 				or state_time >= active_pattern.get_charge_seconds() + CHARGE_TIME_MARGIN:
 			_set_state(BossState.RECOVERY)
 	_face(facing)
@@ -418,6 +444,7 @@ func _set_state(next: BossState) -> void:
 				cooldown_remaining = maxf(cooldown_remaining, boss.first_attack_delay)
 				_update_rise_visual(1.0)
 			active_pattern = null
+			charge_distance_snapshot = -1.0
 			far_time = 0.0
 			_hide_lane()
 			_reset_pose()
@@ -766,7 +793,7 @@ func get_player_radius() -> float:
 func get_lane_length() -> float:
 	if active_pattern == null:
 		return 0.0
-	return active_pattern.charge_distance + 2.0 * get_lane_half_width()
+	return get_charge_distance() + 2.0 * get_lane_half_width()
 
 
 func _show_lane() -> void:
@@ -778,7 +805,7 @@ func _show_lane() -> void:
 	(lane_fill.mesh as BoxMesh).size = Vector3(width * 0.6, 0.035, length)
 	# Centre: halfway along the sprint. Local -Z points along the sprint, so
 	# the start (behind the boss's back edge) is at local z = +length / 2.
-	var center := aim_origin + aim_direction * (active_pattern.charge_distance * 0.5)
+	var center := aim_origin + aim_direction * (get_charge_distance() * 0.5)
 	var ground_y := player.global_position.y if is_instance_valid(player) else aim_origin.y
 	lane.global_position = Vector3(center.x, ground_y + 0.07, center.z)
 	lane.global_rotation = Vector3(0.0, atan2(-aim_direction.x, -aim_direction.z), 0.0)

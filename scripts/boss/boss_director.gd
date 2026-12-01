@@ -57,6 +57,19 @@ extends Node3D
 #     cleanup, the rescue carrier or cap replacement (SpawnDirector);
 #   - one marker node, reused for every warning; no per-frame allocations;
 #   - music_history and spawn diagnostics are capped.
+#
+# AREAS (package 5)
+# This node survives area travel with its schedule, stage, RNG and pending
+# state untouched. Travel is impossible while an event is active (warning,
+# fight or relocation), so a boss is never despawned by a transfer. The
+# arena calls set_area_context(music_cue, bounds) after every swap:
+#   - the cached map cue becomes the AREA cue, so a pending boss-death music
+#     restore can only ever request the music of the area the player is in;
+#   - in a bounded room every warning point, (re-)emergence point and the
+#     boss's charge lane stay inside the walls (AreaBounds). A future event
+#     can therefore start inside the cistern with the same boss and fair
+#     geometry: the charge lane ends at the wall instead of promising a path
+#     the body cannot run.
 # ---------------------------------------------------------------------------
 
 signal boss_spawned(boss: Node3D)
@@ -102,6 +115,8 @@ var _camera: Camera3D
 var _spawn_director: Node
 var _hazards: Node
 var _map_music_cue: StringName = &""
+# Package 5: empty rect = unbounded (see AREAS).
+var placement_bounds: Rect2 = Rect2()
 var _music_restore_pending := false
 var _boss_left_tree := false
 var _elapsed: float = 0.0
@@ -128,6 +143,22 @@ func configure(player: Node3D, camera: Camera3D, spawn_director: Node, hazards: 
 	else:
 		placement_rng.randomize()
 	_build_marker()
+
+
+func set_area_context(map_music_cue: StringName, bounds: Rect2) -> void:
+	# Package 5 (see AREAS). Never touches the schedule, stage or RNG.
+	_map_music_cue = map_music_cue
+	placement_bounds = bounds
+	if _boss_valid() and current_boss.has_method("set_arena_bounds"):
+		current_boss.set_arena_bounds(bounds)
+
+
+func get_map_music_cue() -> StringName:
+	return _map_music_cue
+
+
+func is_music_restore_pending() -> bool:
+	return _music_restore_pending
 
 
 # ------------------------------------------------------------------ queries --
@@ -230,6 +261,12 @@ func _begin_warning(seconds: float, relocation: bool) -> void:
 
 func _finish_warning() -> void:
 	var point := safe_emerge_point(warning_point)
+	if not is_fair_emerge_point(point):
+		# Package 5: a bounded room offered no inside point at least
+		# min_emerge_distance away this frame (only possible in a malformed,
+		# tiny room). Never emerge closer: keep the warning and retry.
+		spawn_retries += 1
+		return
 	if warning_is_relocation:
 		if _boss_valid() and current_boss.emerge_at(point):
 			relocations_completed += 1
@@ -259,6 +296,8 @@ func _finish_warning() -> void:
 		return
 	current_boss = enemy
 	_boss_left_tree = false
+	if enemy.has_method("set_arena_bounds"):
+		enemy.set_arena_bounds(placement_bounds)
 	if enemy.has_signal("relocation_requested"):
 		enemy.relocation_requested.connect(_on_relocation_requested)
 	enemy.tree_exiting.connect(_on_boss_tree_exiting.bind(enemy), CONNECT_ONE_SHOT)
@@ -279,15 +318,61 @@ func safe_emerge_point(point: Vector3) -> Vector3:
 		if offset.length_squared() < 0.0001:
 			offset = Vector3(0.0, 0.0, 1.0)
 		offset = offset.normalized() * boss.min_emerge_distance
-	return Vector3(feet.x + offset.x, feet.y, feet.z + offset.z)
+	var result := Vector3(feet.x + offset.x, feet.y, feet.z + offset.z)
+	if AreaBounds.is_bounded(placement_bounds):
+		# Package 5: inside the walls (body radius + margin) AND still at
+		# least min_emerge_distance from the player; if pushing out left the
+		# room, take the first inside point on that ring (always exists in a
+		# 96 x 72 m room), else the farthest inside point.
+		# Only rings of AT LEAST the minimum radius are searched (never the
+		# reduced radii of best_ring_point), then the farthest inside point;
+		# is_fair_emerge_point() rejects anything that is still too close.
+		var margin := _boss_wall_margin()
+		if not AreaBounds.contains(placement_bounds, result, margin):
+			var start := atan2(offset.z, offset.x)
+			var found: Variant = null
+			for ring_scale in [1.0, 1.25, 1.5, 2.0]:
+				found = AreaBounds.ring_point(placement_bounds, feet, boss.min_emerge_distance * float(ring_scale), margin, start)
+				if found is Vector3:
+					break
+			if found is Vector3:
+				result = found
+			else:
+				result = AreaBounds.farthest_inside_point(placement_bounds, feet, margin)
+			result.y = feet.y
+	return result
+
+
+func is_fair_emerge_point(point: Vector3) -> bool:
+	# Inside the walls (when bounded) AND at least min_emerge_distance from
+	# the player's current position. Always true for the endless desert.
+	if not is_instance_valid(_player) or not AreaBounds.is_bounded(placement_bounds):
+		return true
+	var feet := _player.global_position
+	var distance := Vector2(point.x - feet.x, point.z - feet.z).length()
+	return distance >= boss.min_emerge_distance - 0.001 \
+		and AreaBounds.contains(placement_bounds, point, _boss_wall_margin() - 0.001)
 
 
 func _choose_point() -> Vector3:
 	# A fixed point arrival_distance from the player in a random direction.
+	# Package 5: in a bounded room the same single random angle is the start
+	# of a bounded ring search for a point inside the walls.
 	var feet := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
 	var angle := placement_rng.randf() * TAU
 	var offset := Vector3(cos(angle), 0.0, sin(angle)) * boss.arrival_distance
+	if AreaBounds.is_bounded(placement_bounds):
+		var inside := AreaBounds.best_ring_point(placement_bounds, feet, boss.arrival_distance, _boss_wall_margin(), angle)
+		return Vector3(inside.x, feet.y, inside.z)
 	return Vector3(feet.x + offset.x, feet.y, feet.z + offset.z)
+
+
+func _boss_wall_margin() -> float:
+	# The boss body radius plus one metre of air to the wall.
+	var radius := 1.1
+	if boss != null and boss.enemy != null:
+		radius = boss.enemy.radius
+	return radius + 1.0
 
 
 func _on_relocation_requested(boss_node: Node3D) -> void:

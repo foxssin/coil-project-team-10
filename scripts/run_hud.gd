@@ -93,10 +93,31 @@ const BLESSING_COLOR := Color(1.0, 0.83, 0.42)
 var blessing_label: Label
 var blessing_progress: ProgressBar
 
+# ---------------------------------------------------------------------------
+# PACKAGE 5: QUICKSAND / AREA PORTAL AND TRAVEL FADE
+# portal_label     side-panel line for the current area's portal: forming
+#                  countdown, distance + "stand in it 1.5s", sinking %,
+#                  "settling (24s)", "FINISH THE BOSS FIRST" ...
+# portal_progress  the channel bar (only while standing inside)
+# portal_locator   one more cure_locator.gd edge arrow ("QUICKSAND 11m",
+#                  "RETURN 30m") while the portal is off-screen
+# travel_fade      a full-screen black ColorRect the arena fades in and out
+#                  during a travel (mouse ignored; alpha 0 = invisible)
+# The arena sends plain data (AreaController.get_hud_state); hidden under a
+# result by hide_event_widgets().
+# ---------------------------------------------------------------------------
+const PORTAL_COLOR := Color(1.0, 0.75, 0.32)
+const PORTAL_STATE_FORMING := 1
+var portal_label: Label
+var portal_progress: ProgressBar
+var portal_locator: Control
+var travel_fade: ColorRect
+
 
 func _ready() -> void:
 	_build_event_widgets()
 	_build_blessing_widgets()
+	_build_portal_widgets()
 
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
@@ -288,6 +309,71 @@ func update_blessing(text: String, ratio: float) -> void:
 	blessing_progress.value = clampf(ratio, 0.0, 1.0)
 
 
+func update_portal(state: Dictionary) -> void:
+	# Package 5 (see QUICKSAND / AREA PORTAL). state from
+	# AreaController.get_hud_state(); block reasons are the
+	# AreaTravelModel.BLOCK_* names (plain StringNames, no class load).
+	if portal_label == null:
+		return
+	var shown := bool(state.get("visible", false))
+	portal_label.visible = shown
+	var inside := bool(state.get("inside", false))
+	var block := StringName(state.get("block", &""))
+	var channelling := shown and inside and block == &""
+	portal_progress.visible = channelling
+	if not shown:
+		return
+	var label := String(state.get("label", "PORTAL"))
+	var target := String(state.get("target_name", ""))
+	var distance := roundi(maxf(0.0, float(state.get("distance", 0.0))))
+	var text := ""
+	var urgent := false
+	if int(state.get("state", 0)) == PORTAL_STATE_FORMING:
+		text = "%s FORMING %.1fs - not safe to enter yet (%dm)" % [label, maxf(0.0, float(state.get("forming_remaining", 0.0))), distance]
+		urgent = true
+	elif block == &"boss":
+		text = "%s %dm: FINISH THE BOSS FIRST" % [label, distance]
+		urgent = true
+	elif block == &"victory":
+		text = "%s %dm: victory is at hand" % [label, distance]
+	elif block == &"failed":
+		text = "%s %dm: the way is collapsed" % [label, distance]
+	elif block == &"cooldown":
+		text = "%s %dm: settling (%ds)" % [label, distance, ceili(float(state.get("cooldown", 0.0)))]
+	elif channelling:
+		var ratio := clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
+		text = "Sinking towards %s... %d%%" % [target, roundi(ratio * 100.0)] if label == "QUICKSAND" \
+			else "Climbing towards %s... %d%%" % [target, roundi(ratio * 100.0)]
+		portal_progress.value = ratio
+	else:
+		text = "%s %dm - stand in it 1.5s to travel to %s" % [label, distance, target]
+	if portal_label.text != text:
+		portal_label.text = text
+	portal_label.add_theme_color_override("font_color", URGENT_COLOR if urgent else PORTAL_COLOR)
+
+
+func update_portal_locator(active: bool, screen_position: Vector2, distance: float, label: String) -> void:
+	if portal_locator == null:
+		return
+	if active:
+		var text := "%s %dm" % [label, roundi(maxf(0.0, distance))]
+		if portal_locator.label_text != text:
+			portal_locator.label_text = text
+	portal_locator.set_target(active, screen_position)
+
+
+func set_travel_fade(alpha: float) -> void:
+	# 0 = invisible, 1 = black. Called by the arena's travel tween.
+	if travel_fade == null:
+		return
+	travel_fade.color.a = clampf(alpha, 0.0, 1.0)
+	travel_fade.visible = travel_fade.color.a > 0.001
+
+
+func get_travel_fade() -> float:
+	return travel_fade.color.a if travel_fade != null else 0.0
+
+
 func update_boss_locator(active: bool, screen_position: Vector2) -> void:
 	boss_locator.set_target(active, screen_position)
 
@@ -330,6 +416,12 @@ func hide_event_widgets() -> void:
 	toast_label.visible = false
 	boss_locator.set_target(false, Vector2.ZERO)
 	oasis_locator.set_target(false, Vector2.ZERO)
+	# Package 5: the portal line/arrow and any travel fade.
+	if portal_label != null:
+		portal_label.visible = false
+		portal_progress.visible = false
+		portal_locator.set_target(false, Vector2.ZERO)
+		set_travel_fade(0.0)
 
 
 func _build_event_widgets() -> void:
@@ -410,6 +502,28 @@ func _build_blessing_widgets() -> void:
 	blessing_progress = _make_bar(BLESSING_COLOR, 6.0)
 	box.add_child(blessing_progress)
 	box.move_child(blessing_progress, blessing_label.get_index() + 1)
+
+
+func _build_portal_widgets() -> void:
+	# Below the blessing bar (package 5), same 220 px wrapped width.
+	var box := kills_label.get_parent()
+	portal_label = _make_label(16, PORTAL_COLOR)
+	portal_label.custom_minimum_size.x = 220.0
+	portal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(portal_label)
+	box.move_child(portal_label, blessing_progress.get_index() + 1)
+	portal_progress = _make_bar(PORTAL_COLOR, 8.0)
+	box.add_child(portal_progress)
+	box.move_child(portal_progress, portal_label.get_index() + 1)
+	portal_locator = _make_locator(PORTAL_COLOR, "QUICKSAND")
+	# The fade overlay sits above every HUD widget (added last).
+	travel_fade = ColorRect.new()
+	travel_fade.name = "TravelFade"
+	travel_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	travel_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	travel_fade.color = Color(0.0, 0.0, 0.0, 0.0)
+	travel_fade.visible = false
+	add_child(travel_fade)
 
 
 func _make_label(font_size: int, color: Color) -> Label:

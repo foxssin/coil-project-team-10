@@ -64,7 +64,8 @@ func present(player: Node, offers: Array[StringName], reached_level: int, choice
 		milestone_label.text += "\n%d more level-up choice%s waiting." % [choices_waiting, "" if choices_waiting == 1 else "s"]
 	if offer_ids.size() < choices.size():
 		milestone_label.text += "\nOnly %d upgrade(s) left to offer." % offer_ids.size()
-	var first_available: Button
+	# No focus target exists until the first enabled offer has been found.
+	var first_available: Button = null
 	for index in range(choices.size()):
 		var button := choices[index]
 		if index >= offer_ids.size():

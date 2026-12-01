@@ -23,8 +23,8 @@ var commands := 0
 var rejections := 0
 
 
-func _init(arena: Node3D) -> void:
-	_owner = weakref(arena)
+func _init(owner_arena: Node3D) -> void:
+	_owner = weakref(owner_arena)
 
 
 func arena() -> Node3D:

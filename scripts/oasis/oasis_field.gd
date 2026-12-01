@@ -99,7 +99,12 @@ func set_area_presence(value: bool) -> void:
 
 
 func get_site_position() -> Variant:
-	return site.global_position if is_active() and site.is_inside_tree() else null
+	# Absence is represented by null, while an active site returns Vector3.
+	# Separate returns preserve this Variant contract without mixing the two
+	# incompatible branch types in a ternary expression.
+	if is_active() and site.is_inside_tree():
+		return site.global_position
+	return null
 
 
 func get_channel_ratio() -> float:

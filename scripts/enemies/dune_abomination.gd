@@ -136,10 +136,10 @@ var lane_fill_material: StandardMaterial3D
 var _body_height: float = 3.0
 
 
-func configure_boss(definition: BossDefinition, stage_value: int) -> void:
+func configure_boss(boss_definition: BossDefinition, stage_value: int) -> void:
 	# Called by BossDirector BEFORE add_child() (through the SpawnDirector's
 	# "setup" hook). Works on a sanitized copy; the shared data is read-only.
-	boss = (definition if definition != null else BossDefinition.new()).sanitized()
+	boss = (boss_definition if boss_definition != null else BossDefinition.new()).sanitized()
 	stage = maxi(1, stage_value)
 	recovery_scale = boss.stage_recovery_scale(stage)
 	add_to_group(BOSS_GROUP)

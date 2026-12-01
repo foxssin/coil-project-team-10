@@ -96,7 +96,8 @@ func _start_game() -> void:
 	# Persist only the selected mode in the autoload before replacing this
 	# scene. A new arena creates its own fresh timer, score and difficulty.
 	# Restart reads the same mode; Back to Title restores it in the dropdown.
-	RunSession.selected_mode = mode_selector.get_selected_id()
+	# Option IDs match RunSession.Mode; explicitly convert the UI's integer.
+	RunSession.selected_mode = mode_selector.get_selected_id() as RunSession.Mode
 	# The confirm blip is played by the autoload, so it keeps sounding
 	# after this scene is freed by the transition below.
 	GameAudio.play_sfx(&"ui_confirm")

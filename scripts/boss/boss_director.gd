@@ -288,7 +288,7 @@ func _finish_warning() -> void:
 		"health_multiplier": boss.stage_health_multiplier(stage),
 		"elite": false,
 		"xp_reward": boss.stage_xp(stage),
-		"setup": func(enemy: Node3D) -> void: enemy.configure_boss(definition, stage),
+		"setup": func(spawned_boss: Node3D) -> void: spawned_boss.configure_boss(definition, stage),
 	}
 	var enemy: Node3D = _spawn_director.spawn_definition(boss.enemy, modifiers, point)
 	if enemy == null:

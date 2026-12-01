@@ -152,7 +152,7 @@ func _behavior_velocity(delta: float, to_player: Vector3) -> Vector3:
 	return Vector3.ZERO
 
 
-func _after_move(delta: float) -> void:
+func _after_move(_delta: float) -> void:
 	# Charge bookkeeping and facing. The travelled distance is the nominal
 	# sprint (speed x time, shortened on the last step), so the path length
 	# is bounded by charge_distance even if something slows the body down.

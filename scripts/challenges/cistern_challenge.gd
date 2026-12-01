@@ -5,7 +5,8 @@ extends Node
 # Arena, not by an area visual: area swaps can never reset progress or rewards.
 #
 # INTRO -> WAVE -> REST -> WAVE -> REST -> WAVE -> COMPLETE.
-# Return is sealed in every state before COMPLETE, including the arrival fade.
+# Return is sealed during INTRO/WAVE/REST, including the arrival fade. Invalid
+# authoring data takes the separate ABORTED exit: no trial reward, Return open.
 # Only Arena's PLAYING callback advances us. Pause, upgrades, result screens
 # and travel therefore freeze every countdown and spawn batch automatically.
 #
@@ -27,9 +28,13 @@ extends Node
 # the pickup available on the ground. Re-entering never grants it again.
 # ---------------------------------------------------------------------------
 
-enum Phase { IDLE, INTRO, WAVE, REST, COMPLETE }
+enum Phase { IDLE, INTRO, WAVE, REST, COMPLETE, ABORTED }
 const INTRO_SECONDS := 3.0
 const REST_SECONDS := 3.0
+# Defensive authoring limits prevent malformed data from allocating an
+# unbounded queue. These do not change the shipped 3 waves / 34 enemies.
+const MAX_WAVES := 12
+const MAX_WAVE_ENEMIES := 120
 const WAVES := [
 	[{"id": "walker", "count": 10}, {"id": "runner", "count": 4}],
 	[{"id": "runner", "count": 6}, {"id": "jackal", "count": 3}, {"id": "tank", "count": 2}],
@@ -44,6 +49,10 @@ var replacements := 0
 var reward_claims := 0
 var reward_xp := 0
 var reward_pickup: WeakRef
+# Private per-run recipe copy: validation and live rechecks never modify the
+# shared default table. It also lets a fixture exercise invalid authoring data.
+var wave_plan: Array = WAVES.duplicate(true)
+var configuration_error := ""
 var _arena: Node3D
 var _pending: Array[Dictionary] = []
 var _live: Dictionary = {}
@@ -81,15 +90,21 @@ func on_area_entered() -> void:
 		_banner.hide()
 		return
 	if phase == Phase.IDLE:
+		_saved_spawning = bool(_arena.get("director").get("spawning_enabled"))
+		# Validate BEFORE sealing or starting a wave. A missing/renamed asset
+		# must not leave the player permanently trapped below the desert.
+		var problem := _validate_plan()
+		if not problem.is_empty():
+			_abort(problem)
+			return
 		phase = Phase.INTRO
 		remaining = INTRO_SECONDS
-		_saved_spawning = bool(_arena.get("director").get("spawning_enabled"))
 		_arena.get("director").set("spawning_enabled", false)
 	_refresh_banner()
 
 
 func blocks_return() -> bool:
-	return _arena.call("get_area_id") == &"cistern" and phase != Phase.COMPLETE
+	return _arena.call("get_area_id") == &"cistern" and phase not in [Phase.COMPLETE, Phase.ABORTED]
 
 
 func allows_boss_advance() -> bool:
@@ -104,7 +119,7 @@ func advance(delta: float) -> void:
 		return
 	if phase == Phase.IDLE:
 		on_area_entered()
-	if phase == Phase.COMPLETE:
+	if phase in [Phase.COMPLETE, Phase.ABORTED]:
 		_complete_seconds = maxf(0.0, _complete_seconds - delta)
 		_refresh_banner()
 		return
@@ -119,8 +134,12 @@ func advance(delta: float) -> void:
 	elif phase == Phase.WAVE:
 		_requeue_missing()
 		_spawn_batch()
+		# _spawn_batch can abort after a resource disappears mid-run. An
+		# emptied queue in that state is NOT a cleared wave or a paid reward.
+		if phase != Phase.WAVE:
+			return
 		if _pending.is_empty() and _live.is_empty():
-			if wave >= WAVES.size():
+			if wave >= wave_plan.size():
 				_complete()
 			else:
 				phase = Phase.REST
@@ -129,9 +148,17 @@ func advance(delta: float) -> void:
 
 
 func _start_wave() -> void:
+	# Recheck in case live authoring changed the next wave after arrival.
+	if wave >= wave_plan.size():
+		_abort("Wave plan changed during the encounter.")
+		return
+	var problem := _validate_wave(wave_plan[wave])
+	if not problem.is_empty():
+		_abort(problem)
+		return
 	wave += 1
 	phase = Phase.WAVE
-	for recipe in WAVES[wave - 1]:
+	for recipe in wave_plan[wave - 1]:
 		for index in range(int(recipe.count)):
 			_pending.append({"id": recipe.id, "elite": bool(recipe.get("elite", false))})
 
@@ -144,6 +171,12 @@ func _spawn_batch() -> void:
 		if _pending.is_empty():
 			break
 		var recipe: Dictionary = _pending[0]
+		# A cached Resource can outlive a file rename. Check the path before
+		# every load and before reading xp_reward, even after initial validation.
+		var problem := _enemy_problem(recipe.id)
+		if not problem.is_empty():
+			_abort(problem)
+			return
 		var definition: EnemyDefinition = load("res://data/enemies/%s.tres" % recipe.id)
 		var elite: bool = recipe.elite
 		var health := budget.health_multiplier(elapsed) * (budget.rules.elite_health_multiplier if elite else 1.0)
@@ -176,6 +209,8 @@ func _requeue_missing() -> void:
 
 
 func _complete() -> void:
+	if phase != Phase.WAVE:
+		return
 	# Set terminal state BEFORE opening the paused upgrade modal, so a late
 	# callback, return trip or additional kill cannot duplicate the reward.
 	phase = Phase.COMPLETE
@@ -200,22 +235,97 @@ func _complete() -> void:
 
 
 func _refresh_banner() -> void:
-	_banner.visible = _arena.call("get_area_id") == &"cistern" and not _arena.get("run_state").get("expired") and not _arena.get("bosses").call("is_event_active") and phase != Phase.IDLE and (phase != Phase.COMPLETE or _complete_seconds > 0.0)
+	_banner.visible = _arena.call("get_area_id") == &"cistern" and not _arena.get("run_state").get("expired") and not _arena.get("bosses").call("is_event_active") and phase != Phase.IDLE and (phase not in [Phase.COMPLETE, Phase.ABORTED] or _complete_seconds > 0.0)
 	match phase:
 		Phase.INTRO:
-			_banner.text = "CISTERN TRIAL - 3 waves - Return sealed\nBegins in %ds" % ceili(remaining)
+			_banner.text = "CISTERN TRIAL - %d waves - Return sealed\nBegins in %ds" % [wave_plan.size(), ceili(remaining)]
 		Phase.REST:
-			_banner.text = "CISTERN TRIAL - Wave %d/3 cleared\nNext wave in %ds" % [wave, ceili(remaining)]
+			_banner.text = "CISTERN TRIAL - Wave %d/%d cleared\nNext wave in %ds" % [wave, wave_plan.size(), ceili(remaining)]
 		Phase.WAVE:
-			_banner.text = "CISTERN TRIAL - Wave %d/3 - %d remaining" % [wave, _pending.size() + _live.size()]
+			_banner.text = "CISTERN TRIAL - Wave %d/%d - %d remaining" % [wave, wave_plan.size(), _pending.size() + _live.size()]
 		Phase.COMPLETE:
 			_banner.text = "CISTERN CLEARED - Return unlocked"
+		Phase.ABORTED:
+			_banner.text = "CISTERN TRIAL UNAVAILABLE - Return unlocked"
 
 
 func snapshot() -> Dictionary:
 	return {"phase": phase, "wave": wave, "remaining": remaining,
 		"pending": _pending.size(), "alive": _live.size(), "defeated": defeated,
-		"replacements": replacements, "reward_claims": reward_claims, "reward_xp": reward_xp}
+		"replacements": replacements, "reward_claims": reward_claims, "reward_xp": reward_xp,
+		"configuration_error": configuration_error}
+
+
+func _validate_plan() -> String:
+	if wave_plan.is_empty() or wave_plan.size() > MAX_WAVES:
+		return "Expected 1..%d waves." % MAX_WAVES
+	for entries in wave_plan:
+		var problem := _validate_wave(entries)
+		if not problem.is_empty():
+			return problem
+	return ""
+
+
+func _validate_wave(entries: Variant) -> String:
+	# Bound iteration and expansion before range(count) allocates the queue.
+	if not entries is Array or entries.is_empty() or entries.size() > MAX_WAVE_ENEMIES:
+		return "A wave must contain a bounded, nonempty recipe array."
+	var total := 0
+	for entry in entries:
+		if not entry is Dictionary:
+			return "A wave recipe must be a dictionary."
+		var count: Variant = entry.get("count", null)
+		if not count is int or count < 1 or count > MAX_WAVE_ENEMIES:
+			return "Enemy count must be an integer in 1..%d." % MAX_WAVE_ENEMIES
+		total += int(count)
+		if total > MAX_WAVE_ENEMIES:
+			return "Wave exceeds %d enemies." % MAX_WAVE_ENEMIES
+		var problem := _enemy_problem(entry.get("id", null))
+		if not problem.is_empty():
+			return problem
+	return ""
+
+
+func _enemy_problem(id: Variant) -> String:
+	if not (id is String or id is StringName):
+		return "Enemy recipe needs a filename ID."
+	var file := String(id)
+	if file.is_empty() or not file.is_valid_filename() or file.contains("."):
+		return "Invalid enemy filename ID: %s" % file
+	var path := "res://data/enemies/%s.tres" % file
+	if not ResourceLoader.exists(path):
+		return "Missing enemy definition: %s" % path
+	var resource: Resource = load(path)
+	if not resource is EnemyDefinition:
+		return "Not an EnemyDefinition: %s" % path
+	var boss: BossDefinition = _arena.get("bosses").get("boss_definition")
+	if (resource as EnemyDefinition).is_boss_definition(boss.enemy if boss != null else null):
+		return "Boss definition cannot be used as a trial enemy: %s" % path
+	return ""
+
+
+func _abort(reason: String) -> void:
+	# Configuration failure is distinct from victory. Stop retrying, remove
+	# only our wave actors WITHOUT death/XP/drops, restore ordinary scheduling
+	# and allow a safe return. A stale completion call cannot pay a reward.
+	# The player sees a short action-oriented message; exact authoring details
+	# are retained in the debug snapshot rather than exposed in the game UI.
+	if phase in [Phase.COMPLETE, Phase.ABORTED]:
+		return
+	phase = Phase.ABORTED
+	configuration_error = reason
+	_pending.clear()
+	for entry in _live.values():
+		var enemy: Node3D = (entry.node as WeakRef).get_ref()
+		if is_instance_valid(enemy) and enemy.is_inside_tree() and not bool(enemy.get("is_cure_carrier")):
+			enemy.get_parent().remove_child(enemy)
+			enemy.queue_free()
+	_live.clear()
+	_arena.get("director").set("spawning_enabled", _saved_spawning)
+	_arena.get("areas").get("model").set("cooldown_remaining", 0.0)
+	_arena.get("areas").call("update_portal_visual", _arena.call("_portal_block_reason"))
+	_arena.get("hud").call("show_toast", "Cistern trial unavailable. Return unlocked.")
+	_refresh_banner()
 
 
 func hide_objective() -> void:

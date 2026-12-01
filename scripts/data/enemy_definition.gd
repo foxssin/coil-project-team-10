@@ -34,6 +34,11 @@ extends Resource
 
 @export var id: StringName = &"walker"
 @export var display_name: String = "Walker"
+# Bosses need BossDirector's setup and encounter ownership. Mark them by
+# role, never by a filename convention: renaming an asset must not turn it
+# into an ordinary debug or trial-wave spawn. Defaults keep existing chasers
+# unchanged; BossDefinition.enemy provides a fallback for older untagged data.
+@export var is_boss: bool = false
 # World units per second while chasing the player.
 @export var movement_speed: float = 2.0
 # Number of damage points before death; 1 means any hit kills. Damage is a
@@ -99,3 +104,10 @@ extends Resource
 # when the sprint starts: one cue per event, never per frame.
 @export var telegraph_sound: StringName = &""
 @export var attack_sound: StringName = &""
+
+
+func is_boss_definition(configured_boss: EnemyDefinition = null) -> bool:
+	# Shared decision for the debug menu, command validation and trial data.
+	# Identity catches an active legacy boss missing its explicit marker;
+	# the marker also works for new bosses, duplicates and renamed files.
+	return is_boss or (configured_boss != null and self == configured_boss)

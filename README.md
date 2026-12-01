@@ -71,7 +71,7 @@ To edit an existing character, open its `.tres` in the FileSystem dock and chang
 3. **Append** a `preload(...)` line to the end of `CharacterCatalog.DEFINITIONS`. Never insert in the middle or reorder. The array index is the gameplay ID stored in `RunSession.selected_character` (0 Gunslinger, 1 Desert Reaper, 2 Scattergunner).
 4. On-screen order comes from `menu_order` (`get_menu_order()` currently returns `[0, 2, 1]`); ties retain catalog order.
 5. Give the character upgrades (see [Upgrades](#upgrades)). Cards are filtered by character `id`, not by weapon. A new character with no tagged cards only gets the shared *Dune Mastery* card.
-6. **Debug fixture:** the character dropdown in [`scripts/debug/debug_arena.gd`](scripts/debug/debug_arena.gd) is hard-coded to the three current characters: `_choice(setup, "character", [...], [0, 2, 1])`. Add your label and catalog index there.
+6. **Debug fixture:** its character dropdown uses the same catalog, card titles and `menu_order` automatically. Appending a character needs no extra debug-UI entry; dropdown positions remain separate from stable gameplay IDs.
 
 The selection screen builds one card per catalog entry automatically. The portrait comes from the `portraits` array on the `CharacterSelect` root node in [`scenes/character_select.tscn`](scenes/character_select.tscn), indexed by catalog ID. If that slot is empty, it falls back to `CharacterDefinition.portrait`. If both are empty, the frame stays empty. No portraits are assigned yet, and putting an image in `assets/` does not make it appear on its own.
 
@@ -159,7 +159,7 @@ For an existing enemy, edit that resource's Inspector fields. To introduce a new
 
 1. Give it a unique `id` and set the stats: `movement_speed`, `max_health`, `radius`, `height`, `color`. Keep `height` above about 1.0, because bullets fly at Y = 0.9.
 2. Set the rewards: `xp_reward`, and `cure_drop_chance` (default 0, so no drops).
-3. Set the director fields: `spawn_cost` and `max_alive` (0 = only the global cap). Add sound IDs if you want sounds.
+3. Set the director fields: `spawn_cost` and `max_alive` (0 = only the global cap). Leave `is_boss` false for ordinary enemies; set it true for boss assets, which require BossDirector setup. Add sound IDs if you want sounds.
 4. Add it to the spawn stages ([`EnemySpawnStage`](scripts/data/enemy_spawn_stage.gd)) of **both** maps. Each map is edited separately:
    - [`data/maps/desert_dunes.tres`](data/maps/desert_dunes.tres): the surface, through the `map` export on the Arena node.
    - [`data/maps/sunken_cistern.tres`](data/maps/sunken_cistern.tres): through [`data/areas/cistern.tres`](data/areas/cistern.tres).
@@ -178,12 +178,14 @@ Then assign the scene to `EnemyDefinition.scene`.
 
 **Cistern trial waves** are hard-coded in `WAVES` in [`scripts/challenges/cistern_challenge.gd`](scripts/challenges/cistern_challenge.gd). Each recipe `id` is the **file name** under `data/enemies/`. The waves don't read map stages, so edit them separately.
 
-Keep recipe filenames valid when renaming enemy assets: the trial currently assumes each resource exists. During the trial, normal arrivals are suspended until completion, so changing a map stage does not change its waves. Bosses must go through BossDirector; the debug ordinary-enemy list currently excludes only filenames containing `abomination`, not every possible future boss.
+Keep recipe filenames valid when renaming enemy assets. The trial validates the entire plan on arrival and rechecks upcoming enemies. Missing/wrong-type files, boss recipes or invalid counts abort the trial without its reward, restore ordinary arrivals and unlock Return. Partial wave cleanup grants no kill XP. Details appear as `configuration_error` in the debug snapshot. Fix the data and start/reset a fresh run to retry; an aborted trial stays aborted for the current run. During a valid trial, normal arrivals are suspended until completion, so changing a map stage does not change its waves.
+
+Bosses must go through BossDirector. Both the debug list and direct spawn commands use `EnemyDefinition.is_boss`; the active `BossDefinition.enemy` also protects legacy untagged boss data. Filenames no longer decide enemy roles.
 
 **Boss.** The boss is configured in several places:
 - [`data/bosses/dune_abomination.tres`](data/bosses/dune_abomination.tres) ([`BossDefinition`](scripts/data/boss_definition.gd)) holds the movement settings, stage scaling, music and `patterns`.
 - The patterns are [`BossAttackPattern`](scripts/data/boss_attack_pattern.gd) entries with kinds CHARGE and SLAM. A new kind needs a branch in [`scripts/enemies/dune_abomination.gd`](scripts/enemies/dune_abomination.gd).
-- The boss references its own `EnemyDefinition`, [`data/enemies/dune_abomination.tres`](data/enemies/dune_abomination.tres).
+- The boss references its own `EnemyDefinition`, [`data/enemies/dune_abomination.tres`](data/enemies/dune_abomination.tres), with `is_boss = true`.
 - The schedule is in [`data/run/standard_boss_rules.tres`](data/run/standard_boss_rules.tres) ([`BossEventRules`](scripts/data/boss_event_rules.gd)).
 - The BossDirector node in `arena.tscn` has a single `boss_definition`.
 
@@ -239,5 +241,5 @@ All sound is **synthesized in code**. There are no audio files.
 
 - Characters and weapons still use capsule/box placeholders, portrait frames are empty, and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
 - There is no save game or meta progression. Only the volume settings persist.
-- The game has two areas and one boss. Cistern trial waves and the debug character list are hard-coded.
+- The game has two areas and one boss. Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
 - Planned ideas such as Dune Sight/Insight or mutations are **not implemented**. Don't add upgrade cards for systems that don't exist yet.

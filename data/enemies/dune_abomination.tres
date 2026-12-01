@@ -7,6 +7,7 @@
 script = ExtResource("1_enemy")
 id = &"dune_abomination"
 display_name = "The Dune Abomination"
+is_boss = true
 movement_speed = 2.8
 max_health = 180
 knockback_resistance = 0.85

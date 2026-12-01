@@ -1,5 +1,7 @@
 extends Node
 
+const CharacterCatalog := preload("res://scripts/character_catalog.gd")
+
 # ---------------------------------------------------------------------------
 # Developer fixture owner (F6 on scenes/debug/debug_arena.tscn).
 #
@@ -84,6 +86,9 @@ func reset_fixture() -> void:
 	GameAudio.stop_music(0.0)
 	GameAudio.stop_gameplay_sfx()
 	GameAudio.set_music_ducked(false)
+	# Keep fixture values as catalog IDs, not dropdown positions. Reordering
+	# cards or appending a character must not silently select another survivor.
+	fixture.character = clampi(int(fixture.character), 0, CharacterCatalog.count() - 1)
 	RunSession.selected_character = fixture.character
 	RunSession.selected_mode = fixture.mode
 	var packed: PackedScene = load("res://scenes/arena.tscn")
@@ -105,6 +110,7 @@ func reset_fixture() -> void:
 	fields.no_expiry.set_pressed_no_signal(false)
 	fields.spawns.set_pressed_no_signal(false)
 	_refresh_upgrades()
+	_refresh_enemies()
 	if int(fixture.area) == 1:
 		arena.call("debug_travel_now", true)
 		for frame in range(600):
@@ -307,7 +313,14 @@ func _build_ui() -> void:
 	column.add_child(tabs)
 	var setup := _tab(tabs, "Fixture")
 	_label(setup, "Apply fields with Reset. Seeds 0 = random. Every Reset starts with Godmode/spawning OFF.")
-	_choice(setup, "character", ["Gunslinger / Pistol (Easy)", "Scattergunner (Medium)", "Desert Reaper / Sabre (Hard)"], [0, 2, 1])
+	# Use the same data and stable IDs as CharacterSelect. A fourth character
+	# only needs its definition/catalog entry, not another hard-coded UI list.
+	var character_labels: Array[String] = []
+	var character_ids := CharacterCatalog.get_menu_order()
+	for id in character_ids:
+		character_labels.append(CharacterCatalog.get_definition(id).get_card_title().replace("\n", " / "))
+	_choice(setup, "character", character_labels, character_ids)
+	fields.character.select(maxi(0, character_ids.find(int(fixture.character))))
 	_choice(setup, "mode", ["Endless", "Survive 5 Min"], [0, 1])
 	_choice(setup, "area", ["Surface", "Sunken Cistern"], [0, 1])
 	for key in ["upgrade", "loot", "spawn", "boss", "oasis", "area_seed"]:
@@ -328,12 +341,9 @@ func _build_ui() -> void:
 	_check(combat, "no_expiry", "Godmode: no fatal infection", &"no_expiry")
 	_check(combat, "spawns", "Normal enemy spawning", &"spawns")
 	_number(combat, "count", "Enemy count (1-12)", 1, 12, 1)
-	var enemies := DirAccess.get_files_at("res://data/enemies")
-	var enemy_names: Array[String] = []
-	for file in enemies:
-		if file.ends_with(".tres") and not file.contains("abomination"):
-			enemy_names.append(file)
-	_choice(combat, "enemy", enemy_names, enemy_names)
+	# Populate only after the actual arena exists, so menu and command can
+	# consult the SAME configured BossDefinition, including legacy assets.
+	_choice(combat, "enemy", ["Loading enemy definitions..."], [""])
 	_button(combat, "Spawn off-screen", _spawn_offscreen)
 	_button(combat, "Spawn at next floor click", _arm_spawn)
 	_number(combat, "stage", "Boss stage", 1, 100, 1)
@@ -465,10 +475,43 @@ func _spawn_offscreen() -> void:
 
 
 func _arm_spawn() -> void:
+	if String(_selected("enemy")).is_empty():
+		status.text = "No ordinary enemy definition is available."
+		return
 	arm_cursor = true
 	panel.hide()
 	get_viewport().gui_release_focus()
 	status.text = "Click the floor to place enemies. Tools reopens the panel."
+
+
+func _refresh_enemies() -> void:
+	# Reset rescans the directory and preserves the selected filename when
+	# it is still eligible. Non-enemy resources and explicitly marked bosses
+	# stay out of this ordinary-spawn list, irrespective of their filenames.
+	var option: OptionButton = fields.enemy
+	var previous := String(option.get_item_metadata(option.selected)) if option.selected >= 0 else ""
+	option.clear()
+	var files := DirAccess.get_files_at("res://data/enemies")
+	files.sort()
+	var boss: BossDefinition = arena.get("bosses").get("boss_definition")
+	var configured: EnemyDefinition = boss.enemy if boss != null else null
+	for file in files:
+		if not file.ends_with(".tres"):
+			continue
+		var resource: Resource = load("res://data/enemies/" + file)
+		if not resource is EnemyDefinition:
+			continue
+		var definition := resource as EnemyDefinition
+		if definition.is_boss_definition(configured):
+			continue
+		option.add_item(file)
+		option.set_item_metadata(option.item_count - 1, file)
+		if file == previous:
+			option.select(option.item_count - 1)
+	option.disabled = option.item_count == 0
+	if option.disabled:
+		option.add_item("No ordinary enemies available")
+		option.set_item_metadata(0, "")
 
 
 func _upgrade() -> void:

@@ -216,13 +216,18 @@ func execute(command: StringName, value: Variant = null) -> String:
 func _spawn(a: Node3D, options: Dictionary) -> String:
 	# Only catalog filenames are accepted; arbitrary paths cannot be loaded.
 	var file := String(options.get("file", ""))
-	if not file.ends_with(".tres") or file.contains("/") or file.contains("\\") or file.contains("abomination"):
+	if not file.ends_with(".tres") or file.contains("/") or file.contains("\\"):
 		return reject("choose an ordinary enemy resource")
 	if not ResourceLoader.exists(ENEMY_PATH + file):
 		return reject("enemy resource does not exist")
 	var definition: Resource = load(ENEMY_PATH + file)
 	if not definition is EnemyDefinition:
 		return reject("resource is not an enemy")
+	# Recheck at the command boundary: hiding a menu item is not validation.
+	# Renamed/new bosses and the active legacy boss all require BossDirector.
+	var boss: BossDefinition = a.get("bosses").get("boss_definition")
+	if (definition as EnemyDefinition).is_boss_definition(boss.enemy if boss != null else null):
+		return reject("boss enemies must use the boss-event controls")
 	var count := clampi(int(options.get("count", 1)), 1, 12)
 	var made := 0
 	var point: Variant = options.get("point", null)

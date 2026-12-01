@@ -86,7 +86,9 @@ extends Resource
 # off-screen) is pulled towards the player to this distance, so every drop
 # lands inside the visible play area.
 @export var cure_drop_max_distance: float = 9.0
-# Rescue carrier health = Tank health x this (finite; 2.0 -> 6 HP).
+# Rescue carrier health = Tank base health x this (finite). With the package 6
+# Tank balance (6 HP), the default 2.0 multiplier gives 12 HP before the
+# director's separately capped late-run health scaling.
 @export var rescue_health_multiplier: float = 2.0
 
 @export_group("Experience")

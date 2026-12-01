@@ -89,7 +89,15 @@ func _back_to_title() -> void:
 	_change_scene(false)
 
 
+# Only the explicitly authorized fixture assigns this callback. The default
+# empty Callable retains ordinary scene navigation without debug dependencies.
+var debug_navigation: Callable
+
+
 func _change_scene(restart: bool) -> void:
+	if debug_navigation.is_valid():
+		debug_navigation.call(restart)
+		return
 	# Disable both buttons while the scene change is being requested.
 	restart_button.disabled = true
 	title_button.disabled = true

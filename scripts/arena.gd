@@ -539,7 +539,16 @@ var difficulty_level: int = 1
 # Reloading the arena creates a new instance that starts in PLAYING.)
 
 
+# Package 6: only an explicit debug fixture in a debug engine allocates hooks.
+# Normal runs carry neither cheat state nor a dependency on excluded tools.
+@export var debug_fixture: bool = false
+var debug_hooks: RefCounted
+signal debug_navigation_requested(restart: bool)
+
+
 func _ready() -> void:
+	if debug_fixture and OS.is_debug_build():
+		debug_hooks = load("res://scripts/debug/debug_hooks.gd").new(self)
 	# Player._ready() has already applied the persistent character choice.
 	# Statistics, ranks and the run model remain local and are reset by
 	# scene reload.
@@ -731,6 +740,9 @@ func _toggle_pause() -> void:
 func _change_paused_scene(restart: bool) -> void:
 	if flow_state != Flow.PAUSED or pause_menu.busy:
 		return
+	if debug_hooks != null:
+		debug_navigation_requested.emit(restart)
+		return
 	_set_flow(Flow.TRANSITION)
 	GameAudio.play_sfx(&"ui_confirm" if restart else &"ui_back")
 	# The paused flag belongs to SceneTree and survives scene replacement.
@@ -798,6 +810,10 @@ func _process(delta: float) -> void:
 			return
 
 	# Infection and immunity tick with the run clock. An expiry is final.
+	# The optional fixture hook guards expiry BEFORE the model judges it.
+	# No shared RunRules or normal-run clocks are changed by developer tools.
+	if debug_hooks != null:
+		debug_hooks.guard_clock(delta)
 	if run_state.advance(delta) == RunState.TICK_EXPIRED:
 		defeat_cause = &"infection"
 		_update_hud()
@@ -1069,6 +1085,10 @@ func _try_contact_hit(enemy: Node3D) -> bool:
 		# Postponed, not forgiven: the poll re-checks after protection ends.
 		protected_contacts += 1
 		return false
+	if debug_hooks != null:
+		if debug_hooks.suppress_contact():
+			return false
+		debug_hooks.guard_hit()
 	var result := run_state.register_hit()
 	if result == RunState.HIT_IMMUNE:
 		immune_contacts += 1
@@ -1877,19 +1897,21 @@ func get_area_id() -> StringName:
 
 func debug_discover_portal_now() -> void:
 	# The next PLAYING frame on the surface places the quicksand (forming).
-	areas.debug_discover_now()
+	if debug_hooks != null:
+		areas.debug_discover_now()
 
 
 func debug_open_portal_now() -> void:
 	# Skip the current portal's forming warning.
-	areas.debug_open_now()
+	if debug_hooks != null:
+		areas.debug_open_now()
 
 
 func debug_travel_now(ignore_cooldown: bool = false) -> bool:
 	# Starts the real travel through the current area's portal at once
 	# (PLAYING only). Places/opens the surface quicksand first if needed.
 	# Boss/victory blockers still apply; the cooldown only with the flag.
-	if flow_state != Flow.PLAYING:
+	if debug_hooks == null or flow_state != Flow.PLAYING:
 		return false
 	var id := areas.get_current_id()
 	if not areas.model.has_portal(id):
@@ -1977,6 +1999,10 @@ func _show_result(victory: bool) -> void:
 	# Reuse the existing modal for defeat and victory. It formats the
 	# final statistics and focuses Restart after becoming visible.
 	game_over.show_result(victory, elapsed_time, kill_count, get_result_details())
+	# Result navigation returns through the fixture owner, just like Pause.
+	# The modal remains the real production modal with its normal buttons.
+	if debug_hooks != null:
+		game_over.debug_navigation = debug_navigation_requested.emit
 	# One result stinger per run (RESULT is entered once, so this method
 	# runs once). The arena loop yields to it: stop_music() clears the wanted
 	# cue (so even a late background render cannot restart it here) and

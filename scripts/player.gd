@@ -114,6 +114,10 @@ var body_material: StandardMaterial3D
 # the delayed follow-up cue below, so no sound or shot can belong to a run
 # that has already ended. Scene reload creates a new Player set to true.
 var combat_enabled := true
+# Set only by the debug fixture overlay. GUI event consumption alone cannot
+# stop Input.is_action_pressed polling, so pointer and typing gates are explicit.
+var debug_pointer_blocked := false
+var debug_typing := false
 
 # Seconds until the weapon's delayed follow-up sound (shotgun pump), or a
 # negative value when nothing is scheduled. It is counted down inside
@@ -199,6 +203,8 @@ func _physics_process(delta: float) -> void:
 	# Input.get_vector() normalizes diagonal input. Map its Y axis to world
 	# Z because the arena is horizontal on X/Z, with world Y reserved for height.
 	var input_direction := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if debug_typing:
+		input_direction = Vector2.ZERO
 	var move_direction := Vector3(input_direction.x, 0.0, input_direction.y)
 	if move_direction.length_squared() > 0.0001:
 		last_move_direction = move_direction.normalized()
@@ -211,7 +217,7 @@ func _physics_process(delta: float) -> void:
 	# A new dash needs combat enabled: no dashing out of a result screen or
 	# during the frame in which an upgrade modal is being opened.
 	_update_dash_timers(delta)
-	if combat_enabled and _dash_action_available and Input.is_action_just_pressed(DASH_ACTION):
+	if combat_enabled and not debug_typing and not debug_pointer_blocked and _dash_action_available and Input.is_action_just_pressed(DASH_ACTION):
 		request_dash(choose_dash_direction(move_direction, direction))
 
 	if move_phase == MovePhase.DASHING:
@@ -239,7 +245,7 @@ func _physics_process(delta: float) -> void:
 	_update_follow_up(delta)
 	_update_pending_volley(delta)
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
-	if Input.is_action_pressed("shoot") and shot_cooldown <= 0.0 and direction != Vector3.ZERO:
+	if not debug_pointer_blocked and not debug_typing and Input.is_action_pressed("shoot") and shot_cooldown <= 0.0 and direction != Vector3.ZERO:
 		_perform_attack(direction)
 
 

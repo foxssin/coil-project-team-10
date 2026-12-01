@@ -355,6 +355,12 @@ func update_portal(state: Dictionary) -> void:
 func update_portal_locator(active: bool, screen_position: Vector2, distance: float, label: String) -> void:
 	if portal_locator == null:
 		return
+	# Quicksand is a nearby discovery: show its edge pointer only within
+	# 50 metres, including exactly 50. The cistern RETURN route keeps its
+	# existing range. On-screen targets still hide through set_target().
+	active = active and is_finite(distance) and distance >= 0.0
+	if label == "QUICKSAND":
+		active = active and distance <= 50.0
 	if active:
 		var text := "%s %dm" % [label, roundi(maxf(0.0, distance))]
 		if portal_locator.label_text != text:

@@ -17,6 +17,10 @@ var selected_mode: Mode = Mode.ENDLESS
 # not menu display order); 0 is the default Gunslinger.
 var selected_character: int = 0
 
+# The developer command-line route is consumed once per process. Returning to
+# Title from a debug fixture must not immediately launch it again.
+var debug_cli_consumed := false
+
 
 func format_time(total_seconds: int) -> String:
 	# Share one MM:SS formatter between HUD and result screen. Clamp below

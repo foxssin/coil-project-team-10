@@ -261,7 +261,14 @@ func _load_audio_settings() -> void:
 		sfx_volume = clampf(float(sfx), 0.0, 1.0)
 
 
+# Nest-safe developer-session leases block persistence without changing the
+# live bus values. Each fixture releases its own lease on every exit path.
+var debug_persistence_leases: int = 0
+
+
 func save_audio_settings() -> void:
+	if debug_persistence_leases > 0:
+		return
 	# Saving once when Options closes avoids disk writes for each slider tick.
 	# A write failure never discards the live values or locks the menu.
 	var config := ConfigFile.new()

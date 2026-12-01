@@ -7,7 +7,7 @@
 [sub_resource type="Resource" id="Hazard_puddle"]
 script = ExtResource("2_hazard")
 id = &"infectious_puddle"
-radius = 1.5
+radius = 2.2
 contact_margin = 0.2
 warning_seconds = 0.6
 active_seconds = 6.0

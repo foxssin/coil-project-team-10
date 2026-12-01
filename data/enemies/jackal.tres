@@ -7,14 +7,14 @@
 [sub_resource type="Resource" id="Charge_jackal"]
 script = ExtResource("2_charge")
 circle_radius = 5.5
-circle_speed = 3.4
+circle_speed = 4.6
 circle_time_min = 0.9
 circle_time_max = 1.8
 trigger_distance = 8.0
 min_visible_seconds = 0.35
 screen_margin = 40.0
 telegraph_seconds = 0.7
-charge_speed = 12.0
+charge_speed = 14.0
 charge_distance = 8.0
 lane_width = 1.0
 recover_seconds = 0.9
@@ -26,7 +26,7 @@ max_concurrent_attackers = 3
 script = ExtResource("1_enemy")
 id = &"jackal"
 display_name = "Infected Jackal"
-movement_speed = 4.2
+movement_speed = 5.5
 max_health = 2
 knockback_resistance = 0.0
 radius = 0.45

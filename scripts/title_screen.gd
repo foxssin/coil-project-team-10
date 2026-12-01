@@ -24,6 +24,12 @@ var quitting := false
 
 
 func _ready() -> void:
+	# Runtime gate and a dynamic path keep release exports independent of the
+	# optional developer scenes. There is deliberately no debug menu button.
+	if OS.is_debug_build() and not RunSession.debug_cli_consumed and OS.get_cmdline_user_args().has("--debug-arena"):
+		RunSession.debug_cli_consumed = true
+		get_tree().change_scene_to_file.call_deferred("res://scenes/debug/debug_arena.tscn")
+		return
 	# Build the mode choices once. Restore the previous selection when
 	# returning from the arena; a fresh game process defaults to Endless.
 	# select() expects an item index, while get_item_index() resolves an ID.
@@ -32,11 +38,9 @@ func _ready() -> void:
 	# Package 3: Survival is no longer "just survive". The finale boss
 	# arrives at 4:00 and must be slain; the run is won once BOTH the five
 	# minutes are over and the boss is dead (it can go into overtime).
-	mode_selector.add_item("Survive 5 Min + Slay the Boss", RunSession.Mode.SURVIVAL)
-	mode_selector.set_item_tooltip(mode_selector.get_item_index(RunSession.Mode.ENDLESS),
-		"Endless waves. A boss rises every five minutes.")
-	mode_selector.set_item_tooltip(mode_selector.get_item_index(RunSession.Mode.SURVIVAL),
-		"Survive five minutes AND defeat the Dune Abomination (it arrives at 4:00).")
+	mode_selector.add_item("Survive 5 Min", RunSession.Mode.SURVIVAL)
+	# Keep the mode labels short and leave their hover tooltips empty.
+	# The Survival rules still belong to the arena; this is presentation only.
 	mode_selector.select(mode_selector.get_item_index(RunSession.selected_mode))
 	# Godot calls _ready() after this node and its children are ready.
 	# Connect each button's pressed signal to the corresponding method.

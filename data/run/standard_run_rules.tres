@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1_rules")
 infection_seconds = 30.0
+infection_reduction_per_episode = 3.0
+minimum_infection_seconds = 5.0
 extra_hit_penalty_seconds = 5.0
 hit_immunity_seconds = 2.0
 urgent_warning_seconds = 10.0

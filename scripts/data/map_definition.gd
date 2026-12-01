@@ -16,6 +16,12 @@ extends Resource
 
 @export var display_name: String = "Map"
 # Stages may be listed in any order; the latest start_time <= elapsed wins.
+# Since package 2 the stages are read by the points-budget SpawnDirector
+# (scripts/director/spawn_budget.gd): a stage UNLOCKS variants and gives
+# their relative weights; how OFTEN anything arrives is the director's
+# income (DirectorRules), and each variant's EnemyDefinition.spawn_cost.
+# Desert Dunes: Walkers; Runners from 60 s; Jackals from 90 s; Tanks from
+# 120 s; Bloated Zombies from 165 s; a heavier late mix from 240 s.
 @export var spawn_stages: Array[EnemySpawnStage] = []
 # Music cue ID from scripts/audio/sound_bank.gd. Empty keeps the arena quiet
 # apart from sound effects (the title theme fades out when a run begins).

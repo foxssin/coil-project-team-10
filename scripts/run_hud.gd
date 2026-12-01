@@ -76,10 +76,14 @@ func update_condition(infected: bool, remaining: float, total: float, immune_rem
 	# Infection, immunity and cures in one call, formatted from the arena's
 	# RunState values. `clock` (active run time) drives the urgent blink, so
 	# it freezes with the pause menu like everything else.
+	# `total` is the CURRENT infection's start duration (package 2: 30 s for
+	# the first infection of a run, then 27, 24 ... down to 5 s). It is shown
+	# as "INFECTED: 21.3s / 27s", so the player sees both the time left and
+	# how harsh this infection is, and the bar always starts full.
 	cure_label.text = "Cures: %d / %d" % [cures, capacity]
 	var immune := immune_remaining > 0.0
 	if infected:
-		var text := "INFECTED: %.1fs" % maxf(0.0, remaining)
+		var text := "INFECTED: %.1fs / %ds" % [maxf(0.0, remaining), roundi(total)]
 		if immune:
 			text += "  (immune %.1fs)" % immune_remaining
 		infection_label.text = text

@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="DirectorRules" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/director_rules.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+base_points_per_second = 1.0
+points_linear_per_minute = 0.4
+points_quadratic_per_minute = 0.07
+tick_seconds = 0.25
+max_spawns_per_tick = 3
+max_reserve_points = 12.0
+max_frame_delta = 0.1
+max_live_enemies = 80
+difficulty_level_seconds = 30.0
+health_scale_start_seconds = 240.0
+health_growth_per_minute = 0.1
+health_growth_quadratic = 0.004
+health_quantum = 0.25
+elite_start_seconds = 240.0
+elite_chance_per_minute = 0.03
+max_elite_chance = 0.25
+elite_health_multiplier = 1.75
+elite_xp_multiplier = 2.0
+elite_cost_multiplier = 2.0
+cost_bias_start_seconds = 300.0
+cost_bias_per_minute = 0.05
+max_cost_bias = 1.0
+health_xp_share = 0.5
+health_xp_bonus_cap = 1.0
+rescue_health_scale_cap = 3.0

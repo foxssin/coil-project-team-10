@@ -36,6 +36,42 @@ extends CharacterBody3D
 # so the rescue cannot silently vanish. release_cure_carrier() turns it back
 # into an ordinary (but still tougher) Tank when the player is cured some
 # other way; see arena.gd, RESCUE CARRIER, for the full rules.
+#
+# DIRECTOR MODIFIERS (package 2)
+# The SpawnDirector calls configure_spawn() before add_child() with this
+# instance's difficulty: a health multiplier (time curve, stochastic steps,
+# elite factor), the elite flag (gold glow) and the XP this kill is worth.
+# They are stored HERE, per instance; the shared EnemyDefinition stays
+# read-only. The arena asks get_xp_reward() / get_cure_drop_chance() instead
+# of reading the definition, so the reward policy has one home (SpawnBudget).
+# Pursuit speed is clamped to MAX_PURSUIT_SPEED whatever the data says.
+#
+# BEHAVIOR AND BODY HOOKS (package 2)
+# Variants with different behavior use their own scene whose script EXTENDS
+# this one (EnemyDefinition.scene), and override small hooks instead of
+# copying the physics step:
+#   _behavior_velocity(delta, to_player)  desired horizontal velocity
+#   _after_move(delta)                     bookkeeping after move_and_slide
+#   _build_body_visual(radius, height, color)  extra/alternative geometry
+#   _base_glow()                           persistent emission (telegraphs)
+#   _on_death()                            cleanup when killed
+# Knockback, bleed, the dash collision exception, distance cleanup, hit
+# flash and the death squash stay here, so they work for every variant.
+#
+# HAZARD REQUESTS (package 2)
+# hazard_requested(definition, position) asks the arena for a ground hazard
+# (HazardField resolves it outside the physics callback). Every enemy emits
+# it once for EnemyDefinition.death_hazard on a REAL death (take_hit); a
+# future boss attack module can emit the same signal at any time. Distance
+# cleanup and cap replacement never emit it.
+#
+# EMISSION LAYERS (one material, one owner)
+# hit_material shows, in priority order: the short hit/bleed flash (tween),
+# then the persistent glow from _base_glow() (attack telegraph > rescue
+# carrier > elite), else nothing. refresh_base_emission() re-applies the
+# glow after a state change but never interrupts a running flash; the flash
+# tween re-applies it when it ends. Nothing else writes emission, so the
+# carrier marker, elite glow, Jackal telegraph and hit flash never fight.
 const DEFAULT_DEFINITION := preload("res://data/enemies/walker.tres")
 const DEATH_EPSILON := 0.001
 const MAX_BLEED_STACKS := 5
@@ -44,8 +80,16 @@ const BLEED_FLASH := Color(0.9, 0.05, 0.05)
 const CARRIER_GLOW := Color(0.3, 1.0, 0.35)
 const CARRIER_GLOW_ENERGY := 0.9
 const MAX_CARRIER_HEALTH_MULTIPLIER := 10.0
+const ELITE_GLOW := Color(1.0, 0.76, 0.22)
+const ELITE_GLOW_ENERGY := 0.6
+# Reaction-critical bound: no data file can make a chaser faster than this
+# (the player runs at 8 m/s). Charges have their own bound in ChargeAttack.
+const MAX_PURSUIT_SPEED := 6.0
+# Numeric overflow guard only (see SpawnBudget.MAX_HEALTH_MULTIPLIER).
+const MAX_DIFFICULTY_HEALTH_MULTIPLIER := 1000000.0
 signal player_touched(enemy: Node3D)
 signal defeated(enemy: Node3D)
+signal hazard_requested(definition: HazardDefinition, position: Vector3)
 
 @export var definition: EnemyDefinition
 @export var despawn_distance: float = 70.0
@@ -76,11 +120,57 @@ var health_multiplier: float = 1.0
 var carrier_beacon: Node3D
 var beacon_tween: Tween
 
+# Director modifiers (see DIRECTOR MODIFIERS). Set by configure_spawn()
+# before _ready(); the defaults describe an unscaled, ordinary enemy.
+var difficulty_health_multiplier: float = 1.0
+var is_elite := false
+# XP this kill is worth; -1 = the definition's xp_reward.
+var xp_reward_override: int = -1
+# Seed for behavior randomness (Jackal circling time/direction), so seeded
+# validation runs are reproducible. 0 = randomize.
+var behavior_seed: int = 0
+
 # A private material prevents one enemy's flash recoloring the whole crowd.
 # Replace the feedback tween on each hit so old callbacks cannot interfere.
 @onready var mesh: MeshInstance3D = $MeshInstance3D
 var hit_material: StandardMaterial3D
 var hit_tween: Tween
+# The node squashed by the death animation. The capsule mesh by default; a
+# variant that builds its own body (the Jackal) points this at that body.
+var visual_root: Node3D
+
+
+func configure_spawn(health_multiplier_value: float, elite: bool, xp_reward: int, seed_value: int = 0) -> void:
+	# Called by SpawnDirector BEFORE add_child(); _ready() applies it once.
+	# Non-finite or too small multipliers fall back to 1.0 (never healing,
+	# never zero health); huge ones hit the numeric overflow guard.
+	if is_finite(health_multiplier_value):
+		difficulty_health_multiplier = clampf(health_multiplier_value, 1.0, MAX_DIFFICULTY_HEALTH_MULTIPLIER)
+	else:
+		difficulty_health_multiplier = 1.0
+	is_elite = elite
+	xp_reward_override = xp_reward
+	behavior_seed = seed_value
+
+
+func get_xp_reward() -> int:
+	# The XP this kill awards (SpawnBudget policy; the definition by default).
+	if xp_reward_override >= 0:
+		return xp_reward_override
+	return definition.xp_reward if definition != null else 1
+
+
+func get_cure_drop_chance() -> float:
+	# Deliberately NOT scaled by difficulty or elite status (no loot farming);
+	# see DirectorRules "XP / KILL / DROP POLICY".
+	return definition.cure_drop_chance if definition != null else 0.0
+
+
+func can_infect() -> bool:
+	# Whether a contact with this enemy may count as a hit right now. The
+	# arena's contact judge asks every infection source the same question
+	# (enemies and HazardField hazards alike).
+	return not is_dead
 
 
 func _ready() -> void:
@@ -99,10 +189,14 @@ func _configure_variant() -> void:
 	# The values come from the shared, read-only EnemyDefinition resource.
 	if definition == null:
 		definition = DEFAULT_DEFINITION
-	movement_speed = definition.movement_speed
-	# The multiplier is 1.0 for every ordinary enemy; only the rescue
-	# carrier raises it, and it is clamped so it always stays finite.
-	max_health = float(maxi(1, definition.max_health)) * clampf(health_multiplier, 1.0, MAX_CARRIER_HEALTH_MULTIPLIER)
+	# Pursuit speed is reaction-critical and therefore hard bounded.
+	movement_speed = clampf(definition.movement_speed, 0.0, MAX_PURSUIT_SPEED)
+	# The carrier multiplier is 1.0 for every ordinary enemy; only the rescue
+	# carrier raises it, and it is clamped so it always stays finite. The
+	# difficulty multiplier comes from the director (configure_spawn) and is
+	# 1.0 for unscaled enemies; both scale this instance only.
+	max_health = float(maxi(1, definition.max_health)) * clampf(health_multiplier, 1.0, MAX_CARRIER_HEALTH_MULTIPLIER) \
+		* clampf(difficulty_health_multiplier, 1.0, MAX_DIFFICULTY_HEALTH_MULTIPLIER)
 	var radius := definition.radius
 	var height := definition.height
 	var color := definition.color
@@ -133,9 +227,18 @@ func _configure_variant() -> void:
 	hit_material = source.duplicate() if source != null else StandardMaterial3D.new()
 	hit_material.albedo_color = color
 	mesh.set_surface_override_material(0, hit_material)
+	visual_root = mesh
+	# Variants may add or replace geometry here; they reuse hit_material so
+	# the white hit flash still covers their whole body.
+	_build_body_visual(radius, height, color)
 	if is_cure_carrier:
 		_build_carrier_beacon(height)
-		_restore_base_emission()
+	refresh_base_emission()
+
+
+func _build_body_visual(_radius: float, _height: float, _color: Color) -> void:
+	# Hook (see BEHAVIOR AND BODY HOOKS). The shared chaser keeps its capsule.
+	pass
 
 
 func _physics_process(delta: float) -> void:
@@ -148,34 +251,56 @@ func _physics_process(delta: float) -> void:
 	if is_dead or not is_instance_valid(player):
 		return
 	# Recalculate horizontal pursuit each physics step; gravity handles Y.
-	var direction := player.global_position - global_position
-	direction.y = 0.0
-	if direction.length_squared() > despawn_distance * despawn_distance and not is_cure_carrier:
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	if to_player.length_squared() > despawn_distance * despawn_distance and not is_cure_carrier:
 		# Distance cleanup does not emit defeated and therefore awards no kill,
-		# no XP and no cure drop. A marked rescue carrier is exempt: it keeps
-		# walking towards the player, so the one rescue per infection cannot
-		# disappear just because the player ran the other way.
+		# no XP and no cure drop (and requests no death hazard). A marked
+		# rescue carrier is exempt: it keeps walking towards the player, so
+		# the one rescue per infection cannot disappear just because the
+		# player ran the other way.
 		queue_free()
 		return
-	direction = direction.normalized()
-	velocity.x = direction.x * movement_speed + knockback_velocity.x
-	velocity.z = direction.z * movement_speed + knockback_velocity.z
+	# The behavior decides where to go; knockback is added on top for every
+	# variant, so Stopping Power and Heavy Slash push Jackals and Bloated too.
+	var desired := _behavior_velocity(delta, to_player)
+	velocity.x = desired.x + knockback_velocity.x
+	velocity.z = desired.z + knockback_velocity.z
 	knockback_velocity = knockback_velocity.move_toward(Vector3.ZERO, 18.0 * delta)
+	_update_player_collision()
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+	# move_and_slide() applies the physics timestep internally.
+	move_and_slide()
+	_after_move(delta)
+
+
+func _behavior_velocity(_delta: float, to_player: Vector3) -> Vector3:
+	# Hook: desired horizontal velocity. The shared chaser walks straight at
+	# the player (a zero vector normalizes to zero, so standing on top of the
+	# player is safe).
+	return to_player.normalized() * movement_speed
+
+
+func _after_move(_delta: float) -> void:
+	# Hook: runs after move_and_slide() (walls, travelled distance, facing).
+	pass
+
+
+func _update_player_collision() -> void:
 	# Player ignores enemy bodies, but this enemy normally collides with the
 	# player (mask layer 2). During Sand Step that asymmetric collision would
 	# push the zombie along in front of the dash and leave it touching at the
 	# destination. Temporarily exclude ONLY the body collision while contact
 	# protection is active; ContactArea still monitors layer 2 throughout.
 	# Restore it after protection so ordinary pursuit keeps its old behavior.
+	# Hit immunity is NOT contact protection: an immune player still bumps
+	# into zombies (only the dash and its grace window phase through them).
 	var collide_with_player := true
 	if player.has_method("is_contact_protected"):
 		collide_with_player = not player.is_contact_protected()
 	if get_collision_mask_value(2) != collide_with_player:
 		set_collision_mask_value(2, collide_with_player)
-	if not is_on_floor():
-		velocity += get_gravity() * delta
-	# move_and_slide() applies the physics timestep internally.
-	move_and_slide()
 
 
 func can_take_damage() -> bool:
@@ -250,15 +375,27 @@ func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
 	# Monitoring changes must be deferred if physics is flushing queries.
 	# Contact callbacks are also protected by is_dead in the meantime.
 	$ContactArea.set_deferred("monitoring", false)
+	# Variant cleanup (the Jackal hides its lane and frees its attack slot).
+	_on_death()
 	# The is_dead guard above means each enemy requests its death sound once.
 	# A shotgun kill of five Walkers is still limited by the death group cap.
 	GameAudio.play_sfx(definition.death_sound)
 	# The enemy itself travels with the signal: the arena reads its XP value,
 	# its carrier flag and the position where a cure may drop.
 	defeated.emit(self)
+	# A real death may leave a hazard (the Bloated Zombie's puddle). The
+	# is_dead guard makes this exactly ONE request per enemy; HazardField
+	# creates the node later, outside this physics/bullet callback.
+	if definition.death_hazard != null:
+		hazard_requested.emit(definition.death_hazard, global_position)
 	# Short visual hit feedback before removal
 	_play_hit_feedback(true)
 	return true
+
+
+func _on_death() -> void:
+	# Hook (see BEHAVIOR AND BODY HOOKS). Runs once, right after is_dead.
+	pass
 
 
 func apply_bleed(total_damage: float, duration: float, max_stacks: int) -> void:
@@ -322,13 +459,14 @@ func _play_hit_feedback(lethal: bool, flash_color: Color = Color.WHITE) -> void:
 	if lethal:
 		# Upset (compress) it until it is short and wide/flat, while it is
 		# glowing white-hot.tet
-		hit_tween.tween_property(mesh, "scale", Vector3(1.35, 0.5, 1.35), 0.08)
+		# (visual_root is the capsule mesh, or a variant's own body node.)
+		hit_tween.tween_property(visual_root if visual_root != null else mesh, "scale", Vector3(1.35, 0.5, 1.35), 0.08)
 		hit_tween.tween_callback(queue_free)
 	else:
 		hit_tween.tween_property(hit_material, "emission_energy_multiplier", 0.0, 0.1)
-		# A marked rescue carrier returns to its green glow after the flash.
-		if is_cure_carrier:
-			hit_tween.tween_callback(_restore_base_emission)
+		# Back to the persistent glow (carrier green, elite gold, a Jackal's
+		# telegraph), or to no glow at all; see EMISSION LAYERS.
+		hit_tween.tween_callback(_apply_base_emission)
 	# Node-bound tweens pause with gameplay and are destroyed with the enemy.
 	# An upgrade may freeze the flash safely until a card has been chosen.
 
@@ -365,16 +503,43 @@ func release_cure_carrier() -> void:
 	if is_instance_valid(carrier_beacon):
 		carrier_beacon.queue_free()
 	carrier_beacon = null
-	if not is_dead:
+	# Drop the green glow (an elite would keep its gold one).
+	refresh_base_emission()
+
+
+func _base_glow() -> Dictionary:
+	# Hook: the persistent emission of this enemy, {"color", "energy"}, or an
+	# empty dictionary for none. Variants call super() as their fallback.
+	if is_cure_carrier:
+		return {"color": CARRIER_GLOW, "energy": CARRIER_GLOW_ENERGY}
+	if is_elite:
+		return {"color": ELITE_GLOW, "energy": ELITE_GLOW_ENERGY}
+	return {}
+
+
+func refresh_base_emission() -> void:
+	# Re-apply the persistent glow after a state change. A running hit flash
+	# is left alone: its tween calls _apply_base_emission() when it ends.
+	if hit_tween != null and hit_tween.is_valid() and hit_tween.is_running():
+		return
+	_apply_base_emission()
+
+
+func _apply_base_emission() -> void:
+	if is_dead or hit_material == null:
+		return
+	var glow := _base_glow()
+	if glow.is_empty():
 		hit_material.emission_enabled = false
+		return
+	hit_material.emission_enabled = true
+	hit_material.emission = glow["color"]
+	hit_material.emission_energy_multiplier = float(glow["energy"])
 
 
 func _restore_base_emission() -> void:
-	if is_dead or not is_cure_carrier:
-		return
-	hit_material.emission_enabled = true
-	hit_material.emission = CARRIER_GLOW
-	hit_material.emission_energy_multiplier = CARRIER_GLOW_ENERGY
+	# Package 1 name, kept for existing callers/tests.
+	refresh_base_emission()
 
 
 func _build_carrier_beacon(height: float) -> void:

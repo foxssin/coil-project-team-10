@@ -13,6 +13,7 @@ height = 2.3
 color = Color(0.55, 0.16, 0.8, 1)
 xp_reward = 4
 cure_drop_chance = 0.05
+spawn_cost = 4.0
 spawn_sound = &"tank_roar"
 spawn_sound_chance = 1.0
 hit_sound = &"enemy_hit"

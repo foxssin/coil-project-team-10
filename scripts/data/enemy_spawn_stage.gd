@@ -42,5 +42,46 @@ func choose(roll: float) -> EnemyDefinition:
 	return enemies[enemies.size() - 1]
 
 
+func choose_filtered(roll: float, cost_bias: float = 0.0, excluded: Dictionary = {}) -> EnemyDefinition:
+	# Package 2 (SpawnDirector) variant of choose():
+	#   cost_bias  every weight is multiplied by spawn_cost ^ cost_bias. 0.0
+	#              gives exactly the stage weights; 1.0 makes a 5-point enemy
+	#              five times as likely as its weight alone (late-run shift
+	#              towards tougher enemies, see DirectorRules "Mixture shift").
+	#   excluded   {definition id: true} for variants that already reached
+	#              their EnemyDefinition.max_alive. They get weight 0, so the
+	#              roll is spread over the remaining entries WITHOUT a retry
+	#              loop (one roll, deterministic for a seeded RNG).
+	# Returns null when every entry is excluded or weightless.
+	if enemies.is_empty():
+		return null
+	var effective := PackedFloat32Array()
+	effective.resize(enemies.size())
+	var total := 0.0
+	for index in range(enemies.size()):
+		var definition := enemies[index]
+		var weight := _weight_at(index)
+		if definition == null or excluded.has(definition.id):
+			weight = 0.0
+		elif cost_bias > 0.0:
+			weight *= pow(maxf(definition.spawn_cost, 0.1), cost_bias)
+		effective[index] = weight
+		total += weight
+	if total <= 0.0:
+		return null
+	var threshold := clampf(roll, 0.0, 1.0) * total
+	var running := 0.0
+	var last_valid: EnemyDefinition = null
+	for index in range(enemies.size()):
+		if effective[index] <= 0.0:
+			continue
+		last_valid = enemies[index]
+		running += effective[index]
+		if threshold < running:
+			return enemies[index]
+	# Rounding can leave roll == total; return the last selectable entry.
+	return last_valid
+
+
 func _weight_at(index: int) -> float:
 	return maxf(0.0, weights[index]) if index < weights.size() else 1.0

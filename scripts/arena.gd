@@ -1,10 +1,12 @@
 extends Node3D
 
-# This node coordinates a single run: spawning, projectiles and Game Over.
-# Individual enemies and bullets handle their own movement and collisions.
-# preload() loads these resources when the script loads. instantiate()
-# creates a separate node hierarchy from a PackedScene whenever needed.
-const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
+# This node coordinates a single run: projectiles, contacts, cures, XP and
+# Game Over. Individual enemies and bullets handle their own movement and
+# collisions. Since package 2 the SpawnDirector child node owns every enemy
+# ARRIVAL (schedule, markers, difficulty modifiers, rescue carrier) and the
+# HazardField child node owns ground hazards; see SPAWN DIRECTOR AND
+# HAZARDS below. preload() loads these resources when the script loads.
+# instantiate() creates a separate node hierarchy from a PackedScene.
 const BULLET_SCENE := preload("res://scenes/bullet.tscn")
 # Package 1 replaced the three fixed kill milestones (20/50/90) with endless
 # character LEVELS: kills award XP at once (RunState), and every level gained
@@ -12,9 +14,6 @@ const BULLET_SCENE := preload("res://scenes/bullet.tscn")
 const OFFER_SIZE := 3
 const MELEE_SLASH := preload("res://scripts/melee_slash.gd")
 const CURE_PICKUP := preload("res://scripts/cure_pickup.gd")
-# The rescue carrier is an ordinary Tank (same data, same AI) marked by
-# Enemy.configure_cure_carrier(); see RESCUE CARRIER below.
-const RESCUE_CARRIER_DEFINITION := preload("res://data/enemies/tank.tres")
 
 # Absolute bound on live projectiles. Normal play stays far below it (a
 # maxed pistol fan peaks near 100); it only guards against runaway data.
@@ -36,41 +35,23 @@ const WORSENED_HIT_PITCH := 0.8
 # the cursor hotspot, which is the exact point reported as mouse position.
 const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 
-# Seconds between global arrivals. The previous four streams each used
-# 4.0 seconds; one 1.0-second stream preserves their combined spawn rate.
-# @export exposes tuning values in the Arena node's Inspector.
-@export var spawn_interval: float = 1.0
-
-# Delay before the first arrival at a randomly selected marker.
-@export var initial_spawn_delay: float = 1.0
-
-# Limit the total number of live enemy nodes across all twelve points.
-# Spawning resumes when enemies die or are removed for being far away.
-# The rescue carrier counts towards this cap too (see RESCUE CARRIER).
-@export var max_enemies: int = 80
+# (Package 2 removed the old SpawnTimer exports spawn_interval,
+# initial_spawn_delay, difficulty_step_seconds, spawn_interval_multiplier,
+# minimum_spawn_interval and max_difficulty_level. Spawn pacing, the live
+# enemy cap and the endless difficulty curves are now tuned in
+# data/run/standard_director_rules.tres, assigned to the SpawnDirector node.)
 
 # Survival ends after this many active gameplay seconds. Inspector access
 # allows shorter test runs without editing code. The menu advertises the
 # default five minutes, so keep 300 for normal builds.
 @export var survival_duration: float = 300.0
 
-# Increase difficulty every 30 seconds. Each new level multiplies the
-# base interval by 0.85: 1.0 -> 0.85 -> 0.7225 seconds. Clamp interval and
-# level so Endless mode cannot create an unbounded spawn rate.
-# This changes arrival frequency; the existing enemy speed stays intact.
-# NOTE: this time-based "difficulty level" is unrelated to the character
-# LEVEL earned from XP. Endless character levels never raise spawn volume;
-# a proper difficulty director is the next roadmap package.
-@export var difficulty_step_seconds: float = 30.0
-@export var spawn_interval_multiplier: float = 0.85
-@export var minimum_spawn_interval: float = 0.1875
-@export var max_difficulty_level: int = 12
-
-# Per-map rules: which enemy variants arrive at which run time, and the
-# optional arena music cue. The default Desert Dunes data reproduces the
-# previous hardcoded mixture exactly (Walkers only, Runners from 60 s,
-# Tanks from 120 s). Assign another MapDefinition in the Inspector of an
-# inherited arena scene to build a new map without editing this script.
+# Per-map rules: which enemy variants are unlocked at which run time (and
+# their relative weights), and the optional arena music cue. The director
+# reads the stages; Desert Dunes adds Jackals at 90 s and Bloated Zombies at
+# 165 s to the original Walkers / Runners (60 s) / Tanks (120 s). Assign
+# another MapDefinition in the Inspector of an inherited arena scene to
+# build a new map without editing this script.
 @export var map: MapDefinition = preload("res://data/maps/desert_dunes.tres")
 
 # Infection, cure and XP tuning (see scripts/data/run_rules.gd). A copy is
@@ -83,6 +64,10 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 
 # Seed for cure-drop rolls, the same convention as upgrade_seed.
 @export var loot_seed: int = 0
+
+# Seed for the spawn director (enemy sequence, health rolls, elites, marker
+# choice and jitter), the same convention as upgrade_seed.
+@export var spawn_seed: int = 0
 
 # Cache the nodes used throughout the run. @onready waits until the
 # children are available, immediately before Godot calls _ready().
@@ -99,8 +84,10 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @onready var hud: Control = $GameUI/RunHUD
 @onready var upgrade_menu: Control = $GameUI/UpgradeMenu
 @onready var pause_menu: Control = $GameUI/PauseMenu
-@onready var spawn_timer: Timer = $SpawnTimer
 @onready var effects: Node3D = $Effects
+# Package 2: the spawn director and the ground-hazard owner (see below).
+@onready var director: SpawnDirector = $SpawnDirector
+@onready var hazards: Node3D = $Hazards
 
 # ---------------------------------------------------------------------------
 # RUN FLOW STATE MACHINE (package 0 refactor)
@@ -111,8 +98,9 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # the right combination. One explicit state now owns that question:
 #
 #   PLAYING     normal gameplay; the ONLY state that advances run time,
-#               infection, hit immunity and cure pickups, spawns enemies,
-#               accepts attacks and zombie hits, and opens level-ups
+#               infection, hit immunity, cure pickups, the spawn director
+#               and ground hazards, accepts attacks, zombie and hazard
+#               hits, and opens level-ups
 #   PAUSED      Escape pause menu is open (tree paused)
 #   UPGRADE     a level was gained: combat is disarmed at once, the modal
 #               opens deferred (outside the physics callback) and stays
@@ -132,8 +120,8 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Queued level-ups stay inside UPGRADE (no unpause between them).
 #
 # Every deferred or signal-driven callback (deferred modal opening, deferred
-# result screen, late contact/defeat signals, the spawn timer, Sand Step
-# protection ending) now asks for a transition or checks the state, so a
+# result screen, late contact/defeat/hazard signals, Sand Step protection
+# ending) now asks for a transition or checks the state, so a
 # stale callback simply finds itself in the wrong state and does nothing.
 # Example fixed by this: a zombie touching the player during the single
 # unpaused frame of a pause-menu Restart used to be able to start a result
@@ -235,6 +223,8 @@ var manually_paused: bool:
 # episode (RunState.needs_rescue / mark_rescue_granted): a Tank marked as the
 # cure carrier, with a finite health multiplier, a green glow, a floating
 # cross and a HUD edge arrow. Its kill ALWAYS drops a long-lived rescue cure.
+# Since package 2 the SpawnDirector spawns, replaces and releases it; this
+# arena still decides WHEN (RunState) and owns the rescue cure pickup.
 #   - At most one marked carrier exists at a time, and at most one rescue
 #     cure lies in the world: if the previous rescue cure is still on the
 #     ground when a new infection starts, IT is this episode's rescue (the
@@ -242,18 +232,37 @@ var manually_paused: bool:
 #   - Hit immunity never makes zombies intangible: only Sand Step's dash
 #     protection drops the enemy-player body collision (enemy.gd).
 #   - It counts towards max_enemies. If the arena is full, the farthest
-#     ordinary enemy is removed (no kill, no XP, no drop) to make room, so
-#     the cap is never exceeded and the rescue is never delayed.
+#     ordinary enemy is removed (no kill, no XP, no drop, no puddle) to make
+#     room, so the cap is never exceeded and the rescue is never delayed.
 #   - It is exempt from distance cleanup while marked.
+#   - Its health follows the difficulty curve only up to
+#     DirectorRules.rescue_health_scale_cap; it is never an elite and always
+#     awards the base Tank XP.
 #   - If the player is cured some other way, it is released: the marker and
 #     the guaranteed drop disappear and it becomes an ordinary (tougher)
 #     Tank. It awards the normal Tank XP either way, so nothing about it can
 #     be farmed: the next carrier needs a NEW infection, i.e. a real hit.
+#
+# SPAWN DIRECTOR AND HAZARDS (package 2)
+# The old one-shot SpawnTimer (interval x 0.85 every 30 s, capped at level
+# 12) is gone. The SpawnDirector node (scripts/director/spawn_director.gd)
+# runs a points budget with staged unlocks, per-enemy costs, growing income,
+# a bounded reserve and per-tick/live caps, plus endless health, elite and
+# mixture curves (DirectorRules). This arena calls it once per PLAYING frame
+# (_process) and connects every new enemy in _on_enemy_spawned(). The HUD
+# "Difficulty" number is the director's endless time level, unrelated to
+# the character level earned from XP.
+# Ground hazards (the Bloated Zombie's death puddle) are requested by enemies
+# through hazard_requested and owned by the HazardField node
+# (scripts/hazards/hazard_field.gd). This arena only forwards requests while
+# PLAYING/UPGRADE, advances the field while PLAYING, and asks it for an
+# active hazard under the player in the contact poll, which judges it like
+# any bite: cures first, then contacts, one global hit immunity.
 # ---------------------------------------------------------------------------
 var run_state: RunState
 var loot_rng := RandomNumberGenerator.new()
-# The marked rescue carrier (null when none) and the rescue cure it dropped.
-var rescue_carrier: Node3D = null
+# The rescue cure dropped by the carrier (the carrier itself lives in the
+# SpawnDirector; rescue_carrier below is a read-only view for old callers).
 var rescue_pickup: Node3D = null
 # Seconds of active play until the next urgent infection warning beat.
 var _warning_cooldown: float = 0.0
@@ -263,7 +272,6 @@ var defeat_cause: StringName = &""
 
 # Level-up choices accepted this run (each one bought one upgrade rank).
 var upgrades_claimed: int = 0
-var spawn_rng := RandomNumberGenerator.new()
 
 # FROZEN OFFERS. current_offer holds the stable upgrade IDs shown for the
 # level-up being resolved. It is generated ONCE when that level-up opens and
@@ -283,9 +291,31 @@ var immune_contacts: int = 0
 var cure_drops: int = 0
 var cure_drops_skipped: int = 0
 var cure_pickups_expired: int = 0
-var rescue_carriers_spawned: int = 0
-var enemies_replaced_for_rescue: int = 0
 var warning_beats: int = 0
+# Package 2 diagnostics: accepted hits whose source was a ground hazard, and
+# hazard requests ignored because the run was not PLAYING/UPGRADE.
+var hazard_hits: int = 0
+var hazard_requests_ignored: int = 0
+
+# Read-only views of state that moved into the SpawnDirector (package 2),
+# kept so existing callers and validation keep working unchanged.
+var rescue_carrier: Node3D:
+	get:
+		return director.rescue_carrier if director != null else null
+var rescue_carriers_spawned: int:
+	get:
+		return director.rescue_carriers_spawned if director != null else 0
+var enemies_replaced_for_rescue: int:
+	get:
+		return director.enemies_replaced_for_rescue if director != null else 0
+# The live-enemy hard cap, owned by the director (DirectorRules default 80).
+# Setting it (validation uses 1) forwards to the director, clamped to 1..120.
+var max_enemies: int:
+	get:
+		return director.max_enemies if director != null else 0
+	set(value):
+		if director != null:
+			director.max_enemies = value
 
 # RunSession persists mode and character choices. Store statistics here so a
 # reloaded Arena begins with zero elapsed time, zero kills and level 1.
@@ -293,16 +323,12 @@ var warning_beats: int = 0
 var is_survival := false
 var elapsed_time: float = 0.0
 var kill_count: int = 0
+# Endless time-based difficulty level from the director (HUD only).
 var difficulty_level: int = 1
 
 # (Duplicate Game Over requests, late spawn signals and Escape during an
 # upgrade or result are now rejected by the flow state machine above.
 # Reloading the arena creates a new instance that starts in PLAYING.)
-
-# A single global schedule replaces four per-side schedules. Base 1.0s
-# and minimum 0.1875s preserve the old total rates (4.0/4 and 0.75/4).
-# Remember the last marker to avoid consecutive spawns at the same point.
-var last_spawn_index: int = -1
 
 
 func _ready() -> void:
@@ -310,7 +336,6 @@ func _ready() -> void:
 	# Statistics, ranks and the run model remain local and are reset by
 	# scene reload.
 	run_state = RunState.new(run_rules)
-	spawn_rng.randomize()
 	if upgrade_seed != 0:
 		upgrade_rng.seed = upgrade_seed
 	else:
@@ -331,10 +356,15 @@ func _ready() -> void:
 	player.contact_protection_ended.connect(_on_contact_protection_ended)
 	spawn_points.update_positions(camera, player.global_position.y)
 
-	# One-shot mode lets each arrival schedule its next interval from the
-	# current difficulty. More markers change direction variety, not volume.
-	spawn_timer.timeout.connect(_spawn_enemy)
-	spawn_timer.start(maxf(0.1, initial_spawn_delay))
+	# The director owns arrivals from now on (see SPAWN DIRECTOR AND
+	# HAZARDS). It is advanced from _process while PLAYING only; the first
+	# Walker arrives after about one second of play, as before. Every enemy
+	# it creates is announced through enemy_spawned before entering the tree.
+	director.enemy_spawned.connect(_on_enemy_spawned)
+	director.configure(player, camera, spawn_points, enemies, map, spawn_seed,
+		run_state.rules.rescue_health_multiplier)
+	# New hazards sit at the player's ground height.
+	hazards.ground_reference = player
 
 	# GameAudio is an autoload, so it survives this scene. Cut stingers or
 	# enemy sounds left over from a previous run (Restart reloads this scene
@@ -474,7 +504,6 @@ func _process(delta: float) -> void:
 	if flow_state != Flow.PLAYING:
 		return
 	elapsed_time += delta
-	spawn_points.update_positions(camera, player.global_position.y)
 	if is_survival:
 		# Clamp to the exact limit to avoid a result just above five minutes
 		# caused by the last frame crossing the deadline.
@@ -494,13 +523,15 @@ func _process(delta: float) -> void:
 		_finish_run(false)
 		return
 	_advance_cure_pickups(delta)
+	# The rescue gets its slot before the normal schedule spends this frame.
 	_update_rescue()
+	director.advance(delta, elapsed_time)
+	hazards.advance(delta)
 	_update_infection_warning(delta)
 
-	# Derive difficulty from total elapsed time rather than a second timer.
-	# A long frame can cross several boundaries without losing a level.
-	var step := maxf(0.1, difficulty_step_seconds)
-	difficulty_level = mini(1 + floori(elapsed_time / step), maxi(1, max_difficulty_level))
+	# The director derives the endless difficulty level from active time
+	# (1 + floor(time / 30 s), no upper limit; HUD only).
+	difficulty_level = director.get_difficulty_level()
 	player.set_status_visuals(run_state.is_infected(), run_state.get_warning_level(),
 		run_state.is_immune(), elapsed_time)
 	_update_locator()
@@ -512,8 +543,10 @@ func _update_hud() -> void:
 	# remains the single source of truth for statistics and the time limit.
 	hud.update_run(is_survival, elapsed_time, kill_count, difficulty_level, maxf(0.1, survival_duration))
 	hud.update_level(run_state.level, run_state.xp, run_state.xp_to_next_level())
+	# The bar and the "/ 27s" suffix use THIS infection's start duration, which
+	# shrinks with every infection of the run (RunState SHRINKING COUNTDOWN).
 	hud.update_condition(run_state.is_infected(), run_state.infection_remaining,
-		run_state.rules.infection_seconds, run_state.immunity_remaining,
+		run_state.get_infection_duration(), run_state.immunity_remaining,
 		run_state.get_warning_level(), run_state.cures, run_state.get_capacity(), elapsed_time)
 	hud.update_character(player.character.display_name, player.weapon.display_name)
 	_update_ability_hud()
@@ -540,71 +573,26 @@ func _update_ability_hud() -> void:
 	hud.update_abilities("\n".join(lines), dash_ratio)
 
 
-func _get_spawn_interval() -> float:
-	# Level 1 uses power 0 and therefore the original spawn interval.
-	# Guard exported values: a multiplier above 1 would reduce difficulty,
-	# and a nonpositive interval is invalid for Timer.start().
-	var multiplier := clampf(spawn_interval_multiplier, 0.1, 1.0)
-	var scaled := maxf(0.1, spawn_interval) * pow(multiplier, difficulty_level - 1)
-	return maxf(maxf(0.1, minimum_spawn_interval), scaled)
-
-
-func _spawn_enemy() -> void:
-	if flow_state == Flow.UPGRADE:
-		# Preserve a pending timeout during deferred upgrade opening.
-		spawn_timer.start(0.1)
-		return
-	if flow_state != Flow.PLAYING:
-		return
-	spawn_timer.start(_get_spawn_interval())
-	if enemies.get_child_count() >= max_enemies or spawn_points.get_child_count() == 0:
-		return
-
-	# Choose a marker uniformly except the one used immediately before.
-	# Typed variants and their time-based mixture remain independent of it.
-	var index := _choose_spawn_index()
-	last_spawn_index = index
-	var enemy := ENEMY_SCENE.instantiate()
-	enemy.definition = _choose_enemy_definition(spawn_rng.randf())
-	_add_enemy(enemy, _get_spawn_position(index))
-
-
-func _add_enemy(enemy: Node, spawn_position: Vector3) -> void:
-	# Shared by ordinary arrivals and the rescue carrier: one place connects
-	# the context signals, so every enemy reports hits and kills the same way.
-	enemy.player = player
+func _on_enemy_spawned(enemy: Node3D) -> void:
+	# The director announces every new enemy (ordinary arrivals, scripted
+	# spawns and the rescue carrier) BEFORE it enters the tree. One place
+	# connects the context signals, so every enemy reports hits, kills and
+	# hazard requests the same way. The enemy's instance ID travels with its
+	# hazard requests, so HazardField can ignore a duplicate from one death.
 	enemy.player_touched.connect(_on_player_touched)
 	enemy.defeated.connect(_on_enemy_defeated)
-	enemies.add_child(enemy)
-	enemy.global_position = spawn_position
+	enemy.hazard_requested.connect(_on_hazard_requested.bind(enemy.get_instance_id()))
 
 
-func _choose_spawn_index() -> int:
-	var count := spawn_points.get_child_count()
-	if count <= 1:
-		return 0
-	if last_spawn_index < 0:
-		return spawn_rng.randi_range(0, count - 1)
-	# Draw from one fewer entry, then skip the excluded index. This avoids
-	# retry loops and gives every other marker the same probability.
-	var index := spawn_rng.randi_range(0, count - 2)
-	return index + 1 if index >= last_spawn_index else index
-
-
-func _choose_enemy_definition(roll: float) -> EnemyDefinition:
-	# Mix variants using active run time, which freezes during upgrades.
-	# The timeline now lives in the MapDefinition's spawn stages. For Desert
-	# Dunes: before 60s only Walkers; 60-120s 30% Runners; after 120s 20%
-	# Tanks, 35% Runners, 45% Walkers. Null makes the enemy a Walker.
-	if map == null:
-		return null
-	return map.choose_enemy(elapsed_time, roll)
-
-
-func _get_spawn_position(index: int) -> Vector3:
-	# The helper projects a jittered screen-edge point through the camera.
-	# Keep projection math separate from enemy creation and difficulty.
-	return spawn_points.get_spawn_position(index, camera, player.global_position.y, spawn_rng)
+func _on_hazard_requested(definition: HazardDefinition, at_position: Vector3, source_id: int) -> void:
+	# A hazard (e.g. a death puddle) is only accepted while the run is live:
+	# PLAYING, or UPGRADE for a kill in the frame that opened the modal (the
+	# kill itself still counts there too, see _on_enemy_defeated). The field
+	# creates it at the end of the frame, outside this physics callback.
+	if flow_state != Flow.PLAYING and flow_state != Flow.UPGRADE:
+		hazard_requests_ignored += 1
+		return
+	hazards.request_hazard(definition, at_position, source_id)
 
 
 func _spawn_bullet(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool) -> void:
@@ -678,7 +666,7 @@ func _on_player_touched(enemy: Node3D) -> void:
 func _poll_contact_hits() -> void:
 	# Ask every live enemy whether it is still touching the player, but only
 	# when such a contact could count (no Sand Step protection, no immunity).
-	# At most 80 cheap overlap queries per physics step, and none at all
+	# At most 120 cheap overlap queries per physics step, and none at all
 	# during the 2 s immunity that follows every accepted hit.
 	if player.is_contact_protected() or not run_state.can_be_hit():
 		return
@@ -686,6 +674,14 @@ func _poll_contact_hits() -> void:
 		if enemy.has_method("is_touching_player") and enemy.is_touching_player():
 			if _try_contact_hit(enemy):
 				return
+	# Package 2: an ACTIVE ground hazard under the player is judged by the
+	# very same path (same immunity, same Sand Step protection, same
+	# cures-first order, since this poll always runs after the cure check).
+	# There is no separate hazard damage timer: standing in a puddle hits
+	# again only once the global immunity has run out.
+	var hazard: Node3D = hazards.find_touching(player.global_position)
+	if hazard != null:
+		_try_contact_hit(hazard)
 
 
 func _on_contact_protection_ended() -> void:
@@ -705,10 +701,18 @@ func _on_contact_protection_ended() -> void:
 
 func _try_contact_hit(enemy: Node3D) -> bool:
 	# Returns true when the contact was ACCEPTED as a hit (it changed the
-	# run state), false when it was ignored for any reason.
+	# run state), false when it was ignored for any reason. `enemy` is any
+	# infection source: a zombie, or (package 2) a ground hazard. Both answer
+	# can_infect(); a dead zombie or a puddle that is still warning, fading
+	# or evicted is ignored without touching the immunity.
 	if flow_state != Flow.PLAYING:
 		return false
-	if enemy == null or not is_instance_valid(enemy) or enemy.is_dead:
+	if enemy == null or not is_instance_valid(enemy):
+		return false
+	if enemy.has_method("can_infect"):
+		if not enemy.can_infect():
+			return false
+	elif enemy.is_dead:
 		return false
 	if player.is_contact_protected():
 		# Postponed, not forgiven: the poll re-checks after protection ends.
@@ -720,6 +724,8 @@ func _try_contact_hit(enemy: Node3D) -> bool:
 		return false
 	if result == RunState.HIT_ENDED:
 		return false
+	if enemy.is_in_group(&"hazards"):
+		hazard_hits += 1
 	if result == RunState.HIT_CURED:
 		# The bite still lands (sound and flash), but the carried cure
 		# removes the infection at once: heal cue and green flash.
@@ -841,66 +847,27 @@ func _update_rescue() -> void:
 	# the ground (its earlier infection was healed by an ordinary cure)
 	# counts as this episode's rescue: the arrow points at it and no new
 	# carrier appears, so there is never more than one rescue cure in the
-	# world. Retries next frame if no spawn point exists.
+	# world. Retries next frame if no spawn point exists (or nothing could be
+	# replaced at the cap). The SpawnDirector performs the spawn, the cap
+	# replacement and the reuse check; RunState remembers the episode.
 	if not run_state.needs_rescue():
 		return
-	if _has_rescue_pickup() or _has_marked_carrier() or _spawn_rescue_carrier():
+	if director.provide_rescue(_has_rescue_pickup()):
 		run_state.mark_rescue_granted()
 
 
 func _has_marked_carrier() -> bool:
-	return is_instance_valid(rescue_carrier) and rescue_carrier.is_cure_carrier and not rescue_carrier.is_dead
+	return director.has_marked_carrier()
 
 
 func _has_rescue_pickup() -> bool:
 	return is_instance_valid(rescue_pickup) and not rescue_pickup.consumed
 
 
-func _spawn_rescue_carrier() -> bool:
-	if spawn_points.get_child_count() == 0 or not _make_room_for_rescue():
-		return false
-	var index := _choose_spawn_index()
-	last_spawn_index = index
-	var enemy := ENEMY_SCENE.instantiate()
-	enemy.definition = RESCUE_CARRIER_DEFINITION
-	enemy.configure_cure_carrier(run_state.rules.rescue_health_multiplier)
-	_add_enemy(enemy, _get_spawn_position(index))
-	rescue_carrier = enemy
-	rescue_carriers_spawned += 1
-	return true
-
-
-func _make_room_for_rescue() -> bool:
-	# Keep max_enemies a hard cap: replace the farthest ordinary enemy rather
-	# than exceeding it. remove_child() frees the slot immediately (queue_free
-	# alone would still count until the end of the frame). The removed enemy
-	# emits nothing, exactly like distance cleanup: no kill, XP or drop.
-	var guard := enemies.get_child_count()
-	while enemies.get_child_count() >= maxi(1, max_enemies) and guard > 0:
-		guard -= 1
-		var farthest: Node3D = null
-		var best := -1.0
-		for enemy in enemies.get_children():
-			if enemy.is_cure_carrier:
-				continue
-			var distance: float = (enemy.global_position - player.global_position).length_squared()
-			if distance > best:
-				best = distance
-				farthest = enemy
-		if farthest == null:
-			return false
-		enemies.remove_child(farthest)
-		farthest.queue_free()
-		enemies_replaced_for_rescue += 1
-	return enemies.get_child_count() < maxi(1, max_enemies)
-
-
 func _release_rescue_carrier() -> void:
 	# The player is no longer infected: the carrier loses its marker and its
 	# guaranteed cure (see RESCUE CARRIER). Safe to call repeatedly.
-	if is_instance_valid(rescue_carrier):
-		rescue_carrier.release_cure_carrier()
-	rescue_carrier = null
+	director.release_rescue_carrier()
 
 
 func _on_infection_cleared() -> void:
@@ -926,7 +893,7 @@ func _locator_target() -> Node3D:
 	if _has_rescue_pickup():
 		return rescue_pickup
 	if _has_marked_carrier():
-		return rescue_carrier
+		return director.get_marked_carrier()
 	var nearest: Node3D = null
 	var best := INF
 	for pickup in _live_cure_pickups():
@@ -976,15 +943,20 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 	if is_instance_valid(enemy):
 		origin = enemy.global_position
 		carrier = bool(enemy.is_cure_carrier)
-		var definition: EnemyDefinition = enemy.definition
-		if definition != null:
-			reward = definition.xp_reward
-			drop_chance = definition.cure_drop_chance
+		# Package 2: the enemy reports its own (director-scaled, bounded) XP
+		# and its UNSCALED drop chance; see DirectorRules "XP / KILL / DROP
+		# POLICY". One kill always counts as exactly one kill.
+		if enemy.has_method("get_xp_reward"):
+			reward = enemy.get_xp_reward()
+			drop_chance = enemy.get_cure_drop_chance()
+		elif enemy.definition != null:
+			reward = enemy.definition.xp_reward
+			drop_chance = enemy.definition.cure_drop_chance
 	# XP is awarded immediately; RunState queues one choice per level gained.
 	run_state.add_xp(reward)
 	if carrier:
 		# The rescue carrier's cure is guaranteed and does not roll loot_rng.
-		rescue_carrier = null
+		director.forget_carrier(enemy)
 		rescue_pickup = _spawn_cure(origin, true)
 	elif drop_chance > 0.0 and loot_rng.randf() < drop_chance:
 		_spawn_cure(origin, false)
@@ -1104,8 +1076,11 @@ func _show_result(victory: bool) -> void:
 	# exactly once per run.
 	if flow_state != Flow.RESULT:
 		return
-	# Stop the spawn schedule explicitly before pausing the scene tree.
-	spawn_timer.stop()
+	# Stop the spawn schedule and close the hazard field explicitly before
+	# pausing the scene tree. (Both are advanced only while PLAYING anyway,
+	# so nothing could arrive or tick behind the result screen.)
+	director.spawning_enabled = false
+	hazards.accepting = false
 	# Menu interaction uses the normal arrow, not the aiming crosshair.
 	Input.set_custom_mouse_cursor(null)
 	# Reuse the existing modal for defeat and victory. It formats the

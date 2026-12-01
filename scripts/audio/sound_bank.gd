@@ -376,6 +376,130 @@ const SFX := {
 			{"wave": "pulse", "duty": 0.125, "note": 88, "at": 0.0, "len": 0.035, "vol": 0.18, "release": 0.015},
 		],
 	},
+
+	# ---------------- Infected Jackal and Bloated Zombie (package 2) ------
+	# Original synth sounds, all gameplay sounds (cut on Pause/Restart/Title)
+	# and throttled per group. Spawn voices, hits and deaths join the SHARED
+	# enemy_voice / enemy_hit / enemy_death groups, so a crowd of the new
+	# enemies is limited exactly like Walkers. Attack and hazard cues have
+	# their own small groups: one cue per EVENT (a telegraph, a sprint, a
+	# puddle activation), never a per-frame loop.
+	&"jackal_bark": {
+		# Spawn voice: a short double bark, two quick falling pulse yaps with
+		# breathy noise, higher and choppier than any zombie groan.
+		"volume_db": -16.0, "pitch_jitter": 0.08, "group": &"enemy_voice", "max_voices": 2,
+		"min_interval": 0.6, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "f0": 640.0, "f1": 360.0, "at": 0.0, "len": 0.09, "vol": 0.5, "attack": 0.004, "release": 0.03},
+			{"wave": "noise", "f0": 22050.0, "lp0": 2600.0, "lp1": 900.0, "at": 0.0, "len": 0.08, "vol": 0.35, "attack": 0.003, "release": 0.03},
+			{"wave": "pulse", "duty": 0.25, "f0": 720.0, "f1": 400.0, "at": 0.15, "len": 0.1, "vol": 0.5, "attack": 0.004, "release": 0.04},
+			{"wave": "noise", "f0": 22050.0, "lp0": 2800.0, "lp1": 800.0, "at": 0.15, "len": 0.09, "vol": 0.35, "attack": 0.003, "release": 0.04, "seed": 0x3A71},
+		],
+	},
+	&"jackal_growl": {
+		# TELEGRAPH cue (one per telegraph): a rattling low growl that rises in
+		# pitch plus a thin whine in its second half, so the ear hears the
+		# sprint coming. About 0.6 s, matching the 0.7 s reaction window.
+		# Weapon priority: a crowd of enemy noises can never drop a warning.
+		"volume_db": -11.0, "pitch_jitter": 0.04, "group": &"jackal_tell", "max_voices": 2,
+		"min_interval": 0.12, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.5, "f0": 105.0, "f1": 150.0, "len": 0.62, "vol": 0.5, "vib_rate": 24.0, "vib_depth": 0.09, "attack": 0.03, "release": 0.08},
+			{"wave": "noise", "f0": 22050.0, "lp0": 450.0, "lp1": 900.0, "len": 0.62, "vol": 0.35, "attack": 0.04, "release": 0.08, "seed": 0x1F3D},
+			{"wave": "pulse", "duty": 0.125, "f0": 380.0, "f1": 760.0, "at": 0.3, "len": 0.32, "vol": 0.18, "attack": 0.05, "release": 0.05},
+		],
+	},
+	&"jackal_lunge": {
+		# CHARGE start (one per sprint): a snapping snarl and a rising
+		# filtered-noise rush, distinct from the falling Sand Step whoosh.
+		"volume_db": -12.0, "pitch_jitter": 0.06, "group": &"jackal_lunge", "max_voices": 2,
+		"min_interval": 0.08, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "f0": 900.0, "f1": 280.0, "len": 0.07, "vol": 0.5, "attack": 0.002, "release": 0.02},
+			{"wave": "noise", "f0": 22050.0, "lp0": 700.0, "lp1": 4500.0, "at": 0.02, "len": 0.22, "vol": 0.7, "attack": 0.02, "release": 0.1},
+			{"wave": "triangle", "f0": 180.0, "f1": 90.0, "len": 0.12, "vol": 0.3, "attack": 0.002},
+		],
+	},
+	&"jackal_yelp": {
+		# Non-lethal hit (Jackals have 2 health): a quick up-down yelp. Shares
+		# the enemy_hit group limits with the generic hit sound.
+		"volume_db": -15.0, "pitch_jitter": 0.1, "group": &"enemy_hit", "max_voices": 2,
+		"min_interval": 0.04, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "f0": 850.0, "f1": 1450.0, "len": 0.06, "vol": 0.45, "attack": 0.002, "release": 0.01},
+			{"wave": "pulse", "duty": 0.25, "f0": 1450.0, "f1": 900.0, "at": 0.06, "len": 0.06, "vol": 0.4, "release": 0.03},
+			{"wave": "noise", "f0": 6000.0, "len": 0.04, "vol": 0.35, "decay": 60.0, "attack": 0.001},
+		],
+	},
+	&"jackal_death": {
+		# A falling, wavering whimper over a short noise hit and a soft thud.
+		"volume_db": -14.0, "pitch_jitter": 0.08, "group": &"enemy_death", "max_voices": 3,
+		"min_interval": 0.03, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "f0": 1100.0, "f1": 260.0, "len": 0.3, "vol": 0.45, "vib_rate": 14.0, "vib_depth": 0.04, "attack": 0.003, "release": 0.08},
+			{"wave": "noise", "f0": 5000.0, "len": 0.16, "vol": 0.5, "decay": 18.0, "attack": 0.001},
+			{"wave": "triangle", "f0": 160.0, "f1": 60.0, "at": 0.05, "len": 0.18, "vol": 0.4, "attack": 0.002},
+		],
+	},
+	&"bloated_groan": {
+		# Spawn voice: a slow, very low groan with a gurgling triangle (fast,
+		# deep vibrato) and murky noise; lower and wetter than the Tank roar.
+		"volume_db": -15.0, "pitch_jitter": 0.08, "group": &"enemy_voice", "max_voices": 2,
+		"min_interval": 0.6, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.5, "f0": 88.0, "f1": 66.0, "len": 0.7, "vol": 0.5, "vib_rate": 5.0, "vib_depth": 0.06, "attack": 0.1, "release": 0.2},
+			{"wave": "triangle", "f0": 140.0, "f1": 110.0, "len": 0.7, "vol": 0.35, "vib_rate": 17.0, "vib_depth": 0.18, "attack": 0.1, "release": 0.2},
+			{"wave": "noise", "f0": 22050.0, "lp0": 320.0, "lp1": 180.0, "len": 0.7, "vol": 0.4, "attack": 0.1, "release": 0.2, "seed": 0x2B6E},
+		],
+	},
+	&"bloated_hit": {
+		# Non-lethal hit: a wet squelch (closing low-pass sweep) and a soft
+		# thump, clearly duller than the generic enemy_hit click.
+		"volume_db": -14.0, "pitch_jitter": 0.1, "group": &"enemy_hit", "max_voices": 2,
+		"min_interval": 0.04, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 1900.0, "lp1": 280.0, "len": 0.13, "vol": 0.8, "attack": 0.002, "release": 0.05},
+			{"wave": "triangle", "f0": 210.0, "f1": 85.0, "len": 0.11, "vol": 0.45, "attack": 0.002, "release": 0.03},
+		],
+	},
+	&"bloated_death": {
+		# The burst: a sharp noise pop, a long wet splash (low-pass closing
+		# from 2.4 kHz), a deep thump, then two small drips. It is also the
+		# audible start of the puddle's 0.6 s warning.
+		"volume_db": -11.0, "pitch_jitter": 0.05, "group": &"enemy_death", "max_voices": 3,
+		"min_interval": 0.03, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 9000.0, "len": 0.12, "vol": 0.7, "decay": 22.0, "attack": 0.001},
+			{"wave": "noise", "f0": 22050.0, "lp0": 2400.0, "lp1": 200.0, "at": 0.02, "len": 0.45, "vol": 0.75, "attack": 0.005, "release": 0.15, "seed": 0x5C21},
+			{"wave": "triangle", "f0": 130.0, "f1": 38.0, "len": 0.35, "vol": 0.6, "attack": 0.002, "release": 0.08},
+			{"wave": "pulse", "duty": 0.125, "f0": 900.0, "f1": 520.0, "at": 0.3, "len": 0.04, "vol": 0.18, "release": 0.015},
+			{"wave": "pulse", "duty": 0.125, "f0": 760.0, "f1": 430.0, "at": 0.43, "len": 0.04, "vol": 0.14, "release": 0.015},
+		],
+	},
+	&"puddle_hiss": {
+		# Puddle turns ACTIVE (one per puddle): an acid hiss opening up from a
+		# low to a high cutoff with three small rising bubble pops.
+		"volume_db": -14.0, "pitch_jitter": 0.06, "group": &"hazard", "max_voices": 2,
+		"min_interval": 0.15, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 1200.0, "lp1": 6000.0, "len": 0.4, "vol": 0.6, "attack": 0.05, "release": 0.15},
+			{"wave": "pulse", "duty": 0.25, "f0": 300.0, "f1": 620.0, "at": 0.05, "len": 0.05, "vol": 0.25, "release": 0.015},
+			{"wave": "pulse", "duty": 0.25, "f0": 360.0, "f1": 760.0, "at": 0.17, "len": 0.05, "vol": 0.22, "release": 0.015},
+			{"wave": "pulse", "duty": 0.25, "f0": 280.0, "f1": 580.0, "at": 0.29, "len": 0.05, "vol": 0.2, "release": 0.015},
+		],
+	},
+	&"puddle_bubble": {
+		# Quiet ambient "bloop-bloop". HazardField plays at most one per
+		# ambient_interval (1.6 s) for ALL puddles together, only while one is
+		# active near the player; one voice, 0.8 s throttle as a safety net.
+		"volume_db": -21.0, "pitch_jitter": 0.12, "group": &"hazard_ambient", "max_voices": 1,
+		"min_interval": 0.8, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 210.0, "f1": 470.0, "at": 0.0, "len": 0.07, "vol": 0.6, "attack": 0.004, "release": 0.02},
+			{"wave": "triangle", "f0": 260.0, "f1": 560.0, "at": 0.16, "len": 0.06, "vol": 0.5, "attack": 0.004, "release": 0.02},
+			{"wave": "noise", "f0": 22050.0, "lp0": 500.0, "lp1": 300.0, "len": 0.25, "vol": 0.15, "attack": 0.03, "release": 0.08, "seed": 0x6E19},
+		],
+	},
 }
 
 # ---------------------------------------------------------------------------

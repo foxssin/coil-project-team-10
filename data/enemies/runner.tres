@@ -13,6 +13,7 @@ height = 1.5
 color = Color(1, 0.48, 0.06, 1)
 xp_reward = 2
 cure_drop_chance = 0.02
+spawn_cost = 2.0
 spawn_sound = &"runner_shriek"
 spawn_sound_chance = 0.7
 hit_sound = &"enemy_hit"

@@ -19,6 +19,17 @@ extends Resource
 # ADDING A VARIANT
 # Duplicate walker.tres, change the values, then add it with a weight to a
 # stage in a MapDefinition (data/maps/*.tres). No script edit is required.
+#
+# PACKAGE 2: DIRECTOR, BEHAVIOR AND ATTACK MODULES
+# - spawn_cost / max_alive feed the points-budget SpawnDirector.
+# - scene selects an alternative enemy scene whose script EXTENDS enemy.gd
+#   (null = the shared scenes/enemy.tscn chaser). The Jackal uses this for
+#   its circling/charging state machine, the Bloated Zombie for its body.
+# - charge_attack (ChargeAttack) and death_hazard (HazardDefinition) are
+#   small data modules. An enemy without them simply has no such attack.
+# Like every definition this resource is shared and READ-ONLY: per-instance
+# difficulty (health multiplier, elite status, XP) is passed to the enemy
+# by the director (Enemy.configure_spawn) and never written back here.
 # ---------------------------------------------------------------------------
 
 @export var id: StringName = &"walker"
@@ -50,6 +61,24 @@ extends Resource
 # from dropping cures until a designer decides it should.
 @export_range(0.0, 1.0) var cure_drop_chance: float = 0.0
 
+@export_group("Director")
+# Points the spawn director pays for one of these (Walker 1, Runner 2,
+# Jackal 3, Tank 4, Bloated 5). Higher cost = rarer and later in a run.
+@export_range(0.1, 100.0) var spawn_cost: float = 1.0
+# At most this many of this variant alive at once (0 = only the global cap).
+# Keeps specialists readable: a screen full of charging Jackals is not fair.
+@export_range(0, 120) var max_alive: int = 0
+
+@export_group("Behavior")
+# Alternative scene (root script must extend scripts/enemy.gd). Null keeps
+# the shared straight-line chaser scene, scenes/enemy.tscn.
+@export var scene: PackedScene
+# Telegraphed sprint module (Jackal). Read by scripts/enemies/jackal_enemy.gd.
+@export var charge_attack: ChargeAttack
+# Hazard requested ONCE on a real death (never on distance cleanup or cap
+# replacement), e.g. the Bloated Zombie's infectious puddle.
+@export var death_hazard: HazardDefinition
+
 @export_group("Audio")
 # Sound IDs from scripts/audio/sound_bank.gd. GameAudio throttles the whole
 # "enemy_voice" group, so large waves cannot stack dozens of groans.
@@ -60,3 +89,8 @@ extends Resource
 # Played for non-lethal hits (only multi-health variants can survive a hit).
 @export var hit_sound: StringName = &"enemy_hit"
 @export var death_sound: StringName = &""
+# Optional attack cues used by behavior scripts (empty = silent). The Jackal
+# plays telegraph_sound once when its lane appears and attack_sound once
+# when the sprint starts: one cue per event, never per frame.
+@export var telegraph_sound: StringName = &""
+@export var attack_sound: StringName = &""

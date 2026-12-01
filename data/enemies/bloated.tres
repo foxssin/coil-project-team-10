@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" path="res://scripts/data/hazard_definition.gd" id="2_hazard"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/bloated.tscn" id="3_scene"]
+
+[sub_resource type="Resource" id="Hazard_puddle"]
+script = ExtResource("2_hazard")
+id = &"infectious_puddle"
+radius = 1.5
+contact_margin = 0.2
+warning_seconds = 0.6
+active_seconds = 6.0
+fade_seconds = 0.6
+max_concurrent = 6
+color = Color(0.45, 0.85, 0.15, 1)
+activation_sound = &"puddle_hiss"
+ambient_sound = &"puddle_bubble"
+ambient_interval = 1.6
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"bloated"
+display_name = "Bloated Zombie"
+movement_speed = 1.0
+max_health = 5
+knockback_resistance = 0.4
+radius = 0.75
+height = 2.0
+color = Color(0.56, 0.64, 0.24, 1)
+xp_reward = 5
+cure_drop_chance = 0.04
+spawn_cost = 5.0
+max_alive = 8
+scene = ExtResource("3_scene")
+death_hazard = SubResource("Hazard_puddle")
+spawn_sound = &"bloated_groan"
+spawn_sound_chance = 0.9
+hit_sound = &"bloated_hit"
+death_sound = &"bloated_death"

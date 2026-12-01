@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://scripts/spawn_points.gd" id="8"]
 
 [ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="9_pause"]
+[ext_resource type="Script" path="res://scripts/director/spawn_director.gd" id="10_director"]
+[ext_resource type="Script" path="res://scripts/hazards/hazard_field.gd" id="11_hazards"]
 
 [node name="Arena" type="Node3D" unique_id=1106873797]
 script = ExtResource("4")
@@ -120,8 +122,11 @@ player = NodePath("../Player")
 
 [node name="Effects" type="Node3D" parent="."]
 
-[node name="SpawnTimer" type="Timer" parent="."]
-one_shot = true
+[node name="Hazards" type="Node3D" parent="."]
+script = ExtResource("11_hazards")
+
+[node name="SpawnDirector" type="Node" parent="."]
+script = ExtResource("10_director")
 
 [node name="GameUI" type="CanvasLayer" parent="." unique_id=516390658]
 

@@ -15,7 +15,10 @@ extends Resource
 # WHAT THE NUMBERS MEAN (approved package 1 design, 30 November 2026)
 # Infection
 #   The first accepted zombie hit no longer ends the run. It starts an
-#   infection countdown of infection_seconds. Every further accepted hit while
+#   infection countdown of infection_seconds; since package 2 every LATER
+#   infection of the same run starts shorter (infection_reduction_per_episode,
+#   down to minimum_infection_seconds; see SHRINKING COUNTDOWN below).
+#   Every further accepted hit while
 #   infected removes extra_hit_penalty_seconds from the countdown. When the
 #   countdown reaches zero the run is lost. After EVERY accepted hit the
 #   player is immune to further hits for hit_immunity_seconds, so a crowd (or
@@ -45,8 +48,18 @@ extends Resource
 # ---------------------------------------------------------------------------
 
 @export_group("Infection")
-# Countdown started by the first accepted hit (seconds of active play).
+# Countdown started by the FIRST infection of a run (seconds of active play).
 @export var infection_seconds: float = 30.0
+# SHRINKING COUNTDOWN (package 2, user request): every infection that
+# actually STARTS makes the next one shorter by this many seconds, down to
+# minimum_infection_seconds. Latest user balance: 30, 27, 24, 21, 18, 15,
+# 12, 9, 6, then 5 s for the 10th and every later infection. Only starts count
+# (RunState.infection_episode): a hit stopped by a carried cure never starts
+# a countdown and never shortens the next one, and further hits during one
+# infection only remove extra_hit_penalty_seconds. Healing does not reset
+# the count; a new run (Restart, Title) does.
+@export var infection_reduction_per_episode: float = 3.0
+@export var minimum_infection_seconds: float = 5.0
 # Time removed from the countdown by each further accepted hit while infected.
 @export var extra_hit_penalty_seconds: float = 5.0
 # Global immunity after every accepted hit (seconds of active play).
@@ -87,6 +100,10 @@ func sanitized() -> RunRules:
 	# which keeps it read-only like every other definition resource.
 	var copy := RunRules.new()
 	copy.infection_seconds = _finite_clamp(infection_seconds, 1.0, 600.0, 30.0)
+	# The floor can never exceed the first countdown, and the reduction can
+	# never be negative (a later infection is never LONGER than the first).
+	copy.minimum_infection_seconds = _finite_clamp(minimum_infection_seconds, 1.0, copy.infection_seconds, 5.0)
+	copy.infection_reduction_per_episode = _finite_clamp(infection_reduction_per_episode, 0.0, copy.infection_seconds, 3.0)
 	copy.extra_hit_penalty_seconds = _finite_clamp(extra_hit_penalty_seconds, 0.0, copy.infection_seconds, 5.0)
 	copy.hit_immunity_seconds = _finite_clamp(hit_immunity_seconds, 0.1, 10.0, 2.0)
 	copy.urgent_warning_seconds = _finite_clamp(urgent_warning_seconds, 0.0, copy.infection_seconds, 10.0)

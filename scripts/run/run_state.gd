@@ -46,6 +46,9 @@ extends RefCounted
 #     picked up while infected heals instead of being stored)
 #   - once expired, nothing changes any more (terminal, like RESULT)
 #   - level >= 1, 0 <= xp < xp_required(level), pending_level_ups >= 0
+#   - package 2: once an infection has started, minimum_infection_seconds <=
+#     infection_duration <= infection_seconds, and while infected
+#     0 <= infection_remaining <= infection_duration (SHRINKING COUNTDOWN)
 # ---------------------------------------------------------------------------
 
 const HIT_IMMUNE := &"immune"
@@ -63,8 +66,11 @@ const PICKUP_STORED := &"stored"
 const PICKUP_FULL := &"full"
 const PICKUP_ENDED := &"ended"
 
-# Snapshot format version; restore_snapshot() rejects other versions.
-const SNAPSHOT_VERSION := 1
+# Snapshot format version. Version 2 (package 2) adds the current infection's
+# start duration; restore_snapshot() also accepts version 1 snapshots and
+# derives that duration from the episode count. Other versions are rejected.
+const SNAPSHOT_VERSION := 2
+const OLDEST_SUPPORTED_SNAPSHOT := 1
 
 # NUMERICAL BOUNDS (endless levels without overflow or endless loops)
 # - XP is an integer, so there is no float precision drift however long a
@@ -94,8 +100,14 @@ var immunity_remaining: float = 0.0
 # True once the countdown has run out (by time or by a hit penalty).
 var expired := false
 # Counts infections that actually started (a hit cured instantly by a
-# carried cure does not start one). Identifies the current "episode".
+# carried cure does not start one). Identifies the current "episode", and
+# since package 2 it is also THE counter behind the shrinking countdown
+# (episode_duration()): healing never lowers it, only a new run does.
 var infection_episode: int = 0
+# The countdown length the CURRENT (or last) infection started with, e.g.
+# 24 s for the third infection. The HUD bar and get_infection_ratio() use it,
+# so a shortened infection still starts at a full bar.
+var infection_duration: float = 0.0
 # The episode that already received its rescue carrier (0 = none yet).
 var rescue_episode: int = 0
 
@@ -158,10 +170,47 @@ func needs_rescue() -> bool:
 
 
 func get_infection_ratio() -> float:
-	# 1.0 = just infected, 0.0 = expired; 0.0 while healthy.
+	# 1.0 = just infected, 0.0 = expired; 0.0 while healthy. Relative to THIS
+	# infection's start duration (see SHRINKING COUNTDOWN).
 	if not infected:
 		return 0.0
-	return clampf(infection_remaining / maxf(rules.infection_seconds, 0.001), 0.0, 1.0)
+	return clampf(infection_remaining / maxf(get_infection_duration(), 0.001), 0.0, 1.0)
+
+
+# ------------------------------------------------------- shrinking countdown --
+# Package 2 (user request): the more often a run actually becomes infected,
+# the shorter each new countdown is:
+#   duration(n) = max(minimum_infection_seconds,
+#                     infection_seconds - infection_reduction_per_episode x (n - 1))
+# for the n-th infection that STARTS in this run. Standard: 30, 27, 24, 21,
+# 18, 15, 12, 9, 6, then 5, 5, 5 ... seconds (10th infection onwards). A 5 s
+# infection starts directly in the critical warning phase (threshold 5 s);
+# the warning cadence and its sound throttle are unchanged, so the cue still
+# plays at most twice per second. infection_episode is the only counter: a carried
+# cure that stops a hit does not start an episode, a worsening hit inside an
+# episode does not start one either, and healing keeps the count. A new
+# RunState (new run, Restart) starts again at 30 s.
+
+func episode_duration(episode: int) -> float:
+	# Start duration of the given infection number (1 = first of the run).
+	var index := maxi(1, episode) - 1
+	# float(index) is at most a few thousand in any real run; the max()
+	# keeps even absurd counts finite and at the floor.
+	var value := rules.infection_seconds - rules.infection_reduction_per_episode * float(index)
+	return clampf(value, rules.minimum_infection_seconds, rules.infection_seconds)
+
+
+func get_infection_duration() -> float:
+	# Start duration of the current infection, or of the last one while
+	# healthy (rules.infection_seconds before the first infection).
+	if infection_duration > 0.0:
+		return infection_duration
+	return rules.infection_seconds
+
+
+func get_next_infection_duration() -> float:
+	# What the NEXT infection would start with (the HUD hint while healthy).
+	return episode_duration(infection_episode + 1)
 
 
 func get_warning_level() -> int:
@@ -200,8 +249,10 @@ func register_hit() -> StringName:
 		cures_used += 1
 		return HIT_CURED
 	infected = true
-	infection_remaining = rules.infection_seconds
 	infection_episode += 1
+	# Each started infection is shorter than the previous one (floored).
+	infection_duration = episode_duration(infection_episode)
+	infection_remaining = infection_duration
 	return HIT_INFECTED
 
 
@@ -318,6 +369,7 @@ func to_snapshot() -> Dictionary:
 		"version": SNAPSHOT_VERSION,
 		"infected": infected,
 		"infection_remaining": infection_remaining,
+		"infection_duration": infection_duration,
 		"immunity_remaining": immunity_remaining,
 		"expired": expired,
 		"infection_episode": infection_episode,
@@ -336,15 +388,30 @@ func to_snapshot() -> Dictionary:
 
 func restore_snapshot(data: Dictionary) -> bool:
 	# Restores a snapshot made by to_snapshot(). Returns false (and changes
-	# nothing) for a wrong version. Out-of-range values are CLAMPED to the
-	# rules of THIS state, so a snapshot can never break the invariants.
-	if int(data.get("version", -1)) != SNAPSHOT_VERSION:
+	# nothing) for an unsupported version. Out-of-range values are CLAMPED to
+	# the rules of THIS state, so a snapshot can never break the invariants.
+	# Version 1 snapshots (package 1) carry no infection_duration; it is then
+	# derived from the episode count, exactly as register_hit() would have.
+	var version := int(data.get("version", -1))
+	if version < OLDEST_SUPPORTED_SNAPSHOT or version > SNAPSHOT_VERSION:
 		return false
 	expired = bool(data.get("expired", false))
 	infected = bool(data.get("infected", false))
-	infection_remaining = _clean_float(data.get("infection_remaining", 0.0), 0.0, rules.infection_seconds)
 	immunity_remaining = _clean_float(data.get("immunity_remaining", 0.0), 0.0, rules.hit_immunity_seconds)
 	infection_episode = maxi(0, int(data.get("infection_episode", 0)))
+	if infected and not expired and infection_episode <= 0:
+		# An infection always belongs to an episode: count it as the first.
+		infection_episode = 1
+	# The start duration must lie between the floor and the first duration;
+	# a missing (version 1) or broken value falls back to the formula.
+	infection_duration = 0.0
+	if infection_episode > 0:
+		var raw: Variant = data.get("infection_duration", null)
+		var duration := episode_duration(infection_episode)
+		if version >= 2 and (raw is float or raw is int) and is_finite(float(raw)):
+			duration = float(raw)
+		infection_duration = clampf(duration, rules.minimum_infection_seconds, rules.infection_seconds)
+	infection_remaining = _clean_float(data.get("infection_remaining", 0.0), 0.0, get_infection_duration())
 	rescue_episode = clampi(int(data.get("rescue_episode", 0)), 0, infection_episode)
 	cures = clampi(int(data.get("cures", 0)), 0, rules.cure_capacity)
 	level = maxi(1, int(data.get("level", 1)))
@@ -361,7 +428,7 @@ func restore_snapshot(data: Dictionary) -> bool:
 	elif infected and infection_remaining <= TIME_EPSILON:
 		# A live infection with no time left is contradictory; treat it as
 		# a fresh infection rather than an instant, unexplained defeat.
-		infection_remaining = rules.infection_seconds
+		infection_remaining = get_infection_duration()
 	if not infected:
 		infection_remaining = 0.0
 	elif cures > 0 and not expired:

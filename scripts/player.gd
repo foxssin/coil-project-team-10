@@ -44,8 +44,8 @@ const DASH_COLOR := Color(1.0, 0.78, 0.42)
 
 # STATUS VISUALS (package 1)
 # The arena owns infection and hit immunity (RunState) and pushes them here
-# once per frame with set_status_visuals(). The body material then shows,
-# in priority order:
+# once per frame with set_status_visuals(). The body material (and optional
+# AnimatedSprite3D) then shows, in priority order:
 #   1. the warm Sand Step glow while dash protection is active;
 #   2. a sickly green pulse while infected, pulsing faster when time is short;
 #   3. no glow while healthy.
@@ -159,6 +159,10 @@ var status_warning: int = 0
 var status_immune := false
 var _status_clock: float = 0.0
 var body_mesh: MeshInstance3D
+# Optional 2.5D sprite representation; driven by movement/aim facing and kept
+# synchronized with the status visuals above.
+var body_sprite: AnimatedSprite3D
+var _last_facing := "down"
 
 
 func _ready() -> void:
@@ -173,10 +177,12 @@ func _ready() -> void:
 	_dash_action_available = InputMap.has_action(DASH_ACTION)
 	# Duplicate material before tinting: selecting a character must not
 	# recolor shared resources used by another scene or future instance.
-	body_mesh = $MeshInstance3D as MeshInstance3D
-	body_material = StandardMaterial3D.new()
-	body_material.albedo_color = character.body_color
-	body_mesh.material_override = body_material
+	body_mesh = get_node_or_null("MeshInstance3D") as MeshInstance3D
+	if body_mesh != null:
+		body_material = StandardMaterial3D.new()
+		body_material.albedo_color = character.body_color
+		body_mesh.material_override = body_material
+	body_sprite = get_node_or_null("AnimatedSprite3D") as AnimatedSprite3D
 	_build_weapon_placeholder()
 
 
@@ -197,6 +203,10 @@ func _build_weapon_placeholder() -> void:
 	weapon_mesh.mesh = shape
 	weapon_pivot.add_child(weapon_mesh)
 	weapon_mesh.position.z = -shape.size.z * 0.5 - 0.3
+	# Hide the placeholder box when a sprite representation is active so it
+	# does not clip through the 2.5D character art.
+	if body_sprite != null:
+		weapon_mesh.visible = false
 
 
 func _physics_process(delta: float) -> void:
@@ -237,6 +247,7 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 	move_and_slide()
+	_update_sprite_animation(move_direction, direction)
 
 	if direction != Vector3.ZERO:
 		weapon_pivot.look_at(weapon_pivot.global_position + direction, Vector3.UP)
@@ -388,10 +399,9 @@ func _set_move_phase(next: MovePhase) -> void:
 	move_phase = next
 	match next:
 		MovePhase.DASHING:
-			# A warm glow on the private body material marks the protected window.
-			body_material.emission_enabled = true
-			body_material.emission = DASH_COLOR
-			body_material.emission_energy_multiplier = 1.4
+			# Refresh visuals immediately so both the mesh material and the
+			# sprite modulate show the warm Sand Step glow on frame one.
+			_refresh_body_visual()
 		MovePhase.GRACE:
 			# Dash finished: the grace window starts in the same step, so the
 			# protection is continuous rather than flickering off for a frame.
@@ -512,25 +522,62 @@ func set_status_visuals(infected: bool, warning: int, immune: bool, clock: float
 
 func _refresh_body_visual() -> void:
 	# Composes dash glow, infection pulse and immunity blink (see STATUS
-	# VISUALS). Cheap: a few material property writes per frame.
-	if body_material == null:
+	# VISUALS). Cheap: a few material/modulate writes per frame.
+	var blink_off := status_immune and fmod(_status_clock * IMMUNITY_BLINK_HZ, 1.0) < 0.5
+	var rate := 1.5 * pow(2.0, float(clampi(status_warning, 0, 2)))
+	var wave := 0.5 + 0.5 * sin(_status_clock * TAU * rate)
+
+	if body_material != null:
+		if move_phase != MovePhase.NORMAL:
+			body_material.emission_enabled = true
+			body_material.emission = DASH_COLOR
+			body_material.emission_energy_multiplier = 1.4
+		elif status_infected:
+			# Calm 1.5 Hz pulse, 3 Hz when urgent, 6 Hz when critical.
+			body_material.emission_enabled = true
+			body_material.emission = INFECTION_COLOR
+			body_material.emission_energy_multiplier = 0.35 + 1.1 * wave
+		else:
+			body_material.emission_enabled = false
+		if body_mesh != null:
+			body_mesh.transparency = IMMUNITY_TRANSPARENCY if blink_off else 0.0
+
+	if body_sprite != null:
+		# AnimatedSprite3D has no emission channel on default unshaded materials,
+		# so modulate tints/brightens the sprite directly in priority order.
+		var alpha := IMMUNITY_TRANSPARENCY if blink_off else 1.0
+		if move_phase != MovePhase.NORMAL:
+			body_sprite.modulate = Color(1.4, 1.15, 0.7, alpha)
+		elif status_infected:
+			body_sprite.modulate = Color(0.5, 1.0 + 0.5 * wave, 0.5, alpha)
+		else:
+			body_sprite.modulate = Color(1.0, 1.0, 1.0, alpha)
+
+
+func _update_sprite_animation(move_dir: Vector3, aim_dir: Vector3) -> void:
+	# Selects the 4-way walk cycle ("walk_down", "walk_up", "walk_left",
+	# "walk_right") from aim direction while firing and movement direction
+	# otherwise, resting on frame 0 when idle.
+	if body_sprite == null:
 		return
-	if move_phase != MovePhase.NORMAL:
-		body_material.emission_enabled = true
-		body_material.emission = DASH_COLOR
-		body_material.emission_energy_multiplier = 1.4
-	elif status_infected:
-		# Calm 1.5 Hz pulse, 3 Hz when urgent, 6 Hz when critical.
-		var rate := 1.5 * pow(2.0, float(clampi(status_warning, 0, 2)))
-		var wave := 0.5 + 0.5 * sin(_status_clock * TAU * rate)
-		body_material.emission_enabled = true
-		body_material.emission = INFECTION_COLOR
-		body_material.emission_energy_multiplier = 0.35 + 1.1 * wave
-	else:
-		body_material.emission_enabled = false
-	if body_mesh != null:
-		var blink_off := status_immune and fmod(_status_clock * IMMUNITY_BLINK_HZ, 1.0) < 0.5
-		body_mesh.transparency = IMMUNITY_TRANSPARENCY if blink_off else 0.0
+
+	var facing_vec := aim_dir if (combat_enabled and not debug_pointer_blocked and not debug_typing and Input.is_action_pressed("shoot") and aim_dir != Vector3.ZERO) else move_dir
+	if facing_vec.length_squared() > 0.001:
+		if absf(facing_vec.x) > absf(facing_vec.z):
+			_last_facing = "right" if facing_vec.x > 0.0 else "left"
+		else:
+			_last_facing = "down" if facing_vec.z > 0.0 else "up"
+
+	var is_moving := Vector2(velocity.x, velocity.z).length() > 0.1
+	var target_anim := "walk_" + _last_facing
+	if body_sprite.sprite_frames != null and body_sprite.sprite_frames.has_animation(target_anim):
+		if is_moving:
+			if body_sprite.animation != target_anim or not body_sprite.is_playing():
+				body_sprite.play(target_anim)
+		else:
+			body_sprite.animation = target_anim
+			body_sprite.stop()
+			body_sprite.frame = 0
 
 
 # -------------------------------------------------------------- upgrades --

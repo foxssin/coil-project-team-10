@@ -145,10 +145,10 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 #               fade and the area swap (see AREA TRAVEL below)
 #
 # Allowed transitions (FLOW_TRANSITIONS, enforced by _set_flow() only):
-#   PLAYING    -> PAUSED, UPGRADE, RESULT, OASIS, AREA_TRAVEL
+#   PLAYING    -> PAUSED, UPGRADE, RESULT, OASIS, AREA_TRAVEL, MUTATION, DISCOVERY
 #   AREA_TRAVEL -> PLAYING, UPGRADE, RESULT   (package 5)
 #   PAUSED     -> PLAYING, TRANSITION
-#   UPGRADE    -> PLAYING, RESULT      (RESULT: a boss kill landing in the
+#   UPGRADE    -> PLAYING, MUTATION, RESULT (RESULT: a boss kill landing in the
 #                                       frame the modal was queued can still
 #                                       win Survival, see SURVIVAL VICTORY)
 #   OASIS      -> PLAYING, UPGRADE, RESULT
@@ -160,6 +160,8 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 #                                       RESULT: same-frame boss kill win)
 #   TRANSITION -> PAUSED               (only if Godot rejects the scene change)
 #   RESULT     -> (none)               (Restart/Title reload the whole scene)
+#   MUTATION   -> PLAYING, UPGRADE, RESULT
+#   DISCOVERY  -> PLAYING, UPGRADE, MUTATION, RESULT (no unpause between choices)
 # Queued level-ups stay inside UPGRADE (no unpause between them).
 # Only PLAYING advances run time, infection, the boss/spawn directors,
 # hazards, cure lifetimes, the cure-drop cooldown, the oasis and blessings.
@@ -181,9 +183,9 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Always, so timers, movement and run time cannot advance while the tree is
 # paused.
 # ---------------------------------------------------------------------------
-enum Flow { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS, AREA_TRAVEL, MUTATION }
+enum Flow { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS, AREA_TRAVEL, MUTATION, DISCOVERY }
 const FLOW_TRANSITIONS := {
-	Flow.PLAYING: [Flow.PAUSED, Flow.UPGRADE, Flow.RESULT, Flow.OASIS, Flow.AREA_TRAVEL, Flow.MUTATION],
+	Flow.PLAYING: [Flow.PAUSED, Flow.UPGRADE, Flow.RESULT, Flow.OASIS, Flow.AREA_TRAVEL, Flow.MUTATION, Flow.DISCOVERY],
 	Flow.PAUSED: [Flow.PLAYING, Flow.TRANSITION],
 	Flow.UPGRADE: [Flow.PLAYING, Flow.RESULT, Flow.MUTATION],
 	Flow.RESULT: [],
@@ -191,6 +193,7 @@ const FLOW_TRANSITIONS := {
 	Flow.OASIS: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT, Flow.MUTATION],
 	Flow.AREA_TRAVEL: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT, Flow.MUTATION],
 	Flow.MUTATION: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT],
+	Flow.DISCOVERY: [Flow.PLAYING, Flow.UPGRADE, Flow.MUTATION, Flow.RESULT],
 }
 # Package 5: minimum distance between the player and a bounded-area spawn.
 const AREA_SPAWN_MIN_PLAYER_DISTANCE := 8.0
@@ -445,6 +448,11 @@ var run_state: RunState
 # The run model owns identity; this UI only presents its once-per-run choice.
 var mutation_menu: Control
 var mutation_rejections := 0
+# Insight positions/visuals stay in this arena, while claim IDs stay in the
+# run model. There is only one pending discovery offer and one UI owner.
+var discoveries: InsightDiscoveryField
+var discovery_model := InsightDiscoveryModel.new()
+var discovery_menu: Control
 var loot_rng := RandomNumberGenerator.new()
 # The rescue cure dropped by the carrier (the carrier itself lives in the
 # SpawnDirector; rescue_carrier below is a read-only view for old callers).
@@ -566,6 +574,15 @@ func _ready() -> void:
 	mutation_menu.name = "MutationMenu"
 	$GameUI.add_child(mutation_menu)
 	mutation_menu.reward_chosen.connect(_on_mutation_chosen)
+	discoveries = InsightDiscoveryField.new()
+	discoveries.name = "InsightDiscoveries"
+	add_child(discoveries)
+	discoveries.configure(run_state, player, area_seed)
+	discoveries.notice.connect(_on_insight_notice)
+	discovery_menu = load("res://scripts/insight/insight_discovery_menu.gd").new()
+	discovery_menu.name = "InsightDiscoveryMenu"
+	$GameUI.add_child(discovery_menu)
+	discovery_menu.reward_chosen.connect(_on_discovery_chosen)
 	# Package 4 per-run models (fresh on every Restart/Title, see CURE
 	# ECONOMY AND OASIS REWARDS). The reward draw gets its own seed derived
 	# from oasis_seed, so the oasis appearance sequence is unchanged.
@@ -671,6 +688,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			upgrade_menu.hide()
 			oasis_menu.hide()
 			mutation_menu.hide()
+			discovery_menu.hide()
 			player.combat_enabled = true
 			Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
 			# Bring the music back to full level as the fight resumes.
@@ -685,6 +703,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 				GameAudio.set_music_ducked(true)
 			pause_menu.present()
 		Flow.UPGRADE:
+			discovery_menu.hide()
 			mutation_menu.hide()
 			# Disarm now; pause/open outside the active physics callback.
 			# Until the deferred pause applies, a shot in this frame would be
@@ -700,13 +719,23 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			player.combat_enabled = false
 			_open_oasis_reward.call_deferred()
 		Flow.MUTATION:
+			discovery_menu.hide()
 			# Stop combat synchronously, then open safely outside physics.
 			# OASIS/UPGRADE hand over without an intervening gameplay frame.
 			player.combat_enabled = false
 			oasis_menu.hide()
 			upgrade_menu.hide()
 			_open_mutation.call_deferred()
+		Flow.DISCOVERY:
+			player.combat_enabled = false
+			# Interrupt partial channels so closing the menu never causes an
+			# immediate unintended oasis/portal activation under the player.
+			areas.interrupt_channel()
+			oases.interrupt()
+			_open_discovery.call_deferred()
 		Flow.RESULT:
+			discovery_menu.hide()
+			discovery_model.cancel()
 			mutation_menu.hide()
 			# Permanently disarm this run's player: no more shots, and a pending
 			# shotgun pump or Double Blast volley is frozen so it can never
@@ -887,6 +916,8 @@ func _process(delta: float) -> void:
 		run_state.is_immune(), elapsed_time)
 	_update_locator()
 	_update_hud()
+	discoveries.block_hint = _discovery_block_reason()
+	discoveries.advance()
 
 
 func _update_hud() -> void:
@@ -940,7 +971,7 @@ func _accepts_same_frame_events() -> bool:
 	# MUTATION follows the same same-frame rule: resolving bullets may still
 	# grant XP or a winning boss kill before the deferred pause takes effect.
 	return flow_state == Flow.PLAYING or flow_state == Flow.UPGRADE or flow_state == Flow.OASIS \
-		or flow_state == Flow.AREA_TRAVEL or flow_state == Flow.MUTATION
+		or flow_state == Flow.AREA_TRAVEL or flow_state == Flow.MUTATION or flow_state == Flow.DISCOVERY
 
 
 func _check_survival_victory() -> bool:
@@ -1555,6 +1586,110 @@ func _on_mutation_chosen(token: int, id: StringName) -> void:
 		_set_flow(Flow.PLAYING)
 
 
+# ------------------------------------------------------- Insight discoveries --
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	# E is deliberate interaction, never automatic on contact. GUI text
+	# controls receive the event first; held-key echoes cannot reopen a menu.
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_E or key.keycode == KEY_E:
+		if _try_discovery_interaction():
+			get_viewport().set_input_as_handled()
+
+
+func _discovery_block_reason() -> String:
+	if bosses.is_event_active() or bosses.is_boss_alive():
+		return "Finish the boss first"
+	if cistern_challenge != null and cistern_challenge.blocks_return():
+		return "Finish the cistern trial first"
+	return ""
+
+
+func _on_insight_notice(text: String) -> void:
+	if flow_state == Flow.PLAYING:
+		hud.show_toast(text)
+
+
+func _try_discovery_interaction(id: StringName = &"", from_debug: bool = false) -> bool:
+	if flow_state != Flow.PLAYING or run_state.expired:
+		return false
+	if from_debug and debug_hooks == null:
+		return false
+	if not from_debug and (player.debug_pointer_blocked or player.debug_typing \
+			or get_viewport().gui_get_focus_owner() != null):
+		return false
+	if _check_survival_victory():
+		return false
+	discoveries.ensure_sites()
+	var selected := id if id != &"" else discoveries.nearest()
+	if selected == &"":
+		return false
+	var reason := _discovery_block_reason()
+	if not reason.is_empty():
+		hud.show_toast(reason)
+		return false
+	var point: Variant = discoveries.get_point(selected)
+	if not (point is Vector3):
+		return false
+	if not discovery_model.create_offer(InsightDiscoveryField.get_definition(selected),
+			areas.get_current_id(), point, run_state, player.global_position):
+		return false
+	return _set_flow(Flow.DISCOVERY)
+
+
+func _open_discovery() -> void:
+	# A same-frame winning boss kill or defeat can preempt this deferred call.
+	if not is_inside_tree() or flow_state != Flow.DISCOVERY:
+		return
+	get_tree().paused = true
+	Input.set_custom_mouse_cursor(null)
+	GameAudio.stop_gameplay_sfx()
+	GameAudio.set_music_ducked(true)
+	GameAudio.play_sfx(&"insight_open")
+	discovery_menu.present_discovery(discovery_model, run_state, areas.get_current_id(), player.global_position)
+
+
+func _on_discovery_chosen(token: int, kind: StringName) -> void:
+	if flow_state != Flow.DISCOVERY:
+		return
+	var result := discovery_model.claim(token, kind, run_state, areas.get_current_id(), player.global_position)
+	if not bool(result.get("ok", false)):
+		# Redraw the same frozen token/reward; Leave always remains available.
+		discovery_menu.present_discovery(discovery_model, run_state, areas.get_current_id(), player.global_position)
+		return
+	if bool(result.get("left", false)):
+		GameAudio.play_sfx(&"ui_back")
+	else:
+		GameAudio.play_sfx(&"insight_claim")
+		hud.show_toast("The echo grants a level" if bool(result.get("level", false)) \
+			else "Memory recovered: +%d XP" % int(result.get("xp", 0)))
+	_update_hud()
+	# A reward or same-frame kill may queue several XP choices. The existing
+	# upgrade pipeline resolves them without an unpaused frame in between.
+	if _try_open_mutation():
+		return
+	if run_state.pending_level_ups > 0:
+		_set_flow(Flow.UPGRADE)
+	else:
+		_set_flow(Flow.PLAYING)
+
+
+func debug_visit_discovery(id: StringName) -> bool:
+	# Explicit fixture-only convenience: move to an EXISTING unlocked site,
+	# then use the real proximity/offer/reward pipeline. Never fake a claim.
+	if debug_hooks == null or flow_state != Flow.PLAYING or not _discovery_block_reason().is_empty():
+		return false
+	discoveries.ensure_sites()
+	var point: Variant = discoveries.get_point(id)
+	if not (point is Vector3):
+		return false
+	player.cancel_transient_actions()
+	player.global_position = point + Vector3(0, 0, 1.4)
+	return _try_discovery_interaction(id, true)
+
+
 func _update_locator() -> void:
 	# Package 3: the boss and oasis arrows reuse the same edge-arrow control
 	# (they hide themselves while their target is on screen).
@@ -1963,6 +2098,7 @@ func _apply_area_context(retarget_map: bool) -> void:
 	director.set_area_bounds(areas.get_bounds(), AREA_SPAWN_MIN_PLAYER_DISTANCE)
 	bosses.set_area_context(areas.get_music_cue(), areas.get_bounds())
 	oases.set_area_presence(areas.is_oasis_allowed())
+	discoveries.set_area_context(areas.get_current_id(), areas.get_bounds())
 	var current_id := areas.get_current_id()
 	for pickup in pickups.get_children():
 		if pickup.consumed:

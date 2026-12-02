@@ -34,7 +34,8 @@ Terminal examples below assume the Godot executable is available as `godot` on y
 | Aim | Mouse (crosshair cursor) |
 | Attack | **Hold** left mouse button. Attacks repeat at the weapon's interval toward the cursor |
 | Sand Step dash | Space. Only works after the Desert Reaper has taken the *Sand Step* upgrade |
-| Pause (Continue / Restart / Title) | Esc during play. Esc also closes the title-screen Options. Upgrade and oasis choices can't be skipped |
+| Pause (Continue / Restart / Title) | Esc during play. Esc also closes the title-screen Options. Use the buttons to resolve upgrade, oasis, mutation and discovery choices |
+| Examine Insight discovery | E within 3 m of a revealed cache or shrine |
 | Menus | Mouse, or arrow keys + Enter |
 
 Input actions (`move_*`, `shoot`, `dash`) are defined in [`project.godot`](project.godot) under *Project Settings → Input Map*.
@@ -223,57 +224,79 @@ The real mutation menu opens. Inspect includes its decision; Reset clears it.
 Mutations are preserved by area travel and RunState snapshots (version 3+).
 Version 1/2 snapshots remain supported and restore without a mutation.
 
-## Insight foundation
+## Insight discoveries
 
-Insight is per-run perception, independent of infection and Human/mutated
-identity. It has stages 0-3: `traces` at 1, `memories` at 2 and
-`veiled_encounters` at 3. These are access rules, **not shipped encounters**.
-There are no secret objects, rewards, caravan or secret boss in this package.
+**Dune Sight** is now enabled as a shared, three-rank utility upgrade in normal
+random offers. Offensive-option guarantees and all existing rank caps remain.
+The run can still be completed without taking it.
 
-[`InsightState`](scripts/run/insight_state.gd) belongs to `arena.run_state.insight`.
-Use `meets_requirement(rank)`, `can_perceive(capability)` or
-`can_access(rank, is_human, identity)` for future content conditions. Unknown
-capabilities/identities and invalid requirements fail closed. There is no
-Sanity timer, passive gain or combat-stat bonus.
+| Stage | Reveals | Reward |
+|---|---|---|
+| 1 | Fading tracks and a ghostly silhouette | A short Human/mutated-flavored hint; no combat or loot |
+| 2 | Memory Cache | 25% of the current level requirement as XP, once per area |
+| 3 | Echo Shrine | One bonus level with a normal upgrade choice, once per run across all areas |
 
-[`Dune Sight`](data/upgrades/dune_sight.tres) is a prepared shared, three-rank
-utility card. **`enabled_in_runs = false`** keeps it out of regular offers and
-Mastery exhaustion until discoverable content exists. Explicit debug fixtures
-opt in locally; they never change the resource. Once a later content package
-is ready, enabling that resource activates the existing random-offer, preview,
-rank-cap and choice pipeline for all characters.
+Approach within **3 m** and press **E** to examine a cache/shrine. A paused,
+quietened menu shows the exact reward and offers **Accept the memory** or
+**Leave undisturbed**. Leaving consumes nothing; returning later creates a new
+offer token. A cache freezes its XP amount when opened (rounded up, capped at
+the standard 10,000 XP grant limit); its card shows the actual amount. The shrine
+fills exactly one XP bar even at late Endless levels above that cap.
 
-For a visual branch, attach
-[`InsightVisibility`](scripts/insight/insight_visibility.gd), configure its
-`required_rank`, `required_identity` (`any`/`human`/`mutated`) and optionally
-`hide_after_discovery`, then bind the live models:
+Claims use stable IDs in `RunState.insight`; duplicates, revisits and area swaps
+cannot repeat rewards. Caches have separate surface/cistern IDs; both shrines
+share one global ID. No Cure, infection reset or permanent stat bonus is added.
+Human/mutated text differs, while rewards stay equal. Boss events and unfinished
+cistern trials block interaction. Existing victory/result priority, same-frame
+kill XP and queued upgrade choices remain intact. There is no secret boss yet.
+
+Sites are placed safely near the player when their tier is first unlocked in
+an area and stay fixed for that run. Only the current area's sites have nodes;
+there are at most three. No site has collision, AI or damage. There are no new
+map-wide arrows or vision-obscuring screen effects. Early visuals are code-built
+placeholders intended for later art replacement.
+
+**Content data:** [`data/insight/`](data/insight/) contains the three
+[`InsightDiscoveryDefinition`](scripts/data/insight_discovery_definition.gd)
+resources. Edit tier, area availability, global/per-area claim scope, flavor
+text and reward kind there. Append new definitions to
+`InsightDiscoveryField.DEFINITIONS`; use new stable IDs and keep IDs unchanged
+when renaming display text. A `visual_scene` can replace the fallback meshes,
+but must be a **cosmetic Node3D**, without collisions, hazards, AI or reward code.
+
+**Rules/services:** [`InsightState`](scripts/run/insight_state.gd) owns stages,
+capabilities (`traces`, `memories`, `veiled_encounters`) and the 256-entry ledger.
+Unknown gates fail closed. `try_discover()` only records an ID; future callers
+must award nothing when it returns false, including when the ledger is full.
+[`InsightDiscoveryModel`](scripts/insight/insight_discovery_model.gd) validates
+frozen offer tokens, proximity, area, rank, identity, terminal state and ledger
+capacity before granting a reward. Arena owns flow, pause and audio.
+[`InsightDiscoveryField`](scripts/insight/insight_discovery_field.gd) owns current
+visuals and remembered positions. It does not own reward claims.
+
+[`InsightVisibility`](scripts/insight/insight_visibility.gd) remains reusable:
 
 ```gdscript
 branch.bind(arena.run_state.insight, arena.run_state.mutations)
 ```
 
-Put only meshes/labels under it. **Visibility does not disable collisions, AI,
-hazards or rewards.** Future gameplay must validate `can_access()` separately
-before spawning/activating such content. The component reconnects after tree
-re-entry and disconnects on rebinding/removal. Call `refresh()` if changing its
-requirements at runtime rather than through model signals.
+Configure `required_rank`, `required_identity` (`any`/`human`/`mutated`) and
+optional `hide_after_discovery`. It reacts to model signals and reconnects on
+re-entry. Call `refresh()` after editing its requirements at runtime.
+**Visibility never disables physics or rewards**; future gameplay must validate
+access separately. The current content uses cosmetic branches only.
 
-`try_discover(stable_id, required_rank)` returns true once per valid ID. It
-only records a discovery; it never grants loot. Future callers must not award
-anything when it returns false, including when its 256-entry ledger is full.
-IDs are bounded, nonempty strings, such as `surface.memory_01`. Keep them stable
-across area scene reloads. Travel keeps the same model; Reset/new run clears it.
-RunState snapshot version 4 includes Insight and the ledger; versions 1-3
-restore with rank 0 and an empty ledger. A future complete save system must
-also restore the separate UpgradeState ranks; this package adds no disk save.
+Travel preserves the live ledger and site positions. Restart/fixture Reset
+clear both. RunState snapshot version 4 already includes claim IDs and Insight;
+versions 1-3 remain supported with no Insight. Positions and a paused offer are
+live arena state, not a disk-save format. No full save system is added.
 
-**Testing:** open the debug arena, World tab, set Insight stage 0-3 and choose
-**Show / relocate Insight visibility probes**. Five labelled, noninteractive
-samples demonstrate stages 1/2/3 and Human/mutated gates. Cure an infection and
-choose a mutation to see the identity samples switch. These samples exist only
-in the developer fixture. Combat's upgrade selector can apply Dune Sight ranks
-through the real card code. The HUD shows positive stages, Inspect shows the
-model/ledger, and Reset clears everything. No normal-run debug hook is added.
+**Debug:** in World, set Insight stage 0-3, then use **Visit memory cache** or
+**Visit echo shrine**. These move to an existing unlocked site and run the real
+proximity/offer pipeline; they cannot bypass a boss, trial or previous claim.
+Inspect includes site positions, claim ledger and pending offer. Reset clears
+all three. The earlier visibility probes remain noninteractive developer
+samples. New retro reveal/open/claim cues use the existing bounded audio pool.
 
 ## Debug arena
 
@@ -328,4 +351,4 @@ All sound is **synthesized in code**. There are no audio files.
 - Characters and weapons still use capsule/box placeholders, portrait frames are empty, and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
 - There is no save game or meta progression. Only the volume settings persist.
 - The game has two areas and one boss. Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
-- Insight's model, access rules, visibility component and debug probes are implemented. The normal Dune Sight card stays disabled until actual discoveries ship. Hidden content, Human/mutated encounters and secret bosses remain future work.
+- Insight tracks, memory caches and the Echo Shrine are implemented. Human/mutated flavor exists, but identity-specific gameplay encounters and secret bosses remain future work.

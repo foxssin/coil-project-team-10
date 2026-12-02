@@ -42,6 +42,34 @@ const SFX_PEAK := 0.8
 const MUSIC_PEAK := 0.6
 
 const SFX := {
+	# Insight cues use the existing bounded voice pool. Reveal is world audio;
+	# open/claim remain audible while paused and have their own throttle groups
+	# so a following upgrade jingle is not swallowed by the claim sound.
+	&"insight_reveal": {
+		"volume_db": -18.0, "group": &"insight_world", "max_voices": 1,
+		"min_interval": 0.4, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 420.0, "f1": 620.0, "len": 0.25, "vol": 0.3, "attack": 0.04, "release": 0.12},
+			{"wave": "pulse", "duty": 0.25, "note": 83, "at": 0.12, "len": 0.12, "vol": 0.12, "release": 0.08},
+		],
+	},
+	&"insight_open": {
+		"volume_db": -13.0, "group": &"insight_ui", "max_voices": 1,
+		"min_interval": 0.1, "steal": true, "priority": 2,
+		"layers": [
+			{"wave": "triangle", "note": 64, "len": 0.22, "vol": 0.3, "release": 0.1},
+			{"wave": "pulse", "duty": 0.25, "note": 76, "at": 0.08, "len": 0.18, "vol": 0.25, "release": 0.1},
+		],
+	},
+	&"insight_claim": {
+		"volume_db": -12.0, "group": &"insight_reward", "max_voices": 1,
+		"min_interval": 0.1, "steal": true, "priority": 2,
+		"layers": [
+			{"wave": "triangle", "note": 72, "len": 0.15, "vol": 0.35},
+			{"wave": "pulse", "duty": 0.25, "note": 79, "at": 0.1, "len": 0.15, "vol": 0.25},
+			{"wave": "triangle", "note": 84, "at": 0.2, "len": 0.3, "vol": 0.35, "release": 0.18},
+		],
+	},
 	# ---------------- UI (priority 2, processed while paused) ----------------
 	&"ui_move": {
 		"volume_db": -16.0, "group": &"ui_move", "max_voices": 1, "min_interval": 0.045,

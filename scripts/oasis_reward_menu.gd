@@ -61,13 +61,26 @@ var _waiting_for_release := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Dynamic menus can be children of CanvasLayer (not Control). Anchors
+	# alone then leave the root at size zero: cards appear at the top-left,
+	# and the dim/click-blocking overlay covers nothing. Fit explicitly and
+	# keep this true on resize for the oasis and both inherited menus.
+	_fit_viewport()
+	get_viewport().size_changed.connect(_fit_viewport)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	hide()
 	# Hover/arrow-key blips only (programmatic grab_focus stays silent). The
 	# open chime and the accepted-gift sounds are played by arena.gd.
 	GameAudio.connect_ui_sounds(self)
+
+
+func _fit_viewport() -> void:
+	# Manual viewport sizing uses equal anchors, so Godot will not override
+	# size again after _ready(). The children still use full-rect anchors.
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	position = Vector2.ZERO
+	size = get_viewport_rect().size
 
 
 func _process(_delta: float) -> void:

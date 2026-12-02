@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="InsightDiscoveryDefinition" format=3]
+[ext_resource type="Script" path="res://scripts/data/insight_discovery_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"echo_shrine"
+display_name = "Echo Shrine"
+required_rank = 3
+visual_kind = "shrine"
+reward_kind = "level"
+global_claim = true
+human_text = "The echo calls you a traveller. Accept its memory, or leave it undisturbed."
+mutated_text = "The echo calls you kin. Its memory is offered freely, even to what you have become."

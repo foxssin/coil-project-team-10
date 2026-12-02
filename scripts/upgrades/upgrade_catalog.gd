@@ -20,9 +20,9 @@ extends RefCounted
 #
 # SHARED UPGRADES
 # A definition tagged "*" is offered to every character. The only shared
-# entry in package 0 was Dune Mastery. Package 8 prepares Dune Sight, but
-# enabled_in_runs=false keeps the foundation-only card out of regular
-# offers until discoverable content ships. Explicit debug fixtures opt in.
+# entry in package 0 was Dune Mastery. Package 9 enables Dune Sight now that
+# actual tracks, caches and the Echo Shrine exist. Definitions may still be
+# disabled while preparing future content; explicit fixtures can opt in.
 # Infection and cures exist since package 1,
 # but cure-capacity and infection-resistance cards were not part of that
 # package's approved scope, so they are still absent too.
@@ -60,8 +60,7 @@ const DEFINITIONS := [
 	preload("res://data/upgrades/sand_step.tres"),
 	# Shared endless fallback
 	preload("res://data/upgrades/dune_mastery.tres"),
-	# Foundation prepared for all characters; disabled for normal runs until
-	# discoverable content ships. The debug fixture can opt in per instance.
+	# Shared perception, with real discoveries since package 9.
 	preload("res://data/upgrades/dune_sight.tres"),
 ]
 

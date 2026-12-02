@@ -4,10 +4,10 @@
 script = ExtResource("1")
 id = &"dune_sight"
 display_name = "DUNE SIGHT"
-description = "Perception stages: traces, memories, veiled encounters. Foundation only: test with debug visibility probes."
+description = "Reveal fading tracks, hidden XP caches, then an Echo Shrine granting one bonus level per run."
 category = 1
 character_tags = PackedStringArray("*")
 max_rank = 3
 weight = 0.65
-enabled_in_runs = false
+enabled_in_runs = true
 rank_values = {"insight_rank": PackedFloat32Array(1, 2, 3)}

@@ -356,10 +356,12 @@ func _build_ui() -> void:
 	_choice(combat, "upgrade_id", ["Ready after reset"], [""])
 	_button(combat, "Apply selected upgrade rank", _upgrade)
 	var world := _tab(tabs, "World")
-	_label(world, "Insight foundation: normal runs do not offer Dune Sight yet. Probes are visual-only developer samples.")
+	_label(world, "Dune Sight reveals real discoveries. Probes remain visual-only developer samples.")
 	_number(world, "insight", "Insight stage (0-3)", 0, 3, 0)
 	_button(world, "Set Insight stage", _number_command.bind(&"insight", "insight"))
 	_button(world, "Show / relocate Insight visibility probes", _command.bind(&"insight_probes", null))
+	_button(world, "Visit memory cache (Insight 2)", _command.bind(&"insight_visit", &"memory_cache"))
+	_button(world, "Visit echo shrine (Insight 3)", _command.bind(&"insight_visit", &"echo_shrine"))
 	_number(world, "cures", "Carried cures", 0, 1, 0)
 	_button(world, "Set carried cures", _number_command.bind(&"cures", "cures"))
 	for source in [&"normal", &"boss", &"rescue"]:

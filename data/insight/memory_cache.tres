@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="InsightDiscoveryDefinition" format=3]
+[ext_resource type="Script" path="res://scripts/data/insight_discovery_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"memory_cache"
+display_name = "Memory Cache"
+required_rank = 2
+visual_kind = "cache"
+reward_kind = "xp"
+human_text = "A traveller's memory clings to these supplies. You can learn from what was left behind."
+mutated_text = "The memory recoils, then lets you near. It remembers being human too."

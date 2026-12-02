@@ -154,6 +154,9 @@ func execute(command: StringName, value: Variant = null) -> String:
 				probes.call("configure", state.insight, state.mutations)
 			# Bring the same samples near the current player after a trip.
 			(probes as Node3D).global_position = player.global_position + Vector3(0, 0, -6)
+		&"insight_visit":
+			if not a.call("debug_visit_discovery", StringName(value)):
+				return reject("unlock its Insight stage and finish the active boss/trial first")
 		&"cures":
 			state.cures = clampi(int(value), 0, state.rules.cure_capacity)
 		&"drop":
@@ -276,6 +279,8 @@ func snapshot() -> Dictionary:
 		"cures": a.get("run_state").get("cures"),
 		"mutation": a.get("run_state").get("mutations").call("to_snapshot"),
 		"insight": a.get("run_state").get("insight").call("to_snapshot"),
+		"discoveries": a.get("discoveries").call("snapshot"),
+		"discovery_offer": a.get("discovery_model").get("pending").duplicate(),
 		"ranks": a.get("player").get("upgrades").get("ranks").duplicate(),
 		"spawn": a.get("director").call("to_snapshot"),
 		"boss": a.get("bosses").get("schedule").call("to_snapshot"),

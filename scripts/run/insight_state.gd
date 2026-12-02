@@ -2,8 +2,8 @@ class_name InsightState
 extends RefCounted
 
 # Per-run perception, independent of infection, mutation and the XP level.
-# This package supplies the rules and discovery bookkeeping, NOT encounters
-# or rewards. Future content must explicitly call try_discover() when found;
+# This model supplies rules and discovery bookkeeping, NOT rewards itself.
+# Discovery content explicitly calls try_discover() at its claim boundary;
 # acquiring a rank never silently grants loot or spawns an enemy.
 signal changed
 
@@ -52,6 +52,11 @@ func can_access(required_rank: int, human: bool, identity: StringName = &"any") 
 
 func has_discovered(id: StringName) -> bool:
 	return _discoveries.has(id)
+
+
+func has_capacity() -> bool:
+	# Menus can disable a reward before reaching the atomic try_discover gate.
+	return _discoveries.size() < MAX_DISCOVERIES
 
 
 func try_discover(id: StringName, required_rank: int) -> bool:

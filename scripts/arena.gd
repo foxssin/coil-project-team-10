@@ -560,6 +560,7 @@ func _ready() -> void:
 	# Statistics, ranks and the run model remain local and are reset by
 	# scene reload.
 	run_state = RunState.new(run_rules)
+	player.upgrades.allow_disabled_upgrades = debug_hooks != null
 	player.upgrades.bind_mutations(run_state.mutations)
 	mutation_menu = load("res://scripts/mutation_menu.gd").new()
 	mutation_menu.name = "MutationMenu"
@@ -902,7 +903,7 @@ func _update_hud() -> void:
 	var mutation := MutationState.get_definition(run_state.mutations.get_id())
 	if mutation != null:
 		identity = mutation.display_name
-	hud.update_character(player.character.display_name, player.weapon.display_name, identity)
+	hud.update_character(player.character.display_name, player.weapon.display_name, identity, run_state.insight.get_rank())
 	_update_ability_hud()
 	_update_event_hud()
 
@@ -1766,6 +1767,8 @@ func _on_upgrade_chosen(upgrade_id: StringName) -> void:
 		upgrade_menu.present(player, current_offer, run_state.get_choice_level(), run_state.pending_level_ups - 1)
 		return
 	current_offer.clear()
+	if upgrade_id == &"dune_sight":
+		run_state.insight.set_rank(player.get_stats().insight_rank)
 	run_state.consume_level_up()
 	upgrades_claimed += 1
 	# Confirm only accepted choices; a rejected/capped click stays silent.

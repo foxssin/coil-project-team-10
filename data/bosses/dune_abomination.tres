@@ -1,23 +1,18 @@
-[gd_resource type="Resource" script_class="BossDefinition" format=3]
+[gd_resource type="Resource" script_class="BossDefinition" format=3 uid="uid://dj304gpgijggh"]
 
-[ext_resource type="Script" path="res://scripts/data/boss_definition.gd" id="1_boss"]
-[ext_resource type="Script" path="res://scripts/data/boss_attack_pattern.gd" id="2_pattern"]
+[ext_resource type="Script" uid="uid://1w0ikfhh1lkf" path="res://scripts/data/boss_definition.gd" id="1_boss"]
+[ext_resource type="Script" uid="uid://kc7f85uj3d7n" path="res://scripts/data/boss_attack_pattern.gd" id="2_pattern"]
 [ext_resource type="Resource" path="res://data/enemies/dune_abomination.tres" id="3_enemy"]
 [ext_resource type="Resource" path="res://data/hazards/boss_slam.tres" id="4_slam"]
 [ext_resource type="Resource" path="res://data/hazards/boss_pulse.tres" id="5_pulse"]
 
 [sub_resource type="Resource" id="Pattern_charge"]
 script = ExtResource("2_pattern")
-id = &"boss_charge"
 display_name = "Burrowing Charge"
-kind = 0
-weight = 1.0
 min_range = 5.0
 max_range = 14.0
-telegraph_seconds = 1.0
 recovery_seconds = 1.3
 cooldown_seconds = 2.2
-charge_speed = 11.0
 charge_distance = 13.0
 telegraph_sound = &"boss_roar"
 attack_sound = &"boss_charge"
@@ -35,40 +30,10 @@ recovery_seconds = 1.1
 cooldown_seconds = 2.4
 slam_hazard = ExtResource("4_slam")
 pulse_hazard = ExtResource("5_pulse")
-pulse_count = 6
-pulse_ring_radius = 5.5
-attack_seconds = 1.1
 telegraph_sound = &"boss_slam_windup"
 attack_sound = &"boss_slam"
 
 [resource]
 script = ExtResource("1_boss")
-id = &"dune_abomination"
-display_name = "THE DUNE ABOMINATION"
 enemy = ExtResource("3_enemy")
 patterns = Array[ExtResource("2_pattern")]([SubResource("Pattern_charge"), SubResource("Pattern_slam")])
-approach_speed = 2.8
-catch_up_speed = 5.0
-catch_up_distance = 15.0
-turn_rate_degrees = 110.0
-relocate_distance = 26.0
-relocate_seconds = 3.0
-emerge_seconds = 1.4
-burrow_seconds = 0.8
-first_attack_delay = 1.5
-min_visible_seconds = 0.5
-screen_margin = 60.0
-arrival_warning_seconds = 3.0
-relocate_warning_seconds = 1.6
-arrival_distance = 12.0
-min_emerge_distance = 9.0
-health_growth_per_stage = 0.6
-max_stage_health_multiplier = 5.0
-xp_growth_per_stage = 0.25
-max_stage_xp_multiplier = 3.0
-recovery_shrink_per_stage = 0.08
-min_recovery_scale = 0.7
-music_cue = &"boss_battle"
-warning_sound = &"boss_warning"
-emerge_sound = &"boss_emerge"
-burrow_sound = &"boss_burrow"

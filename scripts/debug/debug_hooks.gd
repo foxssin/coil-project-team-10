@@ -94,7 +94,7 @@ func execute(command: StringName, value: Variant = null) -> String:
 		return reject("requires active play; close the modal or Reset")
 	var state: RunState = a.get("run_state")
 	var player: Node3D = a.get("player")
-	if command in [&"xp", &"boss", &"cures", &"episode", &"remaining", &"blessing"]:
+	if command in [&"xp", &"boss", &"cures", &"episode", &"remaining", &"blessing", &"insight"]:
 		if not (value is int or value is float) or not is_finite(float(value)):
 			return reject("finite numeric value required")
 	match command:
@@ -132,6 +132,28 @@ func execute(command: StringName, value: Variant = null) -> String:
 		&"upgrade":
 			if not player.call("apply_upgrade", StringName(value)):
 				return reject("upgrade capped, prerequisite missing, or wrong character")
+			if StringName(value) == &"dune_sight":
+				state.insight.set_rank(player.get("upgrades").get("stats").get("insight_rank"))
+		&"insight":
+			# Fixture-only rank editing, including lowering/resetting, uses the
+			# same rank table/stat builder as real offers. Never edit .tres data.
+			var rank := clampi(int(clampf(float(value), 0.0, float(InsightState.MAX_RANK))), 0, InsightState.MAX_RANK)
+			var upgrades: UpgradeState = player.get("upgrades")
+			if rank == 0:
+				upgrades.ranks.erase(&"dune_sight")
+			else:
+				upgrades.ranks[&"dune_sight"] = rank
+			upgrades.refresh_stats()
+			state.insight.set_rank(upgrades.get_stats().insight_rank)
+		&"insight_probes":
+			var probes := a.get_node_or_null("InsightProbes")
+			if probes == null:
+				probes = load("res://scripts/debug/insight_probes.gd").new()
+				probes.name = "InsightProbes"
+				a.add_child(probes)
+				probes.call("configure", state.insight, state.mutations)
+			# Bring the same samples near the current player after a trip.
+			(probes as Node3D).global_position = player.global_position + Vector3(0, 0, -6)
 		&"cures":
 			state.cures = clampi(int(value), 0, state.rules.cure_capacity)
 		&"drop":
@@ -253,6 +275,7 @@ func snapshot() -> Dictionary:
 		"immunity": a.get("run_state").get("immunity_remaining"),
 		"cures": a.get("run_state").get("cures"),
 		"mutation": a.get("run_state").get("mutations").call("to_snapshot"),
+		"insight": a.get("run_state").get("insight").call("to_snapshot"),
 		"ranks": a.get("player").get("upgrades").get("ranks").duplicate(),
 		"spawn": a.get("director").call("to_snapshot"),
 		"boss": a.get("bosses").get("schedule").call("to_snapshot"),

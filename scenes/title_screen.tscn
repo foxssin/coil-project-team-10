@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://duu1aukjqmibm" path="res://scripts/title_screen.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://csxafcdrqns5l" path="res://assets/tiles/desert_floor_01.png" id="2"]
-
 [ext_resource type="PackedScene" path="res://scenes/audio_options.tscn" id="options_modal"]
 
 [sub_resource type="StyleBoxFlat" id="Style_hover"]
@@ -44,8 +43,6 @@ colors = PackedColorArray(0.13, 0.09, 0.12, 1, 0.53, 0.27, 0.15, 1)
 [sub_resource type="GradientTexture2D" id="GradientTexture_sunset"]
 gradient = SubResource("Gradient_sunset")
 fill_to = Vector2(1, 1)
-
-
 
 [node name="TitleScreen" type="Control" unique_id=1020166487]
 layout_mode = 3
@@ -142,16 +139,16 @@ layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
 
-[node name="ModeRow" type="HBoxContainer" parent="MarginContainer/VBoxContainer/MenuButtons"]
+[node name="ModeRow" type="HBoxContainer" parent="MarginContainer/VBoxContainer/MenuButtons" unique_id=1150369377]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="ModeLabel" type="Label" parent="MarginContainer/VBoxContainer/MenuButtons/ModeRow"]
+[node name="ModeLabel" type="Label" parent="MarginContainer/VBoxContainer/MenuButtons/ModeRow" unique_id=1434333066]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Mode"
 
-[node name="ModeSelector" type="OptionButton" parent="MarginContainer/VBoxContainer/MenuButtons/ModeRow"]
+[node name="ModeSelector" type="OptionButton" parent="MarginContainer/VBoxContainer/MenuButtons/ModeRow" unique_id=1786314623]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -179,7 +176,6 @@ theme_override_font_sizes/font_size = 14
 text = "Arrow keys to navigate  |  Enter to select"
 horizontal_alignment = 1
 
-[node name="AudioOptions" parent="." instance=ExtResource("options_modal")]
+[node name="AudioOptions" parent="." unique_id=1374802424 instance=ExtResource("options_modal")]
 visible = false
-
-
+layout_mode = 1

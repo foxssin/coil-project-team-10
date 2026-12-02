@@ -69,6 +69,10 @@ enum Category { OFFENSE, UTILITY, MASTERY }
 @export_range(0.0, 10.0) var weight: float = 1.0
 # Upgrade ID (String) -> minimum rank (int) that must be owned first.
 @export var prerequisites: Dictionary = {}
+# Content may be prepared before its encounters ship. Disabled definitions
+# stay out of normal offers AND Mastery exhaustion; explicit debug fixtures
+# can opt in locally without changing this shared resource.
+@export var enabled_in_runs: bool = true
 # Stat name (String) -> PackedFloat32Array of total values for ranks 1..max.
 @export var rank_values: Dictionary = {}
 

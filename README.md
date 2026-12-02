@@ -220,8 +220,60 @@ temporary infection. The HUD shows identity below the character name.
 
 To test in the debug arena: set Cures to 0, simulate infection, then clear it.
 The real mutation menu opens. Inspect includes its decision; Reset clears it.
-Mutations are preserved by area travel and version 3 RunState snapshots.
+Mutations are preserved by area travel and RunState snapshots (version 3+).
 Version 1/2 snapshots remain supported and restore without a mutation.
+
+## Insight foundation
+
+Insight is per-run perception, independent of infection and Human/mutated
+identity. It has stages 0-3: `traces` at 1, `memories` at 2 and
+`veiled_encounters` at 3. These are access rules, **not shipped encounters**.
+There are no secret objects, rewards, caravan or secret boss in this package.
+
+[`InsightState`](scripts/run/insight_state.gd) belongs to `arena.run_state.insight`.
+Use `meets_requirement(rank)`, `can_perceive(capability)` or
+`can_access(rank, is_human, identity)` for future content conditions. Unknown
+capabilities/identities and invalid requirements fail closed. There is no
+Sanity timer, passive gain or combat-stat bonus.
+
+[`Dune Sight`](data/upgrades/dune_sight.tres) is a prepared shared, three-rank
+utility card. **`enabled_in_runs = false`** keeps it out of regular offers and
+Mastery exhaustion until discoverable content exists. Explicit debug fixtures
+opt in locally; they never change the resource. Once a later content package
+is ready, enabling that resource activates the existing random-offer, preview,
+rank-cap and choice pipeline for all characters.
+
+For a visual branch, attach
+[`InsightVisibility`](scripts/insight/insight_visibility.gd), configure its
+`required_rank`, `required_identity` (`any`/`human`/`mutated`) and optionally
+`hide_after_discovery`, then bind the live models:
+
+```gdscript
+branch.bind(arena.run_state.insight, arena.run_state.mutations)
+```
+
+Put only meshes/labels under it. **Visibility does not disable collisions, AI,
+hazards or rewards.** Future gameplay must validate `can_access()` separately
+before spawning/activating such content. The component reconnects after tree
+re-entry and disconnects on rebinding/removal. Call `refresh()` if changing its
+requirements at runtime rather than through model signals.
+
+`try_discover(stable_id, required_rank)` returns true once per valid ID. It
+only records a discovery; it never grants loot. Future callers must not award
+anything when it returns false, including when its 256-entry ledger is full.
+IDs are bounded, nonempty strings, such as `surface.memory_01`. Keep them stable
+across area scene reloads. Travel keeps the same model; Reset/new run clears it.
+RunState snapshot version 4 includes Insight and the ledger; versions 1-3
+restore with rank 0 and an empty ledger. A future complete save system must
+also restore the separate UpgradeState ranks; this package adds no disk save.
+
+**Testing:** open the debug arena, World tab, set Insight stage 0-3 and choose
+**Show / relocate Insight visibility probes**. Five labelled, noninteractive
+samples demonstrate stages 1/2/3 and Human/mutated gates. Cure an infection and
+choose a mutation to see the identity samples switch. These samples exist only
+in the developer fixture. Combat's upgrade selector can apply Dune Sight ranks
+through the real card code. The HUD shows positive stages, Inspect shows the
+model/ledger, and Reset clears everything. No normal-run debug hook is added.
 
 ## Debug arena
 
@@ -276,4 +328,4 @@ All sound is **synthesized in code**. There are no audio files.
 - Characters and weapons still use capsule/box placeholders, portrait frames are empty, and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
 - There is no save game or meta progression. Only the volume settings persist.
 - The game has two areas and one boss. Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
-- Dune Sight/Insight and Human/mutated secret encounters are **not implemented**. Mutation identity is ready for future encounter conditions.
+- Insight's model, access rules, visibility component and debug probes are implemented. The normal Dune Sight card stays disabled until actual discoveries ship. Hidden content, Human/mutated encounters and secret bosses remain future work.

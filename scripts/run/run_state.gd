@@ -66,10 +66,11 @@ const PICKUP_STORED := &"stored"
 const PICKUP_FULL := &"full"
 const PICKUP_ENDED := &"ended"
 
-# Snapshot version 3 adds the permanent mutation decision. Version 2 added
+# Snapshot version 4 adds Insight and its discovery ledger. Version 3 added
+# the permanent mutation decision. Version 2 added
 # the current infection's start duration. Versions 1/2 restore as Human;
 # version 1 derives the missing duration from its episode count.
-const SNAPSHOT_VERSION := 3
+const SNAPSHOT_VERSION := 4
 const OLDEST_SUPPORTED_SNAPSHOT := 1
 
 # NUMERICAL BOUNDS (endless levels without overflow or endless loops)
@@ -94,6 +95,8 @@ const MAX_ARRIVAL_PROTECTION := 5.0
 var rules: RunRules
 # Identity survives healing and area travel, but belongs to this run only.
 var mutations := MutationState.new()
+# Persistent perception/ledger within this run, not a second death timer.
+var insight := InsightState.new()
 
 # ---------------------------------------------------------------- infection
 var infected := false
@@ -407,6 +410,7 @@ func to_snapshot() -> Dictionary:
 	return {
 		"version": SNAPSHOT_VERSION,
 		"mutation": mutations.to_snapshot(),
+		"insight": insight.to_snapshot(),
 		"infected": infected,
 		"infection_remaining": infection_remaining,
 		"infection_duration": infection_duration,
@@ -435,8 +439,14 @@ func restore_snapshot(data: Dictionary) -> bool:
 	var version := int(data.get("version", -1))
 	if version < OLDEST_SUPPORTED_SNAPSHOT or version > SNAPSHOT_VERSION:
 		return false
+	# Nested unsupported formats reject the whole restore before any fields
+	# or signals change. Older outer versions carry no Insight state.
+	if version >= 4 and data.get("insight", {}) is Dictionary:
+		if (data.get("insight", {}) as Dictionary).get("version", 1) != 1:
+			return false
 	# Old snapshots represent Human runs with no mutation offer consumed.
 	mutations.restore_snapshot(data.get("mutation", {}) if version >= 3 and data.get("mutation", {}) is Dictionary else {})
+	insight.restore_snapshot(data.get("insight", {}) if version >= 4 and data.get("insight", {}) is Dictionary else {})
 	expired = bool(data.get("expired", false))
 	infected = bool(data.get("infected", false))
 	immunity_remaining = _clean_float(data.get("immunity_remaining", 0.0), 0.0, rules.hit_immunity_seconds)

@@ -51,8 +51,12 @@ const REASON_MAXED := &"maxed"
 const REASON_PREREQUISITE := &"prerequisite"
 const REASON_POOL_NOT_EXHAUSTED := &"pool_not_exhausted"
 const REASON_NO_EFFECT := &"no_effect"
+const REASON_DISABLED := &"disabled"
 
 var character_id: StringName = &""
+# Arena enables this ONLY for an explicitly gated debug fixture. It never
+# changes UpgradeDefinition.enabled_in_runs for other runs or players.
+var allow_disabled_upgrades := false
 var weapon: WeaponDefinition
 # This character's cards plus shared cards, in catalog order.
 var pool: Array[UpgradeDefinition] = []
@@ -108,6 +112,11 @@ func get_stats() -> WeaponStats:
 	return stats
 
 
+func refresh_stats() -> void:
+	# Used after a validated debug rank edit. Rebuild, never compound effects.
+	stats = _build_stats(ranks)
+
+
 func bind_mutations(state: MutationState) -> void:
 	# Arena calls this at startup and after the once-per-run decision.
 	mutations = state
@@ -127,6 +136,8 @@ func check_rank_up(id: StringName) -> StringName:
 	var definition := get_definition(id)
 	if definition == null:
 		return REASON_UNKNOWN if Catalog.get_definition(id) == null else REASON_NOT_IN_POOL
+	if not definition.enabled_in_runs and not allow_disabled_upgrades:
+		return REASON_DISABLED
 	var rank := get_rank(id)
 	if not definition.is_uncapped() and rank >= definition.max_rank:
 		return REASON_MAXED
@@ -161,6 +172,8 @@ func _has_eligible_finite_card() -> bool:
 	# infinite recursion (Mastery asks "is anything else still available?").
 	for definition in pool:
 		if definition.requires_exhausted_pool:
+			continue
+		if not definition.enabled_in_runs and not allow_disabled_upgrades:
 			continue
 		var rank := get_rank(definition.id)
 		if not definition.is_uncapped() and rank >= definition.max_rank:

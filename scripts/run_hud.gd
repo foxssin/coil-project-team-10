@@ -216,10 +216,13 @@ func update_abilities(text: String, dash_ratio: float) -> void:
 		ability_label.add_theme_color_override("font_color", DASH_READY_COLOR if dash_ready else DASH_COOLDOWN_COLOR)
 
 
-func update_character(character: String, weapon: String, identity: String = "Human") -> void:
+func update_character(character: String, weapon: String, identity: String = "Human", insight_rank: int = 0) -> void:
 	# The label reflects the live Player, not just the remembered menu ID.
 	# Permanent run identity is independent of the temporary infection line.
 	character_label.text = "%s / %s\n%s" % [character, weapon, identity]
+	# Hidden at zero: the dormant foundation adds no normal-run HUD clutter.
+	if insight_rank > 0:
+		character_label.text += "\nDune Sight: %d / %d" % [insight_rank, InsightState.MAX_RANK]
 
 
 # ---------------------------------------------------------- package 3 --

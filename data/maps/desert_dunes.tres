@@ -1,17 +1,16 @@
-[gd_resource type="Resource" script_class="MapDefinition" format=3]
+[gd_resource type="Resource" script_class="MapDefinition" format=3 uid="uid://dx8jabgsi87v2"]
 
-[ext_resource type="Script" path="res://scripts/data/map_definition.gd" id="1_map"]
-[ext_resource type="Script" path="res://scripts/data/enemy_spawn_stage.gd" id="2_stage"]
-[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="3_enemy_script"]
+[ext_resource type="Script" uid="uid://dwjvleqii2gij" path="res://scripts/data/map_definition.gd" id="1_map"]
+[ext_resource type="Script" uid="uid://cdofi8f86toyk" path="res://scripts/data/enemy_spawn_stage.gd" id="2_stage"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/data/enemy_definition.gd" id="3_enemy_script"]
 [ext_resource type="Resource" path="res://data/enemies/walker.tres" id="4_walker"]
 [ext_resource type="Resource" path="res://data/enemies/runner.tres" id="5_runner"]
 [ext_resource type="Resource" path="res://data/enemies/tank.tres" id="6_tank"]
-[ext_resource type="Resource" path="res://data/enemies/jackal.tres" id="7_jackal"]
-[ext_resource type="Resource" path="res://data/enemies/bloated.tres" id="8_bloated"]
+[ext_resource type="Resource" uid="uid://dwg7ks8l8axux" path="res://data/enemies/jackal.tres" id="7_jackal"]
+[ext_resource type="Resource" uid="uid://dmigrfn22mjrq" path="res://data/enemies/bloated.tres" id="8_bloated"]
 
 [sub_resource type="Resource" id="Stage_walkers_only"]
 script = ExtResource("2_stage")
-start_time = 0.0
 enemies = Array[ExtResource("3_enemy_script")]([ExtResource("4_walker")])
 weights = PackedFloat32Array(1)
 

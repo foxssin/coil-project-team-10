@@ -1,26 +1,13 @@
-[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3 uid="uid://dwg7ks8l8axux"]
 
-[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
-[ext_resource type="Script" path="res://scripts/data/charge_attack.gd" id="2_charge"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" uid="uid://7e3ck5sg32i6" path="res://scripts/data/charge_attack.gd" id="2_charge"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/jackal.tscn" id="3_scene"]
 
 [sub_resource type="Resource" id="Charge_jackal"]
 script = ExtResource("2_charge")
-circle_radius = 5.5
 circle_speed = 4.6
-circle_time_min = 0.9
-circle_time_max = 1.8
-trigger_distance = 8.0
-min_visible_seconds = 0.35
-screen_margin = 40.0
-telegraph_seconds = 0.7
 charge_speed = 14.0
-charge_distance = 8.0
-lane_width = 1.0
-recover_seconds = 0.9
-cooldown_seconds = 2.6
-stagger_knockback = 2.5
-max_concurrent_attackers = 3
 
 [resource]
 script = ExtResource("1_enemy")
@@ -28,8 +15,6 @@ id = &"jackal"
 display_name = "Infected Jackal"
 movement_speed = 5.5
 max_health = 2
-knockback_resistance = 0.0
-radius = 0.45
 height = 1.3
 color = Color(0.6, 0.5, 0.32, 1)
 xp_reward = 3

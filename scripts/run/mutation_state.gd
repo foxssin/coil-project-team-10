@@ -1,6 +1,9 @@
 class_name MutationState
 extends RefCounted
 
+# Visual identity gates can react immediately without frame-by-frame polling.
+signal identity_changed
+
 # Per-run identity, separate from temporary infection. A Cure can make the
 # player healthy without making them Human again. Future encounters should
 # query is_human()/get_id(), not RunState.infected or the player's colour.
@@ -71,6 +74,7 @@ func choose(id: StringName, interval: float, floor_interval: float) -> bool:
 	if not can_choose(id, interval, floor_interval):
 		return false
 	choice = id
+	identity_changed.emit()
 	return true
 
 
@@ -108,3 +112,4 @@ func restore_snapshot(data: Dictionary) -> void:
 	choice = &""
 	if recovered and (id == HUMAN or get_definition(id) != null):
 		choice = id
+	identity_changed.emit()

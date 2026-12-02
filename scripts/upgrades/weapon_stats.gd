@@ -37,6 +37,7 @@ const RULE_MIN_POSITIVE := 3  # the smallest value above zero (0.0 = "none")
 # Every stat name an UpgradeDefinition may use. The catalog validation
 # reports any other name as an error, so a typo cannot silently do nothing.
 const STAT_RULES := {
+	"insight_rank": RULE_MAX,         # perception only, never attack damage
 	"interval_mult": RULE_MUL,        # attack interval multiplier
 	"damage_mult": RULE_MUL,          # damage multiplier (also Mastery)
 	"extra_projectiles": RULE_ADD,    # added projectiles / pellets
@@ -89,6 +90,7 @@ const HARD_MAX_EXECUTE_MULT := 3.0
 # "m" world units, "pct" percent, "x" multiplier, "ups" units per second,
 # "swing" every N swings. A value of 0 in OFF_WHEN_ZERO prints "off".
 const DISPLAY := [
+	["insight_rank", "Insight stage", "i"],
 	["interval", "Attack interval", "s"],
 	["damage", "Damage per hit", "f2"],
 	["projectile_count", "Projectiles", "i"],
@@ -117,6 +119,9 @@ const OFF_WHEN_ZERO := ["crit_chance", "pierce", "ricochet", "execute_threshold"
 # ---------------------------------------------------------------- fields --
 # Cadence and damage (all weapons).
 var interval: float = 0.5
+# Exposed to previews/eligibility; Arena copies the purchased stage into
+# RunState.insight. It is intentionally absent from attack payloads.
+var insight_rank: int = 0
 var damage: float = 1.0
 var crit_chance: float = 0.0
 var crit_multiplier: float = 2.0
@@ -197,6 +202,7 @@ static func _combine(rule: int, current: float, value: float) -> float:
 
 
 func _apply_modifiers(weapon: WeaponDefinition, m: Dictionary) -> void:
+	insight_rank = clampi(roundi(float(m["insight_rank"])), 0, 3)
 	# Base value -> modified value -> weapon cap -> absolute hard limit.
 	# Every line clamps in the direction that would otherwise be unbounded.
 	interval = maxf(maxf(weapon.minimum_interval, HARD_MIN_INTERVAL), weapon.base_interval * float(m["interval_mult"]))

@@ -1,22 +1,12 @@
-[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3 uid="uid://dmigrfn22mjrq"]
 
-[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
-[ext_resource type="Script" path="res://scripts/data/hazard_definition.gd" id="2_hazard"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" uid="uid://c4aov0xwae6gt" path="res://scripts/data/hazard_definition.gd" id="2_hazard"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/bloated.tscn" id="3_scene"]
 
 [sub_resource type="Resource" id="Hazard_puddle"]
 script = ExtResource("2_hazard")
-id = &"infectious_puddle"
 radius = 2.2
-contact_margin = 0.2
-warning_seconds = 0.6
-active_seconds = 6.0
-fade_seconds = 0.6
-max_concurrent = 6
-color = Color(0.45, 0.85, 0.15, 1)
-activation_sound = &"puddle_hiss"
-ambient_sound = &"puddle_bubble"
-ambient_interval = 1.6
 
 [resource]
 script = ExtResource("1_enemy")

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="MutationDefinition" format=3]
+[ext_resource type="Script" path="res://scripts/data/mutation_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"mutated_legs"
+display_name = "Mutated Legs"
+description = "+20% walking speed\nFurther infected hits cost 7s instead of 5s"
+move_multiplier = 1.2
+extra_hit_penalty_add = 2.0

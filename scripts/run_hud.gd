@@ -216,9 +216,10 @@ func update_abilities(text: String, dash_ratio: float) -> void:
 		ability_label.add_theme_color_override("font_color", DASH_READY_COLOR if dash_ready else DASH_COOLDOWN_COLOR)
 
 
-func update_character(character: String, weapon: String) -> void:
+func update_character(character: String, weapon: String, identity: String = "Human") -> void:
 	# The label reflects the live Player, not just the remembered menu ID.
-	character_label.text = "%s / %s" % [character, weapon]
+	# Permanent run identity is independent of the temporary infection line.
+	character_label.text = "%s / %s\n%s" % [character, weapon, identity]
 
 
 # ---------------------------------------------------------- package 3 --

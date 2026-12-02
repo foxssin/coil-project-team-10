@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="MutationDefinition" format=3]
+[ext_resource type="Script" path="res://scripts/data/mutation_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"fevered_body"
+display_name = "Fevered Body"
+description = "+20% attack rate (existing cap applies)\nNew infection timers are 20% shorter; minimum 5s"
+attack_rate_multiplier = 1.2
+infection_duration_multiplier = 0.8

@@ -252,6 +252,7 @@ func snapshot() -> Dictionary:
 		"episode": a.get("run_state").get("infection_episode"),
 		"immunity": a.get("run_state").get("immunity_remaining"),
 		"cures": a.get("run_state").get("cures"),
+		"mutation": a.get("run_state").get("mutations").call("to_snapshot"),
 		"ranks": a.get("player").get("upgrades").get("ranks").duplicate(),
 		"spawn": a.get("director").call("to_snapshot"),
 		"boss": a.get("bosses").get("schedule").call("to_snapshot"),

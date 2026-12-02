@@ -66,10 +66,10 @@ const PICKUP_STORED := &"stored"
 const PICKUP_FULL := &"full"
 const PICKUP_ENDED := &"ended"
 
-# Snapshot format version. Version 2 (package 2) adds the current infection's
-# start duration; restore_snapshot() also accepts version 1 snapshots and
-# derives that duration from the episode count. Other versions are rejected.
-const SNAPSHOT_VERSION := 2
+# Snapshot version 3 adds the permanent mutation decision. Version 2 added
+# the current infection's start duration. Versions 1/2 restore as Human;
+# version 1 derives the missing duration from its episode count.
+const SNAPSHOT_VERSION := 3
 const OLDEST_SUPPORTED_SNAPSHOT := 1
 
 # NUMERICAL BOUNDS (endless levels without overflow or endless loops)
@@ -92,6 +92,8 @@ const TIME_EPSILON := 0.0001
 const MAX_ARRIVAL_PROTECTION := 5.0
 
 var rules: RunRules
+# Identity survives healing and area travel, but belongs to this run only.
+var mutations := MutationState.new()
 
 # ---------------------------------------------------------------- infection
 var infected := false
@@ -199,7 +201,8 @@ func episode_duration(episode: int) -> float:
 	# float(index) is at most a few thousand in any real run; the max()
 	# keeps even absurd counts finite and at the floor.
 	var value := rules.infection_seconds - rules.infection_reduction_per_episode * float(index)
-	return clampf(value, rules.minimum_infection_seconds, rules.infection_seconds)
+	return clampf(value * mutations.multiplier(&"infection_duration_multiplier"),
+		rules.minimum_infection_seconds, rules.infection_seconds)
 
 
 func get_infection_duration() -> float:
@@ -226,7 +229,7 @@ func get_warning_level() -> int:
 	return 0
 
 
-# --------------------------------------------------------------- mutations --
+# ------------------------------------------------------- infection actions --
 
 func register_hit() -> StringName:
 	# One zombie contact that reached the player (the Arena has already
@@ -240,7 +243,7 @@ func register_hit() -> StringName:
 	# Every accepted hit grants the same global immunity, whatever happened.
 	immunity_remaining = rules.hit_immunity_seconds
 	if infected:
-		infection_remaining = maxf(0.0, infection_remaining - rules.extra_hit_penalty_seconds)
+		infection_remaining = maxf(0.0, infection_remaining - get_extra_hit_penalty())
 		if infection_remaining <= TIME_EPSILON:
 			_expire()
 			return HIT_FATAL
@@ -272,6 +275,11 @@ func advance(delta: float) -> StringName:
 	return TICK_NONE
 
 
+func get_extra_hit_penalty() -> float:
+	# The mutation adds to local rules; it never edits shared RunRules data.
+	return rules.extra_hit_penalty_seconds + mutations.hit_penalty_add()
+
+
 func collect_cure() -> StringName:
 	# The player touched a cure pickup. Only HEALED/STORED consume the pickup;
 	# FULL leaves it on the ground for later.
@@ -280,6 +288,7 @@ func collect_cure() -> StringName:
 	if infected:
 		infected = false
 		infection_remaining = 0.0
+		mutations.note_recovery()
 		cures_collected += 1
 		cures_used += 1
 		# Healing grants the normal post-hit immunity (the larger of the
@@ -397,6 +406,7 @@ func to_snapshot() -> Dictionary:
 	# part of it: they belong to the arena that spawned them.
 	return {
 		"version": SNAPSHOT_VERSION,
+		"mutation": mutations.to_snapshot(),
 		"infected": infected,
 		"infection_remaining": infection_remaining,
 		"infection_duration": infection_duration,
@@ -425,6 +435,8 @@ func restore_snapshot(data: Dictionary) -> bool:
 	var version := int(data.get("version", -1))
 	if version < OLDEST_SUPPORTED_SNAPSHOT or version > SNAPSHOT_VERSION:
 		return false
+	# Old snapshots represent Human runs with no mutation offer consumed.
+	mutations.restore_snapshot(data.get("mutation", {}) if version >= 3 and data.get("mutation", {}) is Dictionary else {})
 	expired = bool(data.get("expired", false))
 	infected = bool(data.get("infected", false))
 	immunity_remaining = _clean_float(data.get("immunity_remaining", 0.0), 0.0, rules.hit_immunity_seconds)

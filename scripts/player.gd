@@ -560,7 +560,12 @@ func set_blessing_modifiers(move_multiplier: float, attack_rate_multiplier: floa
 
 
 func get_walk_speed() -> float:
-	return movement_speed * blessing_move_multiplier
+	# Identity modifies WALKING only. Dash length and dash velocity retain
+	# their upgrade-defined limits; oasis blessings multiply independently.
+	var mutation_move := 1.0
+	if upgrades.mutations != null:
+		mutation_move = upgrades.mutations.multiplier(&"move_multiplier")
+	return movement_speed * blessing_move_multiplier * mutation_move
 
 
 func get_attack_interval_floor() -> float:

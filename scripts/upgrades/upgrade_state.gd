@@ -60,6 +60,9 @@ var pool: Array[UpgradeDefinition] = []
 var ranks: Dictionary = {}
 # Cached final numbers for the current ranks. Rebuilt by apply().
 var stats: WeaponStats
+# Optional run-owned identity. It affects BOTH live stats and hypothetical
+# next-rank stats, keeping previews and no-effect eligibility truthful.
+var mutations: MutationState
 # Accepted ranks in order, e.g. [&"quickdraw", &"deadeye"]; useful for tests
 # and for a future run summary screen.
 var history: Array[StringName] = []
@@ -78,7 +81,7 @@ func _init(character: CharacterDefinition = null, pool_override: Array = []) -> 
 		for definition in pool_override:
 			if definition is UpgradeDefinition:
 				pool.append(definition)
-	stats = WeaponStats.build(weapon, ranks, pool)
+	stats = _build_stats(ranks)
 
 
 func get_rank(id: StringName) -> int:
@@ -103,6 +106,19 @@ func get_definition(id: StringName) -> UpgradeDefinition:
 
 func get_stats() -> WeaponStats:
 	return stats
+
+
+func bind_mutations(state: MutationState) -> void:
+	# Arena calls this at startup and after the once-per-run decision.
+	mutations = state
+	stats = _build_stats(ranks)
+
+
+func _build_stats(source_ranks: Dictionary) -> WeaponStats:
+	var result := WeaponStats.build(weapon, source_ranks, pool)
+	if mutations != null:
+		mutations.apply_weapon_stats(result, weapon)
+	return result
 
 
 func check_rank_up(id: StringName) -> StringName:
@@ -182,7 +198,7 @@ func stats_after(id: StringName) -> WeaponStats:
 	# the no-effect rule. Works on a copy, so it never grants anything.
 	var next_ranks := ranks.duplicate()
 	next_ranks[id] = get_rank(id) + 1
-	return WeaponStats.build(weapon, next_ranks, pool)
+	return _build_stats(next_ranks)
 
 
 func preview_lines(id: StringName) -> PackedStringArray:
@@ -258,7 +274,7 @@ func apply(id: StringName) -> bool:
 		return false
 	ranks[id] = get_rank(id) + 1
 	history.append(id)
-	stats = WeaponStats.build(weapon, ranks, pool)
+	stats = _build_stats(ranks)
 	return true
 
 

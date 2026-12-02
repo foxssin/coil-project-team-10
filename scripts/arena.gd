@@ -181,15 +181,16 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # Always, so timers, movement and run time cannot advance while the tree is
 # paused.
 # ---------------------------------------------------------------------------
-enum Flow { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS, AREA_TRAVEL }
+enum Flow { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS, AREA_TRAVEL, MUTATION }
 const FLOW_TRANSITIONS := {
-	Flow.PLAYING: [Flow.PAUSED, Flow.UPGRADE, Flow.RESULT, Flow.OASIS, Flow.AREA_TRAVEL],
+	Flow.PLAYING: [Flow.PAUSED, Flow.UPGRADE, Flow.RESULT, Flow.OASIS, Flow.AREA_TRAVEL, Flow.MUTATION],
 	Flow.PAUSED: [Flow.PLAYING, Flow.TRANSITION],
-	Flow.UPGRADE: [Flow.PLAYING, Flow.RESULT],
+	Flow.UPGRADE: [Flow.PLAYING, Flow.RESULT, Flow.MUTATION],
 	Flow.RESULT: [],
 	Flow.TRANSITION: [Flow.PAUSED],
-	Flow.OASIS: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT],
-	Flow.AREA_TRAVEL: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT],
+	Flow.OASIS: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT, Flow.MUTATION],
+	Flow.AREA_TRAVEL: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT, Flow.MUTATION],
+	Flow.MUTATION: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT],
 }
 # Package 5: minimum distance between the player and a bounded-area spawn.
 const AREA_SPAWN_MIN_PLAYER_DISTANCE := 8.0
@@ -441,6 +442,9 @@ var oasis_choice_pending: bool:
 #   farmed by travelling, and RunState.rescue_episode is never reset.
 # ---------------------------------------------------------------------------
 var run_state: RunState
+# The run model owns identity; this UI only presents its once-per-run choice.
+var mutation_menu: Control
+var mutation_rejections := 0
 var loot_rng := RandomNumberGenerator.new()
 # The rescue cure dropped by the carrier (the carrier itself lives in the
 # SpawnDirector; rescue_carrier below is a read-only view for old callers).
@@ -556,6 +560,11 @@ func _ready() -> void:
 	# Statistics, ranks and the run model remain local and are reset by
 	# scene reload.
 	run_state = RunState.new(run_rules)
+	player.upgrades.bind_mutations(run_state.mutations)
+	mutation_menu = load("res://scripts/mutation_menu.gd").new()
+	mutation_menu.name = "MutationMenu"
+	$GameUI.add_child(mutation_menu)
+	mutation_menu.reward_chosen.connect(_on_mutation_chosen)
 	# Package 4 per-run models (fresh on every Restart/Title, see CURE
 	# ECONOMY AND OASIS REWARDS). The reward draw gets its own seed derived
 	# from oasis_seed, so the oasis appearance sequence is unchanged.
@@ -660,6 +669,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			pause_menu.hide()
 			upgrade_menu.hide()
 			oasis_menu.hide()
+			mutation_menu.hide()
 			player.combat_enabled = true
 			Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
 			# Bring the music back to full level as the fight resumes.
@@ -674,6 +684,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 				GameAudio.set_music_ducked(true)
 			pause_menu.present()
 		Flow.UPGRADE:
+			mutation_menu.hide()
 			# Disarm now; pause/open outside the active physics callback.
 			# Until the deferred pause applies, a shot in this frame would be
 			# rejected by _spawn_bullet but could still play its sound.
@@ -687,7 +698,15 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# present the frozen offer outside the active physics callback.
 			player.combat_enabled = false
 			_open_oasis_reward.call_deferred()
+		Flow.MUTATION:
+			# Stop combat synchronously, then open safely outside physics.
+			# OASIS/UPGRADE hand over without an intervening gameplay frame.
+			player.combat_enabled = false
+			oasis_menu.hide()
+			upgrade_menu.hide()
+			_open_mutation.call_deferred()
 		Flow.RESULT:
+			mutation_menu.hide()
 			# Permanently disarm this run's player: no more shots, and a pending
 			# shotgun pump or Double Blast volley is frozen so it can never
 			# sound over the result screen.
@@ -807,6 +826,10 @@ func _process(delta: float) -> void:
 	# cadence all advance HERE and nowhere else, so they freeze together.
 	if flow_state != Flow.PLAYING:
 		return
+	# A recovery queued behind another modal/travel must not lose its offer.
+	# Ordinary Cure healing opens immediately; this also handles debug hooks.
+	if _try_open_mutation():
+		return
 	elapsed_time += delta
 	if is_survival:
 		var limit := maxf(0.1, survival_duration)
@@ -875,7 +898,11 @@ func _update_hud() -> void:
 	hud.update_condition(run_state.is_infected(), run_state.infection_remaining,
 		run_state.get_infection_duration(), run_state.immunity_remaining,
 		run_state.get_warning_level(), run_state.cures, run_state.get_capacity(), elapsed_time)
-	hud.update_character(player.character.display_name, player.weapon.display_name)
+	var identity := "Human"
+	var mutation := MutationState.get_definition(run_state.mutations.get_id())
+	if mutation != null:
+		identity = mutation.display_name
+	hud.update_character(player.character.display_name, player.weapon.display_name, identity)
 	_update_ability_hud()
 	_update_event_hud()
 
@@ -909,8 +936,10 @@ func _accepts_same_frame_events() -> bool:
 	# already resolving in that step still lands. RESULT, PAUSED and
 	# TRANSITION reject them. (During AREA_TRAVEL the actors are cleared at
 	# the swap, so only kills before it can arrive.)
+	# MUTATION follows the same same-frame rule: resolving bullets may still
+	# grant XP or a winning boss kill before the deferred pause takes effect.
 	return flow_state == Flow.PLAYING or flow_state == Flow.UPGRADE or flow_state == Flow.OASIS \
-		or flow_state == Flow.AREA_TRAVEL
+		or flow_state == Flow.AREA_TRAVEL or flow_state == Flow.MUTATION
 
 
 func _check_survival_victory() -> bool:
@@ -1168,6 +1197,8 @@ func _collect_touching_cures() -> void:
 		else:
 			GameAudio.play_sfx(&"cure_pickup")
 		_update_hud()
+		if flow_state != Flow.PLAYING:
+			return
 
 
 func _oasis_can_reward() -> bool:
@@ -1201,7 +1232,7 @@ func _oasis_preview_context() -> Dictionary:
 	return {
 		"interval": player.get_stats().interval,
 		"interval_floor": player.get_attack_interval_floor(),
-		"walk_speed": player.movement_speed,
+		"walk_speed": player.movement_speed * run_state.mutations.multiplier(&"move_multiplier"),
 	}
 
 
@@ -1271,6 +1302,8 @@ func _on_oasis_reward_chosen(offer_token: int, kind: StringName) -> void:
 		if blessing != null:
 			hud.show_toast("%s: %s" % [blessing.display_name, blessing.describe_effect()])
 	_update_hud()
+	if _try_open_mutation():
+		return
 	if run_state.pending_level_ups > 0:
 		# Supplies (or a same-frame kill) gained a level: OASIS -> UPGRADE
 		# directly. The tree stays paused, so no combat frame runs between
@@ -1467,6 +1500,58 @@ func _release_rescue_carrier() -> void:
 func _on_infection_cleared() -> void:
 	_release_rescue_carrier()
 	_warning_cooldown = 0.0
+	# Healing within the oasis must finish claiming its reward first; its
+	# handler opens the pending identity choice before any level-up/resume.
+	if flow_state == Flow.PLAYING:
+		_try_open_mutation()
+
+
+# ------------------------------------------------------------- mutations --
+
+func _try_open_mutation() -> bool:
+	if run_state.expired or not run_state.mutations.has_pending_choice():
+		return false
+	if not can_enter_flow(Flow.MUTATION):
+		return false
+	# Preserve the existing same-frame Survival victory priority.
+	if _check_survival_victory():
+		return true
+	return _set_flow(Flow.MUTATION)
+
+
+func _open_mutation() -> void:
+	# Deferred calls become harmless after Result or scene replacement.
+	if not is_inside_tree() or flow_state != Flow.MUTATION:
+		return
+	get_tree().paused = true
+	Input.set_custom_mouse_cursor(null)
+	GameAudio.stop_gameplay_sfx()
+	GameAudio.set_music_ducked(true)
+	GameAudio.play_sfx(&"upgrade_unlock")
+	mutation_menu.present(run_state.mutations.options(player.get_stats().interval,
+		player.get_attack_interval_floor()), 1)
+
+
+func _on_mutation_chosen(token: int, id: StringName) -> void:
+	# One offer per run (token 1). Revalidate all effects at commit time;
+	# neither stale UI events nor duplicate clicks can apply a second choice.
+	if flow_state != Flow.MUTATION:
+		return
+	if token != 1 or not run_state.mutations.choose(id, player.get_stats().interval,
+			player.get_attack_interval_floor()):
+		mutation_rejections += 1
+		mutation_menu.present(run_state.mutations.options(player.get_stats().interval,
+			player.get_attack_interval_floor()), 1)
+		return
+	player.upgrades.bind_mutations(run_state.mutations)
+	GameAudio.play_sfx(&"upgrade_choose")
+	_update_hud()
+	# A kill may already have queued XP in the healing frame. Preserve each
+	# pending level and keep the tree paused until all decisions are resolved.
+	if run_state.pending_level_ups > 0:
+		_set_flow(Flow.UPGRADE)
+	else:
+		_set_flow(Flow.PLAYING)
 
 
 func _update_locator() -> void:
@@ -1660,7 +1745,8 @@ func _present_upgrade() -> void:
 			push_warning("No eligible upgrade for this level-up; skipping it.")
 			run_state.consume_level_up()
 	if current_offer.is_empty():
-		_set_flow(Flow.PLAYING)
+		if not _try_open_mutation():
+			_set_flow(Flow.PLAYING)
 		return
 	upgrade_menu.present(player, current_offer, run_state.get_choice_level(), run_state.pending_level_ups - 1)
 
@@ -1689,6 +1775,8 @@ func _on_upgrade_chosen(upgrade_id: StringName) -> void:
 
 
 func _continue_after_level_up() -> void:
+	if _try_open_mutation():
+		return
 	if run_state.pending_level_ups > 0:
 		# One big XP grant (or several kills in one step) may have gained
 		# several levels. Present the next one while still paused, without
@@ -1786,6 +1874,8 @@ func _travel_finish(generation: int) -> void:
 		return
 	hud.set_travel_fade(0.0)
 	_update_hud()
+	if _try_open_mutation():
+		return
 	if run_state.pending_level_ups > 0:
 		# Kills in the commit frame gained a level: open the upgrade modal
 		# straight away, the tree stays paused (no combat frame in between).

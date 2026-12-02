@@ -189,6 +189,40 @@ Bosses must go through BossDirector. Both the debug list and direct spawn comman
 - The schedule is in [`data/run/standard_boss_rules.tres`](data/run/standard_boss_rules.tres) ([`BossEventRules`](scripts/data/boss_event_rules.gd)).
 - The BossDirector node in `arena.tscn` has a single `boss_definition`.
 
+## Mutations and Human identity
+
+After the first infection actually cured by a ground Cure or the oasis, the
+run pauses for a once-per-run choice. A carried Cure preventing infection
+does not trigger this menu. Choose one mutation or **Remain Human**; declining
+also consumes the offer. Healing never removes a mutation. Restart starts Human.
+
+| Choice | Benefit | Cost |
+|---|---|---|
+| Infected Arm | +25% weapon hit damage | -10% walking speed |
+| Mutated Legs | +20% walking speed | Further infected hits cost 7s instead of 5s |
+| Fevered Body | +20% attack rate, respecting weapon caps | New infection timers x0.8, minimum 5s |
+| Remain Human | Keep normal stats | No further mutation offer this run |
+
+These are permanent run modifiers, separate from temporary oasis blessings.
+Walking modifiers do not affect Sand Step. Attack payloads keep their original
+snapshot; Arm damage also feeds damage-derived effects such as bleed. Fever
+is disabled when its attack-rate benefit would have no effect at the cap.
+Pending XP choices follow the mutation choice without a gameplay frame between
+menus. Existing pause, audio ducking, Survival victory and result priority apply.
+
+Edit [`data/mutations/`](data/mutations/) resources using
+[`MutationDefinition`](scripts/data/mutation_definition.gd). Register additional
+definitions in `MutationState.DEFINITIONS`; the current menu has four slots for
+the three mutations plus Human, so extend its layout if adding another choice.
+[`MutationState`](scripts/run/mutation_state.gd) owns the stable decision;
+future encounter conditions should query `is_human()` or `get_id()`, rather than
+temporary infection. The HUD shows identity below the character name.
+
+To test in the debug arena: set Cures to 0, simulate infection, then clear it.
+The real mutation menu opens. Inspect includes its decision; Reset clears it.
+Mutations are preserved by area travel and version 3 RunState snapshots.
+Version 1/2 snapshots remain supported and restore without a mutation.
+
 ## Debug arena
 
 **How to start it:**
@@ -242,4 +276,4 @@ All sound is **synthesized in code**. There are no audio files.
 - Characters and weapons still use capsule/box placeholders, portrait frames are empty, and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
 - There is no save game or meta progression. Only the volume settings persist.
 - The game has two areas and one boss. Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
-- Planned ideas such as Dune Sight/Insight or mutations are **not implemented**. Don't add upgrade cards for systems that don't exist yet.
+- Dune Sight/Insight and Human/mutated secret encounters are **not implemented**. Mutation identity is ready for future encounter conditions.

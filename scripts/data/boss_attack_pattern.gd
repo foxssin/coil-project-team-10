@@ -32,6 +32,24 @@ extends Resource
 #   RECOVERY  recovery_seconds standing still: the punish window.
 #   Then at least cooldown_seconds of APPROACH before the next windup.
 #
+# PACKAGE 10 ADDITIONS (appended; defaults leave the Dune Abomination exactly
+# as before)
+#   VOLLEY kind  (enum value 2, appended after CHARGE/SLAM). On the strike
+#                tell the boss requests pulse_count pulse_hazard discs at
+#                points COMMITTED on windup entry around the player's snapshot
+#                position (one on it, the rest pulse_ring_radius away). Each
+#                disc's own WARNING is the strike telegraph; its ACTIVE phase is
+#                the hurt, judged by the arena's normal contact poll. Windup =
+#                reflection_seconds + the disc's warning.
+#   reflection_seconds  an EARLY tell before the real telegraph: purely
+#                visual reflections of the boss appear where the attack will
+#                land (lane end / disc centres). They have no collision, group
+#                or contact and can never hurt. 0 = no reflection stage.
+#   reflection_sound    cue played when the reflection stage starts; the
+#                ordinary telegraph_sound then plays when the strike tell
+#                (lane / discs) begins.
+# The boss script owns the timing (see scripts/enemies/thirsting_saint.gd).
+#
 # FAIRNESS (hard bounds applied by sanitized(), independent of the data)
 #   - every telegraph lasts at least HARD_MIN_TELEGRAPH (0.65 s);
 #   - a charge is at most HARD_MAX_CHARGE_SPEED m/s over at most
@@ -43,7 +61,7 @@ extends Resource
 # metres per second.
 # ---------------------------------------------------------------------------
 
-enum Kind { CHARGE, SLAM }
+enum Kind { CHARGE, SLAM, VOLLEY }
 
 @export var id: StringName = &"boss_charge"
 @export var display_name: String = "Charge"
@@ -78,6 +96,11 @@ enum Kind { CHARGE, SLAM }
 # later pulse beat so the boss does not walk through its own ring).
 @export var attack_seconds: float = 1.1
 
+@export_group("Reflection")
+# Package 10 (see PACKAGE 10 ADDITIONS). 0 keeps the package 3 behaviour.
+@export var reflection_seconds: float = 0.0
+@export var reflection_sound: StringName = &""
+
 @export_group("Audio")
 # One cue when the windup starts and one when the attack lands (empty =
 # silent). Throttled per group in scripts/audio/sound_bank.gd.
@@ -88,6 +111,9 @@ const HARD_MIN_TELEGRAPH := 0.65
 const HARD_MAX_CHARGE_SPEED := 13.0
 const HARD_MAX_CHARGE_DISTANCE := 14.0
 const HARD_MAX_PULSES := 8
+# Package 10: the early reflection tell is bounded so it can never stall a
+# fight (it ADDS to the full telegraph, it never replaces it).
+const HARD_MAX_REFLECTION := 2.0
 
 
 func sanitized() -> BossAttackPattern:
@@ -110,18 +136,33 @@ func sanitized() -> BossAttackPattern:
 	copy.attack_seconds = _finite_clamp(attack_seconds, 0.2, 4.0, 1.1)
 	copy.telegraph_sound = telegraph_sound
 	copy.attack_sound = attack_sound
+	copy.reflection_seconds = _finite_clamp(reflection_seconds, 0.0, HARD_MAX_REFLECTION, 0.0)
+	copy.reflection_sound = reflection_sound
 	copy.slam_hazard = _safe_hazard(slam_hazard)
 	copy.pulse_hazard = _safe_hazard(pulse_hazard)
+	# A VOLLEY without discs could never hurt and would only stall; give it
+	# at least one disc when a hazard exists (the cap above still applies).
+	if copy.kind == Kind.VOLLEY and copy.pulse_hazard != null:
+		copy.pulse_count = clampi(copy.pulse_count, 1, HARD_MAX_PULSES)
 	return copy
 
 
 func get_windup_seconds() -> float:
-	# The real windup length used by the boss: for a SLAM the centre hazard's
-	# warning (marker == hurt timing), else telegraph_seconds. Call it on a
+	# The real windup length used by the boss AFTER any reflection stage: for
+	# a SLAM the centre hazard's warning, for a VOLLEY the disc warning
+	# (marker == hurt timing), else telegraph_seconds. Call it on a
 	# sanitized copy.
 	if kind == Kind.SLAM and slam_hazard != null:
 		return maxf(HARD_MIN_TELEGRAPH, slam_hazard.warning_seconds)
+	if kind == Kind.VOLLEY and pulse_hazard != null:
+		return maxf(HARD_MIN_TELEGRAPH, pulse_hazard.warning_seconds)
 	return maxf(HARD_MIN_TELEGRAPH, telegraph_seconds)
+
+
+func get_total_tell_seconds() -> float:
+	# Package 10: everything the player sees before the hurt (reflection +
+	# real telegraph). Equals get_windup_seconds() without a reflection.
+	return reflection_seconds + get_windup_seconds()
 
 
 func get_charge_seconds() -> float:

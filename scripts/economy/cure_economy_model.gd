@@ -23,6 +23,7 @@ extends RefCounted
 #   SOURCE_BOSS    the boss's guaranteed reward (exempt from every gate)
 #   SOURCE_RESCUE  the rescue carrier's guaranteed cure (exempt as well)
 #   SOURCE_CHALLENGE the cistern's one-time guaranteed reward (exempt)
+#   SOURCE_INSIGHT the optional Insight boss's one-time victory Cure (exempt)
 #
 # DECISION FOR ONE ORDINARY KILL (try_normal_drop), see CureEconomyRules:
 #   chance <= 0            -> no opportunity (nothing is counted)
@@ -62,7 +63,11 @@ const SOURCE_BOSS := &"boss"
 const SOURCE_RESCUE := &"rescue"
 # Challenge rewards are guaranteed but tracked separately from boss loot.
 const SOURCE_CHALLENGE := &"challenge"
-const SOURCES: Array[StringName] = [SOURCE_NORMAL, SOURCE_BOSS, SOURCE_RESCUE, SOURCE_CHALLENGE]
+# Package 10: the optional Insight boss's one-time victory Cure (exempt from
+# every ordinary gate like the challenge reward). APPENDED, so existing
+# telemetry keys and their order are unchanged.
+const SOURCE_INSIGHT := &"insight"
+const SOURCES: Array[StringName] = [SOURCE_NORMAL, SOURCE_BOSS, SOURCE_RESCUE, SOURCE_CHALLENGE, SOURCE_INSIGHT]
 
 # Results of try_normal_drop_result() (tests and telemetry).
 const DROP_NO_CHANCE := &"no_chance"

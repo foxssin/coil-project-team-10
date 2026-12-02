@@ -652,6 +652,125 @@ const SFX := {
 			{"wave": "noise", "f0": 6000.0, "len": 0.3, "vol": 0.5, "decay": 10.0, "attack": 0.001},
 		],
 	},
+	# ---------------- package 10: the Thirsting Saint ----------------
+	# Same mixing rules as the Dune Abomination above: one cue per event,
+	# shared boss groups (boss_alert / boss_body / boss_tell / boss_attack /
+	# boss_pulse / boss_hit / boss_death) so the two bosses can never stack
+	# voices, glassy "water and mirror" timbres so the optional boss reads
+	# differently from the brute. All original, generated in code.
+	&"saint_warning": {
+		# Arrival warning: a slow falling glass chime (A5 E5 C#5 A4) over a low
+		# hollow drone and a faint water rush, ending on a sour high whine.
+		"volume_db": -9.0, "group": &"boss_alert", "max_voices": 1, "min_interval": 1.0,
+		"steal": false, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "note": 81, "len": 0.5, "vol": 0.35, "decay": 3.0, "release": 0.2},
+			{"wave": "triangle", "note": 76, "at": 0.35, "len": 0.5, "vol": 0.35, "decay": 3.0, "release": 0.2},
+			{"wave": "triangle", "note": 73, "at": 0.7, "len": 0.6, "vol": 0.35, "decay": 2.5, "release": 0.25},
+			{"wave": "triangle", "note": 69, "at": 1.05, "len": 0.8, "vol": 0.4, "decay": 2.0, "release": 0.35},
+			{"wave": "pulse", "duty": 0.5, "f0": 55.0, "f1": 52.0, "len": 1.9, "vol": 0.35, "vib_rate": 2.5, "vib_depth": 0.02, "attack": 0.4, "release": 0.5},
+			{"wave": "noise", "f0": 22050.0, "lp0": 500.0, "lp1": 1600.0, "len": 1.8, "vol": 0.18, "attack": 0.6, "release": 0.6, "seed": 0x51A7},
+			{"wave": "pulse", "duty": 0.125, "note": 92, "note_to": 91, "at": 1.1, "len": 0.7, "vol": 0.06, "vib_rate": 6.0, "vib_depth": 0.01, "attack": 0.2, "release": 0.25},
+		],
+	},
+	&"saint_emerge": {
+		# Rising from the mirror: a bubbling upward water sweep and a soft
+		# choir-like pulse swelling into a bell.
+		"volume_db": -9.0, "pitch_jitter": 0.03, "group": &"boss_body", "max_voices": 1, "min_interval": 0.5,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 300.0, "lp1": 2600.0, "len": 1.0, "vol": 0.5, "attack": 0.05, "release": 0.3, "seed": 0x2B61},
+			{"wave": "pulse", "duty": 0.25, "note": 57, "note_to": 64, "len": 1.1, "vol": 0.3, "vib_rate": 5.0, "vib_depth": 0.015, "attack": 0.2, "release": 0.3},
+			{"wave": "triangle", "note": 76, "at": 0.9, "len": 0.6, "vol": 0.4, "decay": 3.5, "release": 0.2},
+		],
+	},
+	&"saint_burrow": {
+		# Sinking away: a draining gurgle falling into the sand.
+		"volume_db": -11.0, "group": &"boss_body", "max_voices": 1, "min_interval": 0.5,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 2200.0, "lp1": 250.0, "len": 0.8, "vol": 0.7, "attack": 0.05, "release": 0.3, "seed": 0x3C29},
+			{"wave": "triangle", "note": 64, "note_to": 45, "len": 0.7, "vol": 0.35, "attack": 0.02, "release": 0.2},
+		],
+	},
+	&"saint_reflection": {
+		# The EARLY tell (one per reflection stage): a bright mirrored
+		# shimmer, an upward and a downward glass glide crossing each other.
+		"volume_db": -10.0, "group": &"boss_tell", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "note": 79, "note_to": 88, "len": 0.45, "vol": 0.35, "attack": 0.02, "release": 0.12},
+			{"wave": "triangle", "note": 88, "note_to": 79, "len": 0.45, "vol": 0.3, "attack": 0.02, "release": 0.12},
+			{"wave": "noise", "short": true, "f0": 12000.0, "len": 0.4, "vol": 0.06, "attack": 0.1, "release": 0.15},
+		],
+	},
+	&"saint_lunge_tell": {
+		# LUNGE telegraph: a rising thirsty wail with a tight vibrato over a
+		# low string-like pulse, about the length of the 0.9 s reaction window.
+		"volume_db": -9.0, "pitch_jitter": 0.02, "group": &"boss_tell", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "note": 64, "note_to": 76, "len": 0.85, "vol": 0.35, "vib_rate": 11.0, "vib_depth": 0.03, "attack": 0.05, "release": 0.1},
+			{"wave": "pulse", "duty": 0.5, "note": 40, "len": 0.85, "vol": 0.3, "attack": 0.05, "release": 0.1},
+			{"wave": "noise", "f0": 22050.0, "lp0": 600.0, "lp1": 2400.0, "len": 0.85, "vol": 0.2, "attack": 0.3, "release": 0.1, "seed": 0x1D3F},
+		],
+	},
+	&"saint_lunge": {
+		# The lunge starts: a sharp splash and a hissing rush of water.
+		"volume_db": -9.0, "pitch_jitter": 0.04, "group": &"boss_attack", "max_voices": 2, "min_interval": 0.1,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 4000.0, "lp1": 700.0, "len": 0.5, "vol": 0.7, "attack": 0.005, "release": 0.25, "seed": 0x6A1D},
+			{"wave": "triangle", "f0": 180.0, "f1": 60.0, "len": 0.2, "vol": 0.6, "attack": 0.002, "release": 0.05},
+		],
+	},
+	&"saint_pools_tell": {
+		# POOLS telegraph: three falling drops (one per pool) over a slow
+		# minor-second pulse, so the ear counts the circles.
+		"volume_db": -10.0, "group": &"boss_tell", "max_voices": 1, "min_interval": 0.3,
+		"steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "note": 84, "note_to": 72, "len": 0.12, "vol": 0.4, "attack": 0.002, "release": 0.04},
+			{"wave": "triangle", "note": 83, "note_to": 71, "at": 0.3, "len": 0.12, "vol": 0.4, "attack": 0.002, "release": 0.04},
+			{"wave": "triangle", "note": 82, "note_to": 70, "at": 0.6, "len": 0.12, "vol": 0.4, "attack": 0.002, "release": 0.04},
+			{"wave": "pulse", "duty": 0.5, "note": 52, "len": 1.1, "vol": 0.18, "attack": 0.1, "release": 0.2},
+			{"wave": "pulse", "duty": 0.5, "note": 53, "len": 1.1, "vol": 0.12, "attack": 0.1, "release": 0.2},
+		],
+	},
+	&"saint_pool_burst": {
+		# The pools turn harmful (HazardField plays it once per disc; this
+		# group's single voice and 0.15 s throttle merge the discs to ONE).
+		"volume_db": -11.0, "pitch_jitter": 0.05, "group": &"boss_pulse", "max_voices": 1, "min_interval": 0.15,
+		"steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 3000.0, "lp1": 500.0, "len": 0.35, "vol": 0.6, "attack": 0.003, "release": 0.15, "seed": 0x4E11},
+			{"wave": "triangle", "f0": 220.0, "f1": 90.0, "len": 0.2, "vol": 0.5, "attack": 0.002, "release": 0.05},
+		],
+	},
+	&"saint_hit": {
+		# Non-lethal hit on the Saint: a short cracked-glass tick (throttled
+		# like boss_hit, sharing its group so both bosses stay quiet).
+		"volume_db": -14.0, "pitch_jitter": 0.1, "group": &"boss_hit", "max_voices": 1, "min_interval": 0.09,
+		"steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "short": true, "f0": 9000.0, "len": 0.06, "vol": 0.5, "decay": 40.0, "attack": 0.001},
+			{"wave": "triangle", "f0": 600.0, "f1": 380.0, "len": 0.08, "vol": 0.4, "attack": 0.002, "release": 0.03},
+		],
+	},
+	&"saint_death": {
+		# The Saint falls: a mirror shattering (bright noise burst + scattered
+		# glass pings) and a long descending sigh resolving on a low A.
+		"volume_db": -7.0, "group": &"boss_death", "max_voices": 1, "min_interval": 0.5,
+		"steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "len": 0.4, "vol": 0.6, "decay": 7.0, "attack": 0.001, "release": 0.1, "seed": 0x7F03},
+			{"wave": "triangle", "note": 93, "at": 0.05, "len": 0.2, "vol": 0.25, "decay": 12.0},
+			{"wave": "triangle", "note": 88, "at": 0.15, "len": 0.2, "vol": 0.25, "decay": 12.0},
+			{"wave": "triangle", "note": 91, "at": 0.27, "len": 0.2, "vol": 0.2, "decay": 12.0},
+			{"wave": "pulse", "duty": 0.25, "note": 69, "note_to": 57, "at": 0.3, "len": 1.4, "vol": 0.3, "vib_rate": 5.0, "vib_depth": 0.02, "attack": 0.1, "release": 0.5},
+			{"wave": "triangle", "note": 45, "at": 1.0, "len": 1.0, "vol": 0.5, "attack": 0.05, "release": 0.5},
+		],
+	},
 	&"oasis_appear": {
 		# An oasis appeared: a cool, watery rising E major arpeggio on soft
 		# triangles with a faint glassy overtone and a trickle of filtered
@@ -1219,7 +1338,10 @@ const BOSS_SECTIONS := [
 # minutes of play, long after it is cached. The short game-over loop comes
 # last: it is only needed after a defeat, and if a run ends before it is
 # cached, play_music() simply starts it when ready.
-const MUSIC_CUES := [&"title", COMBAT_CUE, BOSS_CUE, GAME_OVER_CUE, &"cistern_depths"]
+# Package 10 APPENDS the optional boss loop (&"thirsting_saint") last, so the
+# prefetch order of every older cue is unchanged; it is only needed after a
+# deliberate rank-3 summon, long after the background renders finished.
+const MUSIC_CUES := [&"title", COMBAT_CUE, BOSS_CUE, GAME_OVER_CUE, &"cistern_depths", &"thirsting_saint"]
 
 # ---------------------------------------------------------------------------
 # CISTERN THEME "Cistern Depths" (original composition, package 5)
@@ -1279,6 +1401,69 @@ const CISTERN_LEAD_B := [
 const CISTERN_DROPS := [6, 27, 45, 70, 93, 118, 141, 166, 187, 205, 230, 251]
 const CISTERN_DROP_NOTES := [93, 88, 96, 91, 89, 95, 92, 88, 94, 90, 96, 89]
 
+# ---------------------------------------------------------------------------
+# OPTIONAL BOSS THEME "Mirage Litany" (original composition, package 10)
+# Plays only while the Thirsting Saint (the optional Insight boss) is alive;
+# the BossDirector requests it at the spawn and restores the area cue after
+# the fight through the same single music player as every other cue.
+# 16 bars of 4/4. One step (a sixteenth) = 2520 samples = 0.1143 s at
+# 22.05 kHz (131.25 BPM), so the loop is exactly 16 x 16 x 2520 = 645,120
+# samples = 29.26 s (about 1.3 MB cached) and every note starts on a whole
+# sample.
+#
+# MOOD
+# A processional chant rather than a war march: F# harmonic minor (the E#
+# leading tone gives the C# MAJOR dominant its pull), a hollow organ pad of
+# two slightly detuned 50% pulses, a chanted lead doubled an octave lower by
+# a triangle with a short "reflected" echo, a thin bell arpeggio that goes UP
+# the chord in the first half of every bar and mirrors it back DOWN in the
+# second (the "reflection" motif), a triangle bass on the strong beats, low
+# tom strokes, a rim tick and a slow water wash every four bars. Slower and
+# more spacious than the Abomination's B Phrygian-dominant theme, so the two
+# bosses are instantly distinguishable.
+#
+# FORM (one chord per bar)
+#   0-3   F#m D  E   C#      phrase A, the chant
+#   4-7   F#m Bm C#  C#      phrase A', rising to G#5
+#   8-11  D   E  F#m C#      phrase B, the answer up to A5
+#   12-15 Bm  D  C#  C#      phrase B', ending on G#5 so the C# dominant
+#                            resolves to F# minor across the loop point
+# ROOM FOR SOUND EFFECTS: lead between G#4 and A5, short percussion, peak
+# SAINT_PEAK (0.5), like the cistern loop.
+# DATA FORMAT: lead entries are [start step, length in steps, MIDI note];
+# steps count from the first bar of the PHRASE (64 steps per phrase).
+# ---------------------------------------------------------------------------
+const SAINT_CUE := &"thirsting_saint"
+const SAINT_BARS := 16
+const SAINT_STEP_FRAMES := 2520
+const SAINT_STEP_SECONDS := 2520.0 / 22050.0
+const SAINT_PEAK := 0.5
+const SAINT_CHORDS := {
+	&"F#m": [42, [54, 57, 61, 66]],
+	&"D": [38, [50, 54, 57, 62]],
+	&"E": [40, [52, 56, 59, 64]],
+	&"C#": [37, [49, 53, 56, 61]],
+	&"Bm": [35, [47, 50, 54, 59]],
+}
+const SAINT_PROGRESSION := [&"F#m", &"D", &"E", &"C#", &"F#m", &"Bm", &"C#", &"C#",
+	&"D", &"E", &"F#m", &"C#", &"Bm", &"D", &"C#", &"C#"]
+const SAINT_PHRASES := [
+	# A
+	[[0, 6, 73], [6, 2, 74], [8, 8, 73], [16, 4, 69], [20, 4, 71], [24, 8, 74],
+		[32, 6, 76], [38, 2, 74], [40, 8, 73], [48, 4, 71], [52, 4, 69], [56, 8, 68]],
+	# A'
+	[[0, 6, 73], [6, 2, 74], [8, 8, 78], [16, 4, 74], [20, 4, 73], [24, 8, 71],
+		[32, 4, 73], [36, 4, 77], [40, 8, 80], [48, 8, 77], [56, 8, 73]],
+	# B
+	[[0, 4, 78], [4, 4, 76], [8, 8, 74], [16, 4, 76], [20, 4, 78], [24, 8, 80],
+		[32, 8, 81], [40, 4, 80], [44, 4, 78], [48, 8, 77], [56, 8, 73]],
+	# B'
+	[[0, 6, 74], [6, 2, 73], [8, 8, 71], [16, 4, 74], [20, 4, 78], [24, 8, 81],
+		[32, 4, 80], [36, 4, 77], [40, 8, 73], [48, 8, 77], [56, 8, 80]],
+]
+# Up the chord, then mirrored back down (indices into the chord's tones).
+const SAINT_MIRROR_ARP := [0, 1, 2, 3, 3, 2, 1, 0]
+
 
 static func has_sfx(id: StringName) -> bool:
 	return SFX.has(id)
@@ -1323,6 +1508,9 @@ static func render_music(cue: StringName) -> PackedFloat32Array:
 	if cue == CISTERN_CUE:
 		var cistern := mix_layers(build_cistern_layers(), get_music_loop_frames(cue), true)
 		return Synth.normalize(cistern, CISTERN_PEAK)
+	if cue == SAINT_CUE:
+		var saint := mix_layers(build_saint_layers(), get_music_loop_frames(cue), true)
+		return Synth.normalize(saint, SAINT_PEAK)
 	return PackedFloat32Array()
 
 
@@ -1341,6 +1529,8 @@ static func get_music_loop_frames(cue: StringName) -> int:
 		return BOSS_BARS * 16 * BOSS_STEP_FRAMES
 	if cue == CISTERN_CUE:
 		return CISTERN_BARS * 16 * CISTERN_STEP_FRAMES
+	if cue == SAINT_CUE:
+		return SAINT_BARS * 16 * SAINT_STEP_FRAMES
 	return 0
 
 
@@ -2084,4 +2274,99 @@ static func build_cistern_layers() -> Array:
 			"at": cistern_step_time(int(CISTERN_DROPS[index])), "len": 0.07, "vol": 0.06,
 			"attack": 0.001, "release": 0.03,
 		})
+	return layers
+
+
+# ------------------------------------------------- optional boss theme --
+
+static func saint_step_time(step: float) -> float:
+	# Same quarter-sample bias as combat_step_time() (exact grid placement).
+	return (step * SAINT_STEP_FRAMES + 0.25) / Synth.SAMPLE_RATE
+
+
+static func build_saint_layers() -> Array:
+	# Converts the "Mirage Litany" data into RetroSynth layers (roughly five
+	# hundred notes). Pure computation: safe on a WorkerThreadPool thread.
+	# Every event STARTS inside the loop (echo starts wrap with posmod); only
+	# release tails run past the end and are folded back by wrap_around.
+	var layers: Array = []
+	var loop_steps := SAINT_BARS * 16
+	for bar in range(SAINT_BARS):
+		var chord: Array = SAINT_CHORDS[SAINT_PROGRESSION[bar]]
+		var bar_step := bar * 16
+		var root: int = chord[0]
+		var tones: Array = chord[1]
+		# Triangle bass on beats 1 and 3, a short pickup on the last eighth.
+		for hit in [[0, 7, 0], [8, 5, 0], [14, 2, 12]]:
+			layers.append({
+				"wave": "triangle", "note": root + int(hit[2]), "at": saint_step_time(bar_step + int(hit[0])),
+				"len": int(hit[1]) * SAINT_STEP_SECONDS * 0.92, "vol": 0.3, "attack": 0.01, "release": 0.08,
+			})
+		# Hollow organ pad: three chord tones on two slightly detuned pulses.
+		for index in range(3):
+			var tone: int = int(tones[index + 1])
+			for detune in [0.0, 0.08]:
+				layers.append({
+					"wave": "pulse", "duty": 0.5, "note": float(tone) + float(detune),
+					"at": saint_step_time(bar_step), "len": 16 * SAINT_STEP_SECONDS * 0.97,
+					"vol": 0.016, "attack": 0.3, "release": 0.4, "vib_rate": 4.0, "vib_depth": 0.003,
+				})
+		# The mirrored bell arpeggio on the eighths (see SAINT_MIRROR_ARP).
+		for index in range(8):
+			layers.append({
+				"wave": "pulse", "duty": 0.125, "note": int(tones[SAINT_MIRROR_ARP[index]]) + 24,
+				"at": saint_step_time(bar_step + index * 2), "len": 2 * SAINT_STEP_SECONDS * 0.7,
+				"vol": 0.03, "decay": 7.0, "release": 0.02,
+			})
+		# Processional percussion: low tom strokes, a rim tick on 2 and 4 and
+		# quiet off-beat shakers; a short tom fill closes every fourth bar.
+		var toms := [0, 6, 8]
+		if bar % 4 == 3:
+			toms = [0, 6, 8, 12, 14]
+		for tom in toms:
+			layers.append({
+				"wave": "triangle", "f0": 160.0, "f1": 62.0, "at": saint_step_time(bar_step + int(tom)),
+				"len": 0.14, "vol": 0.32, "decay": 12.0, "attack": 0.001, "release": 0.03,
+			})
+		for rim in [4, 12]:
+			layers.append({
+				"wave": "noise", "short": true, "f0": 6500.0, "at": saint_step_time(bar_step + int(rim)),
+				"len": 0.045, "vol": 0.07, "decay": 55.0, "attack": 0.001,
+			})
+		for shaker in [2, 6, 10, 14]:
+			layers.append({
+				"wave": "noise", "f0": 15000.0, "at": saint_step_time(bar_step + int(shaker)),
+				"len": 0.03, "vol": 0.02, "decay": 80.0, "attack": 0.001,
+			})
+		if bar % 4 == 0:
+			# A slow water wash every four bars (its tail wraps across the loop).
+			layers.append({
+				"wave": "noise", "f0": 22050.0, "lp0": 900.0, "lp1": 400.0, "at": saint_step_time(bar_step),
+				"len": 64 * SAINT_STEP_SECONDS * 0.85, "vol": 0.025, "attack": 1.5, "release": 2.0,
+				"seed": 0x3D5E + bar,
+			})
+	# The chant: pulse lead, a triangle an octave below, and a short echo
+	# three steps later (the "reflection" of every phrase note).
+	for phrase_index in range(SAINT_PHRASES.size()):
+		var phrase: Array = SAINT_PHRASES[phrase_index]
+		for note in phrase:
+			var start: int = phrase_index * 64 + int(note[0])
+			var steps: int = int(note[1])
+			var lead := {
+				"wave": "pulse", "duty": 0.25, "note": note[2], "at": saint_step_time(start),
+				"len": steps * SAINT_STEP_SECONDS * 0.9, "vol": 0.1, "attack": 0.02, "release": 0.08,
+			}
+			if steps >= 4:
+				lead["vib_rate"] = 5.5
+				lead["vib_depth"] = 0.008
+			layers.append(lead)
+			layers.append({
+				"wave": "triangle", "note": int(note[2]) - 12, "at": saint_step_time(start),
+				"len": steps * SAINT_STEP_SECONDS * 0.9, "vol": 0.08, "attack": 0.02, "release": 0.08,
+			})
+			var echo := lead.duplicate()
+			echo["at"] = saint_step_time(posmod(start + 3, loop_steps))
+			echo["vol"] = 0.035
+			echo["duty"] = 0.5
+			layers.append(echo)
 	return layers

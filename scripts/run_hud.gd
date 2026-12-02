@@ -232,6 +232,9 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 	var phase := int(state.get("phase", 0))
 	var boss_name := String(state.get("name", "BOSS"))
 	var stage := int(state.get("stage", 0))
+	# Package 10: an OPTIONAL (summoned) event uses its own banner and side
+	# line, so Survival players never read it as the required finale.
+	var optional := bool(state.get("optional", false))
 	# Top bar while the boss lives (also during a relocation warning).
 	var bar_visible := phase == BOSS_PHASE_ACTIVE or (phase == BOSS_PHASE_WARNING and bool(state.get("relocation", false)))
 	boss_panel.visible = bar_visible
@@ -246,6 +249,8 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 		var remaining := maxf(0.0, float(state.get("warning_remaining", 0.0)))
 		if bool(state.get("relocation", false)):
 			boss_banner.text = "%s BURROWS TOWARDS YOU  %.1fs" % [boss_name, remaining]
+		elif optional:
+			boss_banner.text = "%s ANSWERS THE MIRROR  %.1fs\nIt rises at the marked sand" % [boss_name, remaining]
 		else:
 			boss_banner.text = "%s AWAKENS  %.1fs\nIt rises at the marked sand" % [boss_name, remaining]
 		var blink := fmod(remaining * 4.0, 1.0) < 0.5
@@ -257,7 +262,10 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 	var line := ""
 	var urgent := false
 	var next_in := float(state.get("next_in", -1.0))
-	if survival:
+	if optional and phase != 0:
+		# The regular schedule simply waits behind an optional fight.
+		line = "OPTIONAL FIGHT - scheduled bosses wait for it"
+	elif survival:
 		if phase != 0 and elapsed >= time_limit:
 			line = "OVERTIME: DEFEAT THE BOSS TO WIN"
 			urgent = true

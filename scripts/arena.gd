@@ -14,6 +14,8 @@ const BULLET_SCENE := preload("res://scenes/bullet.tscn")
 const OFFER_SIZE := 3
 const MELEE_SLASH := preload("res://scripts/melee_slash.gd")
 const CURE_PICKUP := preload("res://scripts/cure_pickup.gd")
+# Package 10: the BossDirector script, only for its OptionalStatus enum.
+const BOSS_DIRECTOR := preload("res://scripts/boss/boss_director.gd")
 
 # Absolute bound on live projectiles. Normal play stays far below it (a
 # maxed pistol fan peaks near 100); it only guards against runaway data.
@@ -443,6 +445,34 @@ var oasis_choice_pending: bool:
 #   lifetime/cooldown keep running; no new rolls in the cistern).
 #   A boss event blocks every portal, so a boss can never be despawned or
 #   farmed by travelling, and RunState.rescue_episode is never reset.
+#
+# OPTIONAL INSIGHT BOSS (package 10: the Thirsting Saint)
+# Rank-3 Dune Sight reveals a Mirrored Oasis on the surface (an ordinary
+# InsightDiscoveryField site). E within 3 m opens the paused DISCOVERY modal
+# (same flow, menu and input safety as the Echo Shrine) with Summon / Leave.
+#   - Summon is revalidated at the click: token, proximity, area, rank,
+#     identity, ledger room for activation + one reserved completion slot
+#     (InsightDiscoveryModel) AND _optional_summon_block_reason() here
+#     (BossDirector.optional_block_reason: no event/live boss, regular
+#     schedule not due, encounter dormant; plus a due Survival win and the
+#     cistern trial). A blocked Summon re-presents the SAME token with the
+#     reason on the disabled card; Leave always works.
+#   - On success the BossDirector begins an OPTIONAL event (same phases,
+#     warning marker, spawn path, pressure, music and HUD as a regular boss,
+#     see BossDirector OPTIONAL EVENTS). Travel and further discoveries are
+#     blocked by the existing is_event_active() checks.
+#   - Its kill arrives through the SAME defeated signal. _on_enemy_defeated
+#     recognises it with bosses.is_optional_boss() BEFORE notifying the
+#     director, never counts it in boss_kills (the result's "slew the Dune
+#     Abomination" line and the Survival requirement are untouched), and
+#     pays the reward only if bosses.commit_optional_reward() returns true:
+#     run_state.grant_bonus_level() (the normal upgrade modal follows) plus
+#     ONE guaranteed ground Cure (source "insight", global pickup cap and
+#     replacement rules as for the cistern reward, carried capacity stays 1).
+#   - Lost actor / aborted spawn / Leave / a failed summon / Restart / Title /
+#     a result: no reward (status toasts come from optional_status_changed).
+#   - Same-frame kills in UPGRADE/OASIS/AREA_TRAVEL/MUTATION/DISCOVERY are
+#     accepted exactly like other kills; RESULT preempts.
 # ---------------------------------------------------------------------------
 var run_state: RunState
 # The run model owns identity; this UI only presents its once-per-run choice.
@@ -499,6 +529,13 @@ var oasis_cures_stored: int = 0
 var oasis_supplies: int = 0
 var oasis_blessings: int = 0
 var oasis_rejections: int = 0
+# Package 10 diagnostics (see OPTIONAL INSIGHT BOSS): optional boss kills
+# (never part of boss_kills), rewards actually paid, and refused commits.
+var optional_boss_kills: int = 0
+var optional_rewards_granted: int = 0
+var optional_reward_rejections: int = 0
+var optional_summons_started: int = 0
+var optional_summons_refused: int = 0
 
 # Package 4 models (see CURE ECONOMY AND OASIS REWARDS).
 var cure_economy: CureEconomyModel
@@ -633,6 +670,8 @@ func _ready() -> void:
 	var map_cue: StringName = areas.get_music_cue()
 	bosses.configure(player, camera, director, hazards, map_cue, is_survival,
 		maxf(0.1, survival_duration), boss_seed)
+	# Package 10: status toasts of the optional Insight boss.
+	bosses.optional_status_changed.connect(_on_optional_status_changed)
 	oases.configure(player, oasis_seed)
 	# Package 5: bounds / oasis presence / pickups of the starting area.
 	_apply_area_context(false)
@@ -1648,23 +1687,72 @@ func _open_discovery() -> void:
 	GameAudio.stop_gameplay_sfx()
 	GameAudio.set_music_ducked(true)
 	GameAudio.play_sfx(&"insight_open")
-	discovery_menu.present_discovery(discovery_model, run_state, areas.get_current_id(), player.global_position)
+	_present_discovery_menu()
+
+
+func _present_discovery_menu() -> void:
+	# Package 10: a summon offer also shows the live block reason (if any) on
+	# its disabled Summon card. Other discoveries pass an empty permission.
+	var permission := _optional_summon_block_reason() if discovery_model.is_summon() else ""
+	discovery_menu.present_discovery(discovery_model, run_state, areas.get_current_id(),
+		player.global_position, permission)
+
+
+func _optional_summon_block_reason() -> String:
+	# The Arena-level part of the summon permission (see OPTIONAL INSIGHT
+	# BOSS); BossDirector.optional_block_reason() owns the event rules.
+	if run_state.expired:
+		return "the run is over"
+	if is_survival and bosses.survival_requirement_met(elapsed_time):
+		return "victory is at hand"
+	if cistern_challenge != null and cistern_challenge.blocks_return():
+		return "finish the cistern trial first"
+	return bosses.optional_block_reason(elapsed_time)
 
 
 func _on_discovery_chosen(token: int, kind: StringName) -> void:
 	if flow_state != Flow.DISCOVERY:
 		return
-	var result := discovery_model.claim(token, kind, run_state, areas.get_current_id(), player.global_position)
+	# Package 10: the summon permission is computed in this SAME call, right
+	# before the model's ledger write, and handed to begin_optional_event()
+	# below without any frame in between (see OPTIONAL INSIGHT BOSS).
+	var permission := _optional_summon_block_reason() if discovery_model.is_summon() else ""
+	var result := discovery_model.claim(token, kind, run_state, areas.get_current_id(),
+		player.global_position, permission)
 	if not bool(result.get("ok", false)):
+		if discovery_model.is_summon() and kind == InsightDiscoveryModel.ACCEPT:
+			optional_summons_refused += 1
+		if bool(result.get("consumed", false)):
+			# Defensive (unreachable with can_claim's capacity check): the
+			# activation was recorded but no completion slot could be held, so
+			# no fight starts. Close the modal instead of showing a dead offer.
+			hud.show_toast("The reflection shattered.")
+			_resume_after_discovery()
+			return
 		# Redraw the same frozen token/reward; Leave always remains available.
-		discovery_menu.present_discovery(discovery_model, run_state, areas.get_current_id(), player.global_position)
+		_present_discovery_menu()
 		return
 	if bool(result.get("left", false)):
 		GameAudio.play_sfx(&"ui_back")
+	elif bool(result.get("summon", false)):
+		# The ledger now holds the activation + one reserved completion slot.
+		# Permission was checked synchronously above, so the director accepts;
+		# the release branch only keeps the books straight if it ever refuses.
+		if bosses.begin_optional_event(elapsed_time, result.get("point", player.global_position),
+				StringName(result.get("id", &"")), run_state.insight):
+			optional_summons_started += 1
+			hud.show_toast("Something rises to answer the mirror...")
+		else:
+			run_state.insight.release_slot()
+			hud.show_toast("The reflection shattered.")
 	else:
 		GameAudio.play_sfx(&"insight_claim")
 		hud.show_toast("The echo grants a level" if bool(result.get("level", false)) \
 			else "Memory recovered: +%d XP" % int(result.get("xp", 0)))
+	_resume_after_discovery()
+
+
+func _resume_after_discovery() -> void:
 	_update_hud()
 	# A reward or same-frame kill may queue several XP choices. The existing
 	# upgrade pipeline resolves them without an unpaused frame in between.
@@ -1674,6 +1762,17 @@ func _on_discovery_chosen(token: int, kind: StringName) -> void:
 		_set_flow(Flow.UPGRADE)
 	else:
 		_set_flow(Flow.PLAYING)
+
+
+func _on_optional_status_changed(status: int) -> void:
+	# Player-facing notes for the optional Insight boss. The reward itself is
+	# never paid here (see _on_enemy_defeated); this is presentation only.
+	if flow_state == Flow.RESULT:
+		return
+	if status == BOSS_DIRECTOR.OptionalStatus.LOST:
+		hud.show_toast("The Saint's reflection fades away. No reward.")
+	elif status == BOSS_DIRECTOR.OptionalStatus.ABORTED:
+		hud.show_toast("The mirror cracked - the Saint cannot answer this run.")
 
 
 func debug_visit_discovery(id: StringName) -> bool:
@@ -1787,16 +1886,29 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 	# transition do not count.
 	if not _accepts_same_frame_events():
 		return
+	# Optional callbacks are accepted only from the current genuinely dead
+	# boss. Check BEFORE score/XP/drop effects, so a replay cannot count a
+	# second kill or masquerade as the required scheduled boss after reset.
+	if is_instance_valid(enemy) and bosses.is_optional_boss(enemy):
+		if enemy != bosses.get_boss() or not enemy.is_dead:
+			return
 	kill_count += 1
 	var reward := 1
 	var drop_chance := 0.0
 	var carrier := false
 	var boss_kill := false
+	# Package 10: decided BEFORE the director is notified (it resets the
+	# event kind), together with the name for the toast.
+	var optional_kill := false
+	var fallen_name := ""
 	var origin := player.global_position
 	if is_instance_valid(enemy):
 		origin = enemy.global_position
 		carrier = bool(enemy.is_cure_carrier)
 		boss_kill = enemy.is_in_group(&"bosses")
+		if boss_kill:
+			optional_kill = bosses.is_optional_boss(enemy)
+			fallen_name = bosses.get_event_display_name()
 		# Package 2: the enemy reports its own (director-scaled, bounded) XP
 		# and its UNSCALED drop chance; see DirectorRules "XP / KILL / DROP
 		# POLICY". One kill always counts as exactly one kill.
@@ -1812,6 +1924,10 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 		# The rescue carrier's cure is guaranteed and does not roll loot_rng.
 		director.forget_carrier(enemy)
 		rescue_pickup = _spawn_cure(origin, true)
+	elif optional_kill:
+		# Package 10: no loot roll at all. The optional boss's only Cure is the
+		# ledger-committed reward below (_grant_optional_reward).
+		pass
 	elif boss_kill:
 		# The boss's reward (100% in the data) is EXEMPT from the package 4
 		# gates: no cooldown read or started, allowed with a full pouch, and
@@ -1823,17 +1939,51 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 	else:
 		# Ordinary kill: the cure economy decides (see _try_normal_cure_drop).
 		_try_normal_cure_drop(origin, drop_chance)
-	if boss_kill:
+	if optional_kill:
+		# Package 10 (see OPTIONAL INSIGHT BOSS). Never boss_kills, never the
+		# schedule. The director answers true only for the CURRENT optional
+		# boss; the reward then needs the one-time ledger commit.
+		optional_boss_kills += 1
+		if bosses.on_boss_defeated(enemy, elapsed_time):
+			_grant_optional_reward(origin, fallen_name)
+		else:
+			optional_reward_rejections += 1
+		# A same-frame eligible Survival win (reached independently) still
+		# preempts the level-up modal, exactly as for any other kill.
+		if _check_survival_victory():
+			return
+	elif boss_kill:
 		# Package 3: the boss's kill is THIS kill (one XP grant above, one
 		# drop roll above). Tell the boss director, then decide a Survival
 		# win BEFORE a level-up from this XP could open the modal.
+		# Package 10: the name was captured before the director reset its
+		# current event (fallen_name), so the toast always names THIS boss.
 		boss_kills += 1
 		bosses.on_boss_defeated(enemy, elapsed_time)
-		hud.show_toast("%s has fallen!" % bosses.boss.display_name)
+		hud.show_toast("%s has fallen!" % fallen_name)
 		if _check_survival_victory():
 			return
 	_update_hud()
 	_check_level_up()
+
+
+func _grant_optional_reward(origin: Vector3, fallen_name: String) -> void:
+	# THE payout of an optional victory: only after commit_optional_reward()
+	# recorded the completion id with the reserved ledger slot (true at most
+	# once per run). One bonus level (the normal upgrade choice follows via
+	# _check_level_up / the same-frame modal rules) and ONE guaranteed ground
+	# Cure tagged "insight" (global cap/replacement rules apply; the carried
+	# capacity is unchanged). A refused commit grants nothing at all.
+	if not bosses.commit_optional_reward():
+		optional_reward_rejections += 1
+		hud.show_toast("%s has fallen." % fallen_name)
+		return
+	optional_rewards_granted += 1
+	run_state.grant_bonus_level()
+	var point := areas.find_safe_point_near(origin, 1.5)
+	_spawn_cure(point, false, true, CureEconomyModel.SOURCE_INSIGHT)
+	GameAudio.play_sfx(&"insight_claim")
+	hud.show_toast("%s has fallen! Bonus level + Cure." % fallen_name)
 
 
 func _check_level_up() -> void:
@@ -2224,6 +2374,9 @@ func get_result_details() -> Dictionary:
 		"survival": is_survival,
 		# Package 4: every claimed oasis gift (drink, supplies or blessing).
 		"oasis_uses": oasis_heals + oasis_cures_stored + oasis_supplies + oasis_blessings,
+		# Package 10: optional Insight boss victories (kept OUT of
+		# bosses_defeated, which names the required Dune Abomination).
+		"optional_bosses_defeated": optional_rewards_granted,
 	}
 
 

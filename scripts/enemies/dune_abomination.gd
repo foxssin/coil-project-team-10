@@ -453,9 +453,7 @@ func _set_state(next: BossState) -> void:
 			last_windup_seconds = windup_seconds
 			# Nothing may push the body off its marked lane from now on.
 			knockback_velocity = Vector3.ZERO
-			if active_pattern.kind == BossAttackPattern.Kind.CHARGE:
-				_show_lane()
-			GameAudio.play_sfx(active_pattern.telegraph_sound)
+			_on_windup_entered()
 		BossState.ATTACK:
 			attacks_by_id[active_pattern.id] = int(attacks_by_id.get(active_pattern.id, 0)) + 1
 			charge_travelled = 0.0
@@ -478,6 +476,16 @@ func _set_state(next: BossState) -> void:
 		BossState.DEATH:
 			_hide_lane()
 	refresh_base_emission()
+
+
+func _on_windup_entered() -> void:
+	# Package 10 hook (behaviour unchanged for this boss): the visible and
+	# audible telegraph of a freshly entered WINDUP. The Thirsting Saint
+	# overrides it to show its harmless reflections FIRST and to defer this
+	# lane/cue until its strike tell begins.
+	if active_pattern.kind == BossAttackPattern.Kind.CHARGE:
+		_show_lane()
+	GameAudio.play_sfx(active_pattern.telegraph_sound)
 
 
 func _enter_emerge() -> void:

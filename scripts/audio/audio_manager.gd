@@ -52,6 +52,11 @@ extends Node
 # request, so a result screen (stop_music + stinger), Restart or Back to
 # Title always wins, the upgrade/pause duck applies unchanged, and the saved
 # Music/SFX bus volumes apply to the boss loop like to any other cue.
+# Package 10: the optional Insight boss uses the SAME path with its own
+# appended cue (&"thirsting_saint", "Mirage Litany", 29.3 s, ~1.3 MB, LAST in
+# SoundBank.MUSIC_CUES so no older cue's prefetch position moves). It is
+# requested by the same BossDirector at the optional boss's spawn and the
+# area cue is restored after its death; there is no second audio owner.
 #
 # DELAYED HANDOVER (game-over loop after the defeat stinger)
 # play_music_after(cue, delay, fade_in) remembers the music generation at

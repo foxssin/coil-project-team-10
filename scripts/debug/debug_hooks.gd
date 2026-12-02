@@ -105,7 +105,9 @@ func execute(command: StringName, value: Variant = null) -> String:
 		&"boss":
 			var bosses: Node = a.get("bosses")
 			var schedule: BossSchedule = bosses.get("schedule")
-			if schedule.event_active or schedule.finished:
+			# Optional events deliberately leave BossSchedule untouched. Consult
+			# the shared event owner BEFORE changing the requested regular stage.
+			if bool(bosses.call("is_event_active")) or schedule.event_active or schedule.finished:
 				return reject("boss event active or Survival finale already completed")
 			var stage := clampi(int(value), 1, 100)
 			if stage <= schedule.stage:
@@ -157,6 +159,38 @@ func execute(command: StringName, value: Variant = null) -> String:
 		&"insight_visit":
 			if not a.call("debug_visit_discovery", StringName(value)):
 				return reject("unlock its Insight stage and finish the active boss/trial first")
+		# Package 10: the optional Thirsting Saint. Every command below goes
+		# through production paths: the real site/offer/claim, the real
+		# BossDirector event, the real kill/lost-actor pipelines. None of them
+		# fakes a ledger entry, a reward or a status.
+		&"saint_summon":
+			# Visit the mirror (real offer, DISCOVERY flow), then submit Summon
+			# through the Arena's own claim handler with the CURRENT token.
+			if not a.call("debug_visit_discovery", &"thirsting_saint"):
+				return reject("needs Insight 3 on the surface, an unclaimed mirror, and no boss/trial")
+			var model: InsightDiscoveryModel = a.get("discovery_model")
+			a.call("_on_discovery_chosen", model.token, InsightDiscoveryModel.ACCEPT)
+			if not bool(a.get("bosses").call("is_optional_event_active")):
+				# The real modal stays open (Leave works) and shows the reason.
+				return reject("summon refused: " + String(a.call("_optional_summon_block_reason")))
+		&"saint_attack":
+			# Prefer one pattern at the NEXT legal attack (all gates still apply).
+			var saint: Node3D = a.get("bosses").call("get_boss")
+			if not bool(a.get("bosses").call("is_optional_event_active")) or not is_instance_valid(saint) \
+					or not ("debug_next_pattern" in saint):
+				return reject("no active Thirsting Saint")
+			var pattern_id := StringName(value)
+			if pattern_id not in [&"saint_lunge", &"saint_pools"]:
+				return reject("unknown Saint pattern")
+			saint.set("debug_next_pattern", pattern_id)
+		&"saint_despawn":
+			# Lost-actor test: remove the live Saint WITHOUT a death. The
+			# director notices on the next PLAYING frame (LOST, no reward).
+			var lost: Node3D = a.get("bosses").call("get_boss")
+			if not bool(a.get("bosses").call("is_optional_event_active")) or not is_instance_valid(lost):
+				return reject("no live Thirsting Saint")
+			lost.get_parent().remove_child(lost)
+			lost.queue_free()
 		&"cures":
 			state.cures = clampi(int(value), 0, state.rules.cure_capacity)
 		&"drop":
@@ -285,6 +319,12 @@ func snapshot() -> Dictionary:
 		"spawn": a.get("director").call("to_snapshot"),
 		"boss": a.get("bosses").get("schedule").call("to_snapshot"),
 		"boss_phase": a.get("bosses").get("phase"),
+		# Package 10: the optional event's source (ledger id) and status.
+		"optional_boss": a.get("bosses").call("get_optional_snapshot"),
+		"optional_rewards": {"kills": a.get("optional_boss_kills"), "granted": a.get("optional_rewards_granted"),
+			"rejected": a.get("optional_reward_rejections"), "summons": a.get("optional_summons_started"),
+			"refused": a.get("optional_summons_refused"),
+			"reserved_ledger_slots": a.get("run_state").get("insight").call("get_reserved_count")},
 		"economy": a.call("get_economy_telemetry"), "travel": a.call("get_travel_snapshot"),
 		"hazards": a.get("hazards").get_child_count(),
 		"oasis": a.get("oases").get("model").get("state"),

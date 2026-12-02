@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/thirsting_saint.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"thirsting_saint"
+display_name = "The Thirsting Saint"
+is_boss = true
+movement_speed = 2.6
+max_health = 150
+knockback_resistance = 0.8
+radius = 0.9
+height = 2.8
+color = Color(0.78, 0.74, 0.64, 1)
+xp_reward = 0
+cure_drop_chance = 0.0
+spawn_cost = 0.1
+max_alive = 1
+scene = ExtResource("2_scene")
+spawn_sound = &""
+spawn_sound_chance = 0.0
+hit_sound = &"saint_hit"
+death_sound = &"saint_death"

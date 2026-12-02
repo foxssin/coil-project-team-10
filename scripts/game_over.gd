@@ -69,6 +69,10 @@ func show_result(victory: bool, elapsed: float, kills: int, details: Dictionary 
 	# Package 3: bosses slain (only shown once one was fought down).
 	if int(details.get("bosses_defeated", 0)) > 0:
 		summary.text += "\nBosses slain: %d" % int(details.get("bosses_defeated", 0))
+	# Package 10: the optional Insight boss is listed separately; it never
+	# counts as the required boss in the lines above.
+	if int(details.get("optional_bosses_defeated", 0)) > 0:
+		summary.text += "\nThe Thirsting Saint answered and fell"
 	show()
 	# This root processes Always, including while the arena is paused.
 	# Focus after show() so keyboard activation immediately works.

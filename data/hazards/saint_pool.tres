@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HazardDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/hazard_definition.gd" id="1_hazard"]
+
+[resource]
+script = ExtResource("1_hazard")
+id = &"saint_pool"
+radius = 1.8
+contact_margin = 0.2
+warning_seconds = 1.2
+active_seconds = 0.6
+fade_seconds = 0.4
+max_concurrent = 4
+color = Color(0.2, 0.68, 0.95, 1)
+cap_priority = 1
+activation_sound = &"saint_pool_burst"
+ambient_sound = &""
+ambient_interval = 1.6

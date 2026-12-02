@@ -235,6 +235,7 @@ The run can still be completed without taking it.
 | 1 | Fading tracks and a ghostly silhouette | A short Human/mutated-flavored hint; no combat or loot |
 | 2 | Memory Cache | 25% of the current level requirement as XP, once per area |
 | 3 | Echo Shrine | One bonus level with a normal upgrade choice, once per run across all areas |
+| 3 | Mirrored Oasis (surface only) | An **optional** boss summon, the Thirsting Saint (see below). Victory: one bonus level + one Cure on the ground, once per run |
 
 Approach within **3 m** and press **E** to examine a cache/shrine. A paused,
 quietened menu shows the exact reward and offers **Accept the memory** or
@@ -248,11 +249,12 @@ cannot repeat rewards. Caches have separate surface/cistern IDs; both shrines
 share one global ID. No Cure, infection reset or permanent stat bonus is added.
 Human/mutated text differs, while rewards stay equal. Boss events and unfinished
 cistern trials block interaction. Existing victory/result priority, same-frame
-kill XP and queued upgrade choices remain intact. There is no secret boss yet.
+kill XP and queued upgrade choices remain intact. The Echo Shrine is unchanged
+by the optional boss: it stays a separate reward site.
 
 Sites are placed safely near the player when their tier is first unlocked in
 an area and stay fixed for that run. Only the current area's sites have nodes;
-there are at most three. No site has collision, AI or damage. There are no new
+there are at most four. No site has collision, AI or damage. There are no new
 map-wide arrows or vision-obscuring screen effects. Early visuals are code-built
 placeholders intended for later art replacement.
 
@@ -298,6 +300,89 @@ Inspect includes site positions, claim ledger and pending offer. Reset clears
 all three. The earlier visibility probes remain noninteractive developer
 samples. New retro reveal/open/claim cues use the existing bounded audio pool.
 
+## Optional boss: the Thirsting Saint
+
+**Playing.** With Dune Sight rank 3, a **Mirrored Oasis** appears on the desert
+surface (never in the cistern): a still pool with a kneeling reflection. Walk
+within 3 m and press **E**. The run pauses and offers **Summon the Thirsting
+Saint** or **Leave the water still**. Leaving changes nothing; you can come back.
+Nothing ever forces this fight, and refusing it has no penalty.
+
+After **Summon**, the same marked arrival warning as the normal boss appears
+(3.5 s banner, ground marker, edge arrow), then the Saint rises at least 9 m away.
+It has two attacks, and each one shows a harmless cyan **reflection** first,
+followed by the real telegraph:
+
+| Attack | Early tell (harmless) | Real telegraph | Hurt |
+|---|---|---|---|
+| Mirror Lunge | A reflection kneels at the lane's end (0.6 s) | Orange lane (0.9 s) | The body sprinting along the committed lane |
+| Weeping Pools | Reflections rise on you and beside you (0.7 s) | Blue circles fill (1.2 s) | The circles, briefly. Stepping back (away from the Saint) always escapes |
+
+The reflections can't hurt you and can't be hit. Hits use the normal infection
+rules: the 2 s immunity, Sand Step protection and cures-first order. The Saint
+attacks only after it has been on screen for a moment. If you run far away, it
+sinks and rises near you again after a new marked warning. Portals stay sealed
+during the fight, as with any boss.
+
+**Reward**: one genuine kill grants **one bonus level** (the normal three-card
+upgrade choice) and **one Cure on the ground**. Carried cure capacity stays 1.
+Its kill gives no XP of its own and counts neither as "the" boss nor toward
+Survival. The scheduled Dune Abomination is still required. The encounter
+happens **at most once per run**. A summon that cannot spawn (broken data)
+aborts after 10 s of active play, and a Saint lost without a kill gives nothing.
+
+**Exclusivity.** The fight belongs to the same `BossDirector` as scheduled
+bosses, so the two never overlap. Summon is refused while a boss warning or
+fight is active, while a scheduled boss is due, while an unfinished cistern
+trial runs, and when a Survival win is due. The card shows the reason, and
+Leave always works. A scheduled boss that becomes due during the optional
+fight waits and starts right after it. Slots, stages and Survival timing aren't
+consumed or reset.
+
+**Editing data.**
+- [`data/insight/thirsting_saint.tres`](data/insight/thirsting_saint.tres): the
+  site. It uses `reward_kind = "summon"`, `visual_kind = "mirror"`, rank 3,
+  surface only and a global claim. A summon must be `global_claim`.
+- [`data/bosses/thirsting_saint.tres`](data/bosses/thirsting_saint.tres): the
+  `BossDefinition` (name, movement, warnings, music, `optional_health_scale_cap`)
+  and its two `BossAttackPattern`s. `reflection_seconds`/`reflection_sound` set
+  the early tell. `VOLLEY` (`kind = 2`) places `pulse_count` discs (at most 4)
+  of `pulse_hazard`, at `pulse_ring_radius` from the player's position.
+- [`data/enemies/thirsting_saint.tres`](data/enemies/thirsting_saint.tres): the
+  body (`is_boss = true`, health 150, radius 0.9). Keep `xp_reward 0` and
+  `cure_drop_chance 0`, because the reward comes from the ledger commit.
+- [`data/hazards/saint_pool.tres`](data/hazards/saint_pool.tres): the pool disc.
+- The boss behaviour is in
+  [`scripts/enemies/thirsting_saint.gd`](scripts/enemies/thirsting_saint.gd). It
+  extends the Dune Abomination's tested state machine and adds a small
+  REFLECTION -> STRIKE tell stage.
+
+The Insight ledger records `insight.thirsting_saint` when you summon (this
+hides the mirror) and `insight.thirsting_saint.victory` when the reward is paid.
+Both are in RunState snapshots. One ledger slot is reserved at summon, so the
+victory can always be recorded. Summon needs room for two entries.
+
+**Debug (World tab).** Set Insight stage 3, then use:
+- *Visit mirrored oasis*: opens the real Summon/Leave modal.
+- *Summon Saint*: visits, then submits the real Summon.
+- *Saint: next legal attack = …*: picks the next attack. The on-screen and
+  range gates still apply.
+- *Defeat current boss*: a real kill with the real reward.
+- *Lose Saint without a kill*: removes the actor. Status becomes LOST, with no
+  reward.
+- *Reset encounter*: a fresh seeded fixture run. A ledger entry is never edited.
+
+Inspect shows `optional_boss` (source ledger id, status, waiting regular boss,
+reservation, counters) and `optional_rewards`.
+
+**Audio.** The fight plays the original loop **"Mirage Litany"**
+(`thirsting_saint`), rendered in code and appended last to
+`SoundBank.MUSIC_CUES`, with `saint_*` cues for warning, reflection, both
+telegraphs and attacks, pool burst, hit, death, emerge and burrow. These share
+the existing boss voice groups and throttles. Music/SFX volumes, pause and
+upgrade ducking, area music restoration after the fight and result-music
+priority work as for the normal boss.
+
 ## Debug arena
 
 **How to start it:**
@@ -315,7 +400,7 @@ samples. New retro reveal/open/claim cues use the existing bounded audio pool.
 |---|---|
 | Fixture | Character, mode, area, seeds, start clock, slow motion (0.1–1.0×), *Clock +10 s / +60 s* |
 | Combat | Godmode, normal spawning, spawn 1–12 enemies off-screen or at the next floor click, boss events (start, relocate, defeat), grant XP or the next level, apply a specific upgrade rank |
-| World | Set cures, drop normal/boss/rescue cures, simulate or clear infection, set the countdown and episode counter, oasis and blessings, defeat the current cistern wave, discover/open/travel quicksand, force a failed area load |
+| World | Set cures, drop normal/boss/rescue cures, simulate or clear infection, set the countdown and episode counter, oasis and blessings, defeat the current cistern wave, discover/open/travel quicksand, force a failed area load, Insight sites and the optional Thirsting Saint (visit/summon/attack choice/defeat/lose/reset) |
 | Inspect | Read-only JSON snapshot of the live models (5 Hz) |
 
 **Things to know:**
@@ -332,7 +417,7 @@ samples. New retro reveal/open/claim cues use the existing bounded audio pool.
 All sound is **synthesized in code**. There are no audio files.
 - [`scripts/audio/sound_bank.gd`](scripts/audio/sound_bank.gd) holds every SFX recipe (the `SFX` dictionary) and the music compositions. [`retro_synth.gd`](scripts/audio/retro_synth.gd) renders them, and the `GameAudio` autoload plays them.
 - Resources refer to sounds by ID: weapon `attack_sound`, enemy `spawn_sound` and `death_sound`, boss cues. To add an SFX, copy an `SFX` entry under a new ID and reference that ID. An unknown ID plays nothing and logs a warning once.
-- Music comes from `MapDefinition.music_cue` (`desert_combat`, `cistern_depths`). A non-empty `AreaDefinition.music_cue` overrides it, and `BossDefinition.music_cue` (`boss_battle`) plays during fights.
+- Music comes from `MapDefinition.music_cue` (`desert_combat`, `cistern_depths`). A non-empty `AreaDefinition.music_cue` overrides it, and `BossDefinition.music_cue` plays during fights (`boss_battle`; the optional Thirsting Saint uses `thirsting_saint`).
 - Valid music cues are listed in `SoundBank.MUSIC_CUES`. A brand-new track needs a composition, a branch in `render_music()`, and its exact sample-frame length in `get_music_loop_frames()`. Append its cue to the list to preserve the existing background-prefetch priority.
 - Route playback through `GameAudio`, rather than creating another music owner. SFX recipes define `volume_db`, voice groups and throttling; follow a similar existing entry to avoid overlapping enemy sounds. After editing recipes, stop and relaunch the game (F8, then F5/F6) to rebuild the cached audio; in-game Restart keeps the autoload alive. Title-screen Options changes the live Music/SFX bus volumes.
 
@@ -350,5 +435,5 @@ All sound is **synthesized in code**. There are no audio files.
 
 - Characters and weapons still use capsule/box placeholders, portrait frames are empty, and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
 - There is no save game or meta progression. Only the volume settings persist.
-- The game has two areas and one boss. Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
-- Insight tracks, memory caches and the Echo Shrine are implemented. Human/mutated flavor exists, but identity-specific gameplay encounters and secret bosses remain future work.
+- The game has two areas, one scheduled boss and one optional Insight boss (the Thirsting Saint). Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
+- Insight tracks, memory caches, the Echo Shrine and the optional Thirsting Saint are implemented. Human/mutated flavor exists, but identity-specific gameplay encounters remain future work. The Saint's visuals are code-built placeholders.

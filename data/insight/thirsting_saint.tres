@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="InsightDiscoveryDefinition" format=3]
+[ext_resource type="Script" path="res://scripts/data/insight_discovery_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"thirsting_saint"
+display_name = "Mirrored Oasis"
+required_rank = 3
+allowed_areas = PackedStringArray("surface")
+visual_kind = "mirror"
+reward_kind = "summon"
+global_claim = true
+human_text = "Still water that reflects a sky you cannot see. Something kneels in the reflection, waiting to be called. Answering is optional."
+mutated_text = "The reflection shows you as you were. The kneeling shape beneath it thirsts for what you became. Answering is optional."

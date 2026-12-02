@@ -1,16 +1,27 @@
 class_name InsightDiscoveryField
 extends Node3D
 
-# One live visual field per arena. Only the current area's three sites have
+# One live visual field per arena. Only the current area's sites have
 # nodes; placements are remembered for return trips. Stable reward ownership
 # is NOT stored here: RunState.insight is the authoritative claim ledger.
 # No site has collision/AI. Seeing a silhouette never creates a hidden enemy.
+#
+# Package 10 appends the Mirrored Oasis (data/insight/thirsting_saint.tres,
+# rank 3, surface only). It is a site like the others: a cosmetic pool with a
+# kneeling REFLECTION under the water. The reflection is a mesh, never an
+# enemy: the Thirsting Saint only exists after the player confirms the summon
+# and the BossDirector spawns it through the SpawnDirector. Appending (not
+# inserting) keeps the placement ring radius and RNG stream of the three
+# older sites unchanged (each site derives them from its own index/id).
+# The site hides itself through InsightVisibility once its activation id is
+# recorded, so a used mirror cannot be examined again on a return trip.
 signal notice(text: String)
 
 const DEFINITIONS := [
 	preload("res://data/insight/traces.tres"),
 	preload("res://data/insight/memory_cache.tres"),
 	preload("res://data/insight/echo_shrine.tres"),
+	preload("res://data/insight/thirsting_saint.tres"),
 ]
 const MAX_AREAS := 16
 var state: RunState
@@ -194,6 +205,33 @@ func _build_placeholder(parent: Node3D, kind: String) -> void:
 			orb.radius = 0.24
 			orb.height = 0.48
 			_mesh(parent, orb, Vector3(0, 1.7, 0), Color(1, 0.85, 0.4, 0.75))
+		"mirror":
+			# Package 10: a still, sky-coloured pool ringed by pale stones, with
+			# an UPSIDE-DOWN kneeling figure "under" the surface (the Saint's
+			# reflection). Purely cosmetic: no collision, area or script.
+			var pool := CylinderMesh.new()
+			pool.top_radius = 1.6
+			pool.bottom_radius = 1.6
+			pool.height = 0.02
+			pool.radial_segments = 32
+			_mesh(parent, pool, Vector3(0, 0.03, 0), Color(0.55, 0.85, 1.0, 0.55))
+			for index in range(8):
+				var angle := TAU * float(index) / 8.0
+				_box(parent, Vector3(0.32, 0.22, 0.32), Vector3(cos(angle) * 1.85, 0.11, sin(angle) * 1.85),
+					Color(0.92, 0.88, 0.78, 0.8))
+			# The kneeling figure lies FLAT on the water (a reflection, not a
+			# body): a pale robe shape, a head and a faint golden halo.
+			_box(parent, Vector3(0.7, 0.01, 1.0), Vector3(0, 0.045, -0.1), Color(0.75, 0.95, 1.0, 0.3))
+			var head := CylinderMesh.new()
+			head.top_radius = 0.2
+			head.bottom_radius = 0.2
+			head.height = 0.01
+			_mesh(parent, head, Vector3(0, 0.05, 0.55), Color(0.85, 0.97, 1.0, 0.35))
+			var halo := CylinderMesh.new()
+			halo.top_radius = 0.34
+			halo.bottom_radius = 0.34
+			halo.height = 0.008
+			_mesh(parent, halo, Vector3(0, 0.048, 0.55), Color(1.0, 0.9, 0.55, 0.35))
 
 
 func _box(parent: Node3D, size: Vector3, offset: Vector3, color: Color) -> void:

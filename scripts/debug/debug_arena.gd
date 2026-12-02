@@ -362,6 +362,16 @@ func _build_ui() -> void:
 	_button(world, "Show / relocate Insight visibility probes", _command.bind(&"insight_probes", null))
 	_button(world, "Visit memory cache (Insight 2)", _command.bind(&"insight_visit", &"memory_cache"))
 	_button(world, "Visit echo shrine (Insight 3)", _command.bind(&"insight_visit", &"echo_shrine"))
+	# Package 10: the optional Thirsting Saint, through production paths only
+	# (real site, real Summon/Leave modal, real BossDirector event and kill).
+	_label(world, "Thirsting Saint (optional Insight boss, surface, Insight 3):")
+	_button(world, "Visit mirrored oasis (opens the real Summon/Leave)", _command.bind(&"insight_visit", &"thirsting_saint"))
+	_button(world, "Summon Saint (visit + real Summon click)", _command.bind(&"saint_summon", null))
+	_button(world, "Saint: next legal attack = Mirror Lunge", _command.bind(&"saint_attack", &"saint_lunge"))
+	_button(world, "Saint: next legal attack = Weeping Pools", _command.bind(&"saint_attack", &"saint_pools"))
+	_button(world, "Defeat current boss (real kill, real reward)", _command.bind(&"defeat_boss", null))
+	_button(world, "Lose Saint without a kill (no-reward test)", _command.bind(&"saint_despawn", null))
+	_button(world, "Reset encounter (fresh seeded fixture run)", _apply_fixture)
 	_number(world, "cures", "Carried cures", 0, 1, 0)
 	_button(world, "Set carried cures", _number_command.bind(&"cures", "cures"))
 	for source in [&"normal", &"boss", &"rescue"]:

@@ -84,6 +84,16 @@ extends Resource
 @export var recovery_shrink_per_stage: float = 0.08
 @export var min_recovery_scale: float = 0.7
 
+@export_group("Optional encounter")
+# Package 10. Used ONLY when this definition is summoned as an OPTIONAL
+# event (BossDirector OPTIONAL EVENTS); scheduled bosses ignore it and keep
+# their STAGES scaling. An optional boss always fights at stage 1 (its own
+# health/telegraphs, no schedule stage), and its health follows the ordinary
+# endless health curve of the SpawnDirector at the moment of the summon,
+# bounded by this cap, so a late run still meets a real fight while the
+# reaction windows never change. 1.0 = never scaled.
+@export var optional_health_scale_cap: float = 1.0
+
 @export_group("Audio")
 # Music that replaces the map's combat loop while the boss is alive.
 @export var music_cue: StringName = &"boss_battle"
@@ -129,6 +139,7 @@ func sanitized() -> BossDefinition:
 	copy.max_stage_xp_multiplier = _finite_clamp(max_stage_xp_multiplier, 1.0, 10.0, 3.0)
 	copy.recovery_shrink_per_stage = _finite_clamp(recovery_shrink_per_stage, 0.0, 0.5, 0.08)
 	copy.min_recovery_scale = _finite_clamp(min_recovery_scale, 0.3, 1.0, 0.7)
+	copy.optional_health_scale_cap = _finite_clamp(optional_health_scale_cap, 1.0, 10.0, 1.0)
 	copy.music_cue = music_cue
 	copy.warning_sound = warning_sound
 	copy.emerge_sound = emerge_sound

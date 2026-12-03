@@ -47,6 +47,10 @@ All of these use `--headless --audio-driver Dummy`:
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/presentation_independent.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/progression_profiles.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/progression_wiring.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/specialist_enemies.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/identity_encounter.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/combat_identity_progression.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/combat_identity_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/presentation_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/controls_rumble_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/language_validation.gd
@@ -67,6 +71,10 @@ All of these use `--headless --audio-driver Dummy`:
 | `regression/presentation_independent.gd` | `PRESENTATION INDEPENDENT checks=N failures=M` |
 | `regression/progression_profiles.gd` | `PROGRESSION PROFILES checks=N failures=M` |
 | `regression/progression_wiring.gd` | `PROGRESSION WIRING checks=N failures=M` |
+| `regression/specialist_enemies.gd` | `SPECIALIST ENEMIES checks=N failures=M` |
+| `regression/identity_encounter.gd` | `IDENTITY ENCOUNTER checks=N failures=M` |
+| `regression/combat_identity_progression.gd` | `COMBAT IDENTITY PROGRESSION checks=N failures=M` |
+| `validation/combat_identity_validation.gd` | `COMBAT IDENTITY VALIDATION checks=N failures=M` |
 | `validation/presentation_validation.gd` | `PRESENTATION VALIDATION passed=N failed=M` |
 | `validation/controls_rumble_validation.gd` | `CONTROLS RUMBLE VALIDATION passed=N failed=M` |
 | `validation/language_validation.gd` | `LANGUAGE VALIDATION checks=N failures=M` |
@@ -99,6 +107,20 @@ Record the summary and any failures for the exact checkout being reviewed.
   - Configurations: an alternative arena bound to the `probe_encounter` fixture; the debug fixture with `debug_skip_encounters`; a source scan proving that the base Arena names no concrete area or encounter.
   - A result during the travel fade: the tween is killed, nothing is swapped, and the result is shown once.
   - Meta progression wiring: one eligible `ProgressRun` per arena with frozen character, mode and starting map, milestone signals wired once, Restart abandons the old record without a result, a stale result is rejected, the explicit debug fixture is tainted.
+  - The authored encounter list is counted from the scene (the cistern trial first, then the Forgotten Shelter); the Shelter's `EncounterModal` is registered once; the base Arena also names no `shelter`, `vulture` or `scorpion`.
+- **`specialist_enemies.gd`** (Combat and Identity, real arena, manual fixed-step enemies)
+  - Every Carrion Vulture and Burrowing Scorpion phase transition in order; landing/emerge point fixed at the warning start and never following the player; full warning before any strike; harmless airborne, buried and emerging phases; strikes infect only inside the marked circle through the ordinary contact judge; hittable, harmless recovery of at least 1.4 s; pause freezes the warning; no attack starts off screen; bounded hiding surfaces without a strike.
+  - Real Pistol, Shotgun and Scythe paths: untargetable phases take no damage or bleed and do not spend pierce (the shot hits a zombie behind); preexisting bleed pauses with its remaining ticks and resumes; knockback only in accepting phases; the vulnerable phase is hit.
+  - The run-owned attack budget (at most two committed specialist attacks, one vulture); slots released on death, despawn, area clean-up and distance cleanup, which reward nothing; genuine kills are tallied by enemy id.
+  - Spawn tables: weights moved (each stage still sums to 1), both specialists before 4:00 on the surface, none in the cistern pool, unchanged trial waves, income and live cap; a seeded SpawnBudget simulation respects `max_alive`.
+- **`identity_encounter.gd`** (the Forgotten Shelter with real scenes, flow, BlessingState and GameProgress leases)
+  - Data, equal power budget of both identity blessings, catalogs; the seeded appearance roll; safe placement; pause and boss events delay it.
+  - Human, Mutated and undecided-mutation (still Human) paths; Leave/cancel and retry; one shared reward reservation against repeated confirmation, replayed milestones, mutating later, travel and re-entry; an identity change while the card is open (signal and silent paths).
+  - Blockers at open and confirmation (due boss, boss warning, due Survival win), travel and pause cannot skip the card, a result preempts it, the Survival schedule is untouched and a due boss starts right after; debug fixture taint; an abandoned run keeps its milestone.
+- **`combat_identity_progression.gd`** (models, GameProgress under a lease, one real arena)
+  - New metrics, per-enemy kill metrics bounded by the run's kills (never double-counted), tampered and legacy facts, the shelter milestone's identity subjects, the bounded ProgressRun tally, an old schema-1 profile without the new keys (unknown ids kept, round trip, reload repeats nothing), the new achievement rules, stale/tainted/abandoned runs, and genuine kills committed at a lost result.
+- **`combat_identity_validation.gd`** (real input events)
+  - Keyboard (E, Escape = Leave, Enter on Accept), mouse and synthetic controller (A, D-pad, B) from gameplay through the Shelter card and back; held input safety; live German/Polish switch without reroll; the longest card fits 1280x720 in the pseudo locale, German and Polish.
 - **`platform_seam.gd`**
   - The readiness state machine of `PlatformProvider` with `NullPlatformProvider` and the test-only fake: refusal before READY, duplicate collapse, confirmation only after flush, terminal SHUT_DOWN, retry from FAILED.
   - No storefront autoload, no Steam SDK symbol in production scripts, no `steam_appid.txt`.
@@ -126,7 +148,12 @@ Run these without `--headless`. Captures go to `res://tests/output/<suite>/` (gi
 <godot_console.exe> --path . --script res://tests/visual/prompt_glyph_visual.gd [-- --out=<folder>]
 <godot_console.exe> --path . --script res://tests/visual/merge_sprite_check.gd [-- --out=<folder>]
 <godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/progression_visual.gd [-- --out=<folder>]
+<godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/combat_identity_visual.gd [-- --out=<folder>]
 ```
+
+`combat_identity_visual.gd` captures the Carrion Vulture (airborne, warning lane and circle, dive, strike, grounded recovery), the Burrowing Scorpion (surface, tunnel trace and marker, warning, emerge, windup, strike, recovery), the Forgotten Shelter in the world, and both identity cards in English, German, Polish and the pseudo locale at 1280x720 and 640x480. It prints `COMBAT IDENTITY VISUAL captures=N`.
+
+The audio suite `audio/audio_recipes.gd` also renders every `vulture_*`, `scorpion_*` and `shelter_*` recipe.
 
 `progression_visual.gd` captures the Progress screen (achievements and content, earned, in-progress, default-access and locked states) in English, German, Polish and the pseudo locale at 1280x720 and 640x480, a locked test-only character card, Progress nested over a paused run, and the achievement notice over a result screen. It prints `PROGRESSION VISUAL captures=N`.
 
@@ -156,3 +183,9 @@ The scan must report `failed=0`. Then run the headless suites against the same c
 ## Status
 
 Record native results for each reviewed change. Physical controllers are not covered by any suite: input is simulated. The platform seam suite uses an offline provider and a test double; it does not verify a real Steam integration.
+
+## Cistern presentation regression
+
+`tests/regression/cistern_presentation.gd` checks surface-only tracks and memory caches, preserved placement across real area travel, live world-space interaction glyphs (PlayStation, Xbox, keyboard), locale refresh, boss blocking and water transparency ordering. It takes all four persistence leases. Run headless for assertions, or with a rendering device and `-- --out=<folder>` for cache-glyph and Gunslinger-in-water screenshots.
+
+Expected summary: `CISTERN PRESENTATION checks=N failures=0`.

@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="IdentityEncounterDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/definitions/identity_encounter_definition.gd" id="1_definition"]
+[ext_resource type="Resource" path="res://data/blessings/kept_lantern.tres" id="2_human"]
+[ext_resource type="Resource" path="res://data/blessings/hunters_scent.tres" id="3_mutated"]
+
+[resource]
+script = ExtResource("1_definition")
+id = &"forgotten_shelter"
+display_name = "The Forgotten Shelter"
+milestone_id = &"forgotten_shelter_completed"
+appear_chance = 0.45
+appear_min_seconds = 70.0
+appear_max_seconds = 200.0
+place_min_distance = 11.0
+place_max_distance = 15.0
+keep_clear_radius = 7.0
+interact_radius = 3.0
+hint_rank = 1
+human_text = "Under a torn tarp: a cold lantern, a child's drawing and a sealed ration tin. Someone meant to come back."
+human_hint = "Dune Sight: tally marks on the beam count twelve days, then stop."
+human_accept = "Light the lantern and rest"
+human_blessing = ExtResource("2_human")
+mutated_text = "Your changed senses catch a trail: old sweat, dried blood, the warmth of the last people who hid here. It still leads on."
+mutated_hint = "Dune Sight: the trail circles back here. They never truly left."
+mutated_accept = "Follow the scent"
+mutated_blessing = ExtResource("3_mutated")
+leave_title = "Leave it be"
+leave_text = "Nothing happens. You may return later."
+reveal_notice = "A forgotten shelter stands half-buried nearby. Approach and press {input:interact}."

@@ -1,6 +1,7 @@
 extends SceneTree
 
-# Renders the Thirsting Saint music and every saint_* SFX recipe and checks
+# Renders the Thirsting Saint music and every saint_* SFX recipe, plus the
+# Combat and Identity recipes (vulture_*, scorpion_*, shelter_*), and checks
 # length, finiteness and peak level. Versioned test suite, never exported.
 #
 # Run (from the project root, after a fresh import):
@@ -18,7 +19,9 @@ func run():
 	var failures := 0
 	var ids: Array = [&"thirsting_saint"]
 	for id in constants.SFX.keys():
-		if String(id).begins_with("saint_"):
+		var text := String(id)
+		if text.begins_with("saint_") or text.begins_with("vulture_") or text.begins_with("scorpion_") \
+				or text.begins_with("shelter_"):
 			ids.append(id)
 	for id in ids:
 		var music: bool = id == &"thirsting_saint"

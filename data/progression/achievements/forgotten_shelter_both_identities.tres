@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"forgotten_shelter_both_identities"
+display_name = "Two Ways Home"
+description = "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
+metric = &"forgotten_shelter_identities"
+goal = 2
+prerequisites = Array[StringName]([&"forgotten_shelter_found"])
+platform_api_name = "ACH_TWO_WAYS_HOME"

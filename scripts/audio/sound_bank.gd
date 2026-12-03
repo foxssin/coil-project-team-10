@@ -516,6 +516,178 @@ const SFX := {
 			{"wave": "pulse", "duty": 0.125, "f0": 760.0, "f1": 430.0, "at": 0.43, "len": 0.04, "vol": 0.14, "release": 0.015},
 		],
 	},
+	# ---------------- Carrion Vulture and Burrowing Scorpion ----------------
+	# Original synth sounds (Combat and Identity). Spawn voices, hits and
+	# deaths join the SHARED enemy_voice / enemy_hit / enemy_death groups, so
+	# a crowd of specialists is limited exactly like Walkers. Telegraphs share
+	# one small specialist_tell group (weapon priority, so a crowd can never
+	# drop a warning) and attacks one specialist_attack group: one cue per
+	# EVENT (a warning, a dive, a landing, a burrow), never a per-frame loop.
+	&"vulture_screech": {
+		# Spawn voice: a hoarse, falling squawk with breathy noise.
+		"volume_db": -17.0, "pitch_jitter": 0.08, "group": &"enemy_voice", "max_voices": 2,
+		"min_interval": 0.6, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "f0": 1500.0, "f1": 700.0, "len": 0.32, "vol": 0.4, "vib_rate": 26.0, "vib_depth": 0.05, "attack": 0.01, "release": 0.08},
+			{"wave": "noise", "f0": 22050.0, "lp0": 4200.0, "lp1": 1500.0, "len": 0.3, "vol": 0.35, "attack": 0.01, "release": 0.08, "seed": 0x6B12},
+		],
+	},
+	&"vulture_warning": {
+		# DIVE WARNING (one per warning): a rising, rattling shriek that ends
+		# near the dive, about the length of the 1.1 s reaction window.
+		"volume_db": -11.0, "pitch_jitter": 0.03, "group": &"specialist_tell", "max_voices": 2,
+		"min_interval": 0.15, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "f0": 620.0, "f1": 1350.0, "len": 0.9, "vol": 0.35, "vib_rate": 18.0, "vib_depth": 0.05, "attack": 0.05, "release": 0.12},
+			{"wave": "noise", "f0": 22050.0, "lp0": 900.0, "lp1": 3200.0, "len": 0.9, "vol": 0.22, "attack": 0.2, "release": 0.12, "seed": 0x2D47},
+			{"wave": "triangle", "f0": 200.0, "f1": 260.0, "len": 0.9, "vol": 0.2, "attack": 0.1, "release": 0.1},
+		],
+	},
+	&"vulture_dive": {
+		# Dive start: a falling wind rush, distinct from the rising Jackal lunge.
+		"volume_db": -12.0, "pitch_jitter": 0.05, "group": &"specialist_attack", "max_voices": 2,
+		"min_interval": 0.08, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 5200.0, "lp1": 700.0, "len": 0.45, "vol": 0.7, "attack": 0.02, "release": 0.12, "seed": 0x41C3},
+			{"wave": "triangle", "f0": 520.0, "f1": 180.0, "len": 0.35, "vol": 0.25, "attack": 0.01, "release": 0.08},
+		],
+	},
+	&"vulture_impact": {
+		# Landing: a heavy sandy thud and a short wing flap burst.
+		"volume_db": -10.0, "pitch_jitter": 0.05, "group": &"specialist_attack", "max_voices": 2,
+		"min_interval": 0.08, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "f0": 150.0, "f1": 45.0, "len": 0.25, "vol": 0.7, "attack": 0.002, "release": 0.06},
+			{"wave": "noise", "f0": 22050.0, "lp0": 2400.0, "lp1": 300.0, "len": 0.3, "vol": 0.6, "attack": 0.002, "release": 0.12, "seed": 0x1E5A},
+			{"wave": "noise", "f0": 9000.0, "at": 0.08, "len": 0.06, "vol": 0.25, "decay": 30.0, "attack": 0.001},
+		],
+	},
+	&"vulture_hit": {
+		# Non-lethal hit: a clipped squawk with a feather puff.
+		"volume_db": -15.0, "pitch_jitter": 0.1, "group": &"enemy_hit", "max_voices": 2,
+		"min_interval": 0.04, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "f0": 1100.0, "f1": 1600.0, "len": 0.07, "vol": 0.4, "attack": 0.002, "release": 0.02},
+			{"wave": "noise", "f0": 7000.0, "len": 0.06, "vol": 0.3, "decay": 50.0, "attack": 0.001},
+		],
+	},
+	&"vulture_death": {
+		# A long falling croak over a dull thump and a last flutter.
+		"volume_db": -13.0, "pitch_jitter": 0.06, "group": &"enemy_death", "max_voices": 3,
+		"min_interval": 0.03, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "f0": 900.0, "f1": 240.0, "len": 0.4, "vol": 0.4, "vib_rate": 12.0, "vib_depth": 0.05, "attack": 0.005, "release": 0.1},
+			{"wave": "triangle", "f0": 140.0, "f1": 55.0, "at": 0.05, "len": 0.2, "vol": 0.45, "attack": 0.002},
+			{"wave": "noise", "f0": 22050.0, "lp0": 3000.0, "lp1": 800.0, "at": 0.2, "len": 0.18, "vol": 0.25, "attack": 0.01, "release": 0.06, "seed": 0x7A21},
+		],
+	},
+	&"scorpion_click": {
+		# Spawn voice: three dry chitin clicks.
+		"volume_db": -17.0, "pitch_jitter": 0.08, "group": &"enemy_voice", "max_voices": 2,
+		"min_interval": 0.6, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 9000.0, "len": 0.03, "vol": 0.5, "decay": 90.0, "attack": 0.001},
+			{"wave": "noise", "f0": 8000.0, "at": 0.08, "len": 0.03, "vol": 0.45, "decay": 90.0, "attack": 0.001},
+			{"wave": "noise", "f0": 10000.0, "at": 0.15, "len": 0.03, "vol": 0.5, "decay": 90.0, "attack": 0.001},
+			{"wave": "pulse", "duty": 0.125, "f0": 2400.0, "f1": 1800.0, "at": 0.15, "len": 0.03, "vol": 0.15, "release": 0.01},
+		],
+	},
+	&"scorpion_burrow": {
+		# Digging in: a scraping, falling sand slide.
+		"volume_db": -12.0, "pitch_jitter": 0.04, "group": &"specialist_attack", "max_voices": 2,
+		"min_interval": 0.1, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 3600.0, "lp1": 400.0, "len": 0.5, "vol": 0.7, "vib_rate": 22.0, "vib_depth": 0.1, "attack": 0.02, "release": 0.15, "seed": 0x5D19},
+			{"wave": "triangle", "f0": 180.0, "f1": 70.0, "len": 0.45, "vol": 0.3, "attack": 0.02, "release": 0.1},
+		],
+	},
+	&"scorpion_warning": {
+		# EMERGE WARNING (one per ambush): a low tremor that rises and ends in
+		# a dry rattle, matching the 1.0 s waiting time under the marked circle.
+		"volume_db": -11.0, "pitch_jitter": 0.03, "group": &"specialist_tell", "max_voices": 2,
+		"min_interval": 0.15, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.5, "f0": 55.0, "f1": 90.0, "len": 0.85, "vol": 0.45, "vib_rate": 14.0, "vib_depth": 0.12, "attack": 0.1, "release": 0.1},
+			{"wave": "noise", "f0": 22050.0, "lp0": 300.0, "lp1": 1400.0, "len": 0.85, "vol": 0.35, "attack": 0.15, "release": 0.1, "seed": 0x3B77},
+			{"wave": "noise", "f0": 9000.0, "at": 0.7, "len": 0.04, "vol": 0.3, "decay": 70.0, "attack": 0.001},
+		],
+	},
+	&"scorpion_emerge": {
+		# Breaking the surface: a sand burst with a rising scrape.
+		"volume_db": -12.0, "pitch_jitter": 0.04, "group": &"specialist_attack", "max_voices": 2,
+		"min_interval": 0.1, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 500.0, "lp1": 3800.0, "len": 0.35, "vol": 0.7, "attack": 0.01, "release": 0.12, "seed": 0x6E03},
+			{"wave": "triangle", "f0": 90.0, "f1": 210.0, "len": 0.3, "vol": 0.3, "attack": 0.01, "release": 0.08},
+		],
+	},
+	&"scorpion_rattle": {
+		# Tail cocked: a quick chitin rattle (one per windup).
+		"volume_db": -13.0, "pitch_jitter": 0.05, "group": &"specialist_tell", "max_voices": 2,
+		"min_interval": 0.15, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 11000.0, "len": 0.4, "vol": 0.4, "vib_rate": 34.0, "vib_depth": 0.6, "attack": 0.01, "release": 0.08},
+			{"wave": "pulse", "duty": 0.125, "f0": 1800.0, "f1": 2300.0, "len": 0.4, "vol": 0.12, "vib_rate": 34.0, "vib_depth": 0.08, "attack": 0.01, "release": 0.08},
+		],
+	},
+	&"scorpion_sting": {
+		# The strike: a sharp snap and a short venomous hiss.
+		"volume_db": -10.0, "pitch_jitter": 0.05, "group": &"specialist_attack", "max_voices": 2,
+		"min_interval": 0.08, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.25, "f0": 1600.0, "f1": 500.0, "len": 0.06, "vol": 0.5, "attack": 0.001, "release": 0.02},
+			{"wave": "noise", "f0": 22050.0, "lp0": 6000.0, "lp1": 1800.0, "at": 0.03, "len": 0.25, "vol": 0.45, "attack": 0.005, "release": 0.1, "seed": 0x2F68},
+			{"wave": "triangle", "f0": 210.0, "f1": 80.0, "len": 0.12, "vol": 0.35, "attack": 0.002},
+		],
+	},
+	&"scorpion_hit": {
+		# Non-lethal hit: a hard carapace tick.
+		"volume_db": -15.0, "pitch_jitter": 0.1, "group": &"enemy_hit", "max_voices": 2,
+		"min_interval": 0.04, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 12000.0, "len": 0.04, "vol": 0.5, "decay": 70.0, "attack": 0.001},
+			{"wave": "pulse", "duty": 0.25, "f0": 900.0, "f1": 700.0, "len": 0.05, "vol": 0.3, "attack": 0.001, "release": 0.02},
+		],
+	},
+	&"scorpion_death": {
+		# A crunching shell crack and a fading leg scrabble.
+		"volume_db": -13.0, "pitch_jitter": 0.06, "group": &"enemy_death", "max_voices": 3,
+		"min_interval": 0.03, "steal": false, "priority": 0, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 10000.0, "len": 0.14, "vol": 0.6, "decay": 20.0, "attack": 0.001},
+			{"wave": "triangle", "f0": 170.0, "f1": 50.0, "len": 0.22, "vol": 0.45, "attack": 0.002, "release": 0.05},
+			{"wave": "noise", "f0": 9000.0, "at": 0.15, "len": 0.25, "vol": 0.2, "vib_rate": 28.0, "vib_depth": 0.5, "attack": 0.01, "release": 0.08},
+		],
+	},
+	# The Forgotten Shelter: a soft reveal in the world, a quiet paused open
+	# cue and a warm reward chord. Own small groups, like the Insight cues.
+	&"shelter_reveal": {
+		"volume_db": -17.0, "group": &"encounter_world", "max_voices": 1,
+		"min_interval": 0.5, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "note": 62, "len": 0.35, "vol": 0.3, "attack": 0.04, "release": 0.15},
+			{"wave": "triangle", "note": 69, "at": 0.18, "len": 0.4, "vol": 0.25, "attack": 0.04, "release": 0.2},
+			{"wave": "noise", "f0": 22050.0, "lp0": 600.0, "lp1": 1600.0, "len": 0.6, "vol": 0.08, "attack": 0.2, "release": 0.25, "seed": 0x48D1},
+		],
+	},
+	&"shelter_open": {
+		"volume_db": -13.0, "group": &"encounter_ui", "max_voices": 1,
+		"min_interval": 0.1, "steal": true, "priority": 2,
+		"layers": [
+			{"wave": "triangle", "note": 57, "len": 0.25, "vol": 0.3, "release": 0.12},
+			{"wave": "pulse", "duty": 0.25, "note": 64, "at": 0.1, "len": 0.25, "vol": 0.18, "release": 0.12},
+		],
+	},
+	&"shelter_claim": {
+		"volume_db": -11.0, "group": &"encounter_reward", "max_voices": 1,
+		"min_interval": 0.1, "steal": true, "priority": 2, "gameplay": true,
+		"layers": [
+			{"wave": "triangle", "note": 62, "len": 0.2, "vol": 0.3},
+			{"wave": "triangle", "note": 66, "at": 0.1, "len": 0.2, "vol": 0.28},
+			{"wave": "triangle", "note": 69, "at": 0.2, "len": 0.45, "vol": 0.32, "release": 0.25},
+			{"wave": "pulse", "duty": 0.25, "note": 74, "at": 0.3, "len": 0.35, "vol": 0.12, "release": 0.2},
+		],
+	},
 	&"puddle_hiss": {
 		# Puddle turns ACTIVE (one per puddle): an acid hiss opening up from a
 		# low to a high cutoff with three small rising bubble pops.

@@ -111,14 +111,15 @@ func advance() -> void:
 		var distance := player.global_position.distance_to(gate.global_position)
 		var label := gate.get_node("Hint") as Label3D
 		label.visible = distance <= 8.0
-		# Translated name plus the LIVE interact prompt ([E],
-		# [A], [Cross] ...) instead of a hard-coded "[E]"; the block hint is
+		# Translated name plus the live world-space PromptBar glyph; the block hint is
 		# a source message from Arena. Rendered every PLAYING frame, so a
 		# device or language change shows up immediately.
+		var prompt := gate.get_node("InteractionPrompt") as Sprite3D
+		prompt.visible = false
 		var text := LocText.translate(definition.display_name)
 		if distance <= InsightDiscoveryModel.INTERACT_DISTANCE and definition.reward_kind != "none":
 			if block_hint.is_empty():
-				text += "\n" + LocText.tr_format("{input:interact} Examine")
+				prompt.visible = true
 			else:
 				text += "\n" + LocText.translate(block_hint)
 		label.text = text
@@ -131,7 +132,7 @@ func advance() -> void:
 			if not _seen.has(seen_key):
 				_seen[seen_key] = true
 				GameAudio.play_sfx(&"insight_reveal")
-				notice.emit(LocText.msg("Dune Sight reveals a {site}. Approach and press {input:interact}.",
+				notice.emit(LocText.msg("Dune Sight reveals a {site}. Approach to examine it.",
 					{"site": LocText.msg(definition.display_name)}))
 
 
@@ -156,6 +157,18 @@ func get_point(id: StringName) -> Variant:
 	if sites.has(id) and (sites[id] as Node3D).is_visible_in_tree():
 		return (sites[id] as Node3D).global_position
 	return null
+
+
+func reserved_points() -> Array[Vector3]:
+	# Remembered site positions of the CURRENT area (placed or not yet
+	# visible): other content keeps clear of them. Read-only query.
+	var points: Array[Vector3] = []
+	var records: Variant = placements.get(area, {})
+	if records is Dictionary:
+		for point: Variant in (records as Dictionary).values():
+			if point is Vector3:
+				points.append(point)
+	return points
 
 
 func snapshot() -> Dictionary:
@@ -188,13 +201,18 @@ func _build_site(definition: InsightDiscoveryDefinition, point: Vector3) -> void
 	# advance() writes already translated text every frame.
 	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	label.text = LocText.translate(definition.display_name)
-	label.position.y = 2.0
-	label.pixel_size = 0.008
+	label.position.y = 3.0
+	label.pixel_size = 0.01
 	label.font_size = 28
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.modulate = Color(0.65, 0.95, 1.0)
 	label.visible = false
 	gate.add_child(label)
+	var prompt := WorldPrompt.new()
+	prompt.name = "InteractionPrompt"
+	prompt.position.y = 2.1
+	prompt.visible = false
+	gate.add_child(prompt)
 
 
 func _build_placeholder(parent: Node3D, kind: String) -> void:

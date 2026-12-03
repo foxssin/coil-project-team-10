@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="BlessingDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/definitions/blessing_definition.gd" id="1_blessing"]
+
+[resource]
+script = ExtResource("1_blessing")
+id = &"kept_lantern"
+display_name = "Kept Lantern"
+kind = 0
+bonus = 0.12
+duration_seconds = 45.0
+flavor = "Someone kept a light burning for whoever came next."

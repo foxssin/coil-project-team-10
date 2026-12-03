@@ -180,6 +180,9 @@ func _build_water() -> void:
 	]
 	for pool in pools:
 		var material := _flat_material(WATER_COLOR, true)
+		# Ground overlays draw before transparent billboard characters.
+		# Keep normal depth testing so walls still occlude the water.
+		material.render_priority = -10
 		material.emission_enabled = true
 		material.emission = Color(0.1, 0.4, 0.45)
 		material.emission_energy_multiplier = 0.4

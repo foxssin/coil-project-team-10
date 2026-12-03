@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"forgotten_shelter_found"
+display_name = "Someone Was Here"
+description = "Accept the blessing of the Forgotten Shelter, a rare place on the desert surface."
+metric = &"forgotten_shelter_completions"
+goal = 1
+platform_api_name = "ACH_SOMEONE_WAS_HERE"

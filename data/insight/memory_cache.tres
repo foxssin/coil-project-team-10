@@ -4,6 +4,7 @@
 script = ExtResource("1")
 id = &"memory_cache"
 display_name = "Memory Cache"
+allowed_areas = PackedStringArray("surface")
 required_rank = 2
 visual_kind = "cache"
 reward_kind = "xp"

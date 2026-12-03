@@ -182,6 +182,18 @@ func apply_blessing(definition: BlessingDefinition) -> void:
 	_apply_blessing_modifiers()
 
 
+func grant_blessing(definition: BlessingDefinition) -> StringName:
+	# Production entry for authored encounters (EncounterContext.grant_blessing):
+	# the SAME BlessingState rules as an oasis gift (one active blessing; the
+	# same id refreshes, a different one replaces; time frozen by menus) and
+	# the same player push. No new inventory, stacking or permanent effect.
+	var result := blessings.apply(definition)
+	if result != BlessingState.RESULT_REJECTED:
+		_apply_blessing_modifiers()
+		changed.emit()
+	return result
+
+
 func _present() -> void:
 	# create_offer() returns the pending offer if it exists, so a redraw can
 	# never reroll it.

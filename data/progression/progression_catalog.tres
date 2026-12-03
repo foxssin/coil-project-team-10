@@ -19,9 +19,13 @@
 [ext_resource type="Resource" path="res://data/progression/unlocks/character_desert_reaper.tres" id="17_reaper"]
 [ext_resource type="Resource" path="res://data/progression/unlocks/starting_map_desert_dunes.tres" id="18_dunes_rule"]
 [ext_resource type="Resource" uid="uid://dx8jabgsi87v2" path="res://data/maps/desert_dunes.tres" id="19_dunes_map"]
+[ext_resource type="Resource" path="res://data/progression/achievements/carrion_vultures_defeated_25.tres" id="20_vultures"]
+[ext_resource type="Resource" path="res://data/progression/achievements/burrowing_scorpions_defeated_25.tres" id="21_scorpions"]
+[ext_resource type="Resource" path="res://data/progression/achievements/forgotten_shelter_found.tres" id="22_shelter"]
+[ext_resource type="Resource" path="res://data/progression/achievements/forgotten_shelter_both_identities.tres" id="23_shelter_both"]
 
 [resource]
 script = ExtResource("1_catalog")
-achievements = Array[ExtResource("2_achievement")]([ExtResource("5_first_run"), ExtResource("6_survival"), ExtResource("7_abomination"), ExtResource("8_cistern"), ExtResource("9_mirror"), ExtResource("10_two"), ExtResource("11_roster"), ExtResource("12_kills"), ExtResource("13_runs"), ExtResource("14_endless")])
+achievements = Array[ExtResource("2_achievement")]([ExtResource("5_first_run"), ExtResource("6_survival"), ExtResource("7_abomination"), ExtResource("8_cistern"), ExtResource("9_mirror"), ExtResource("10_two"), ExtResource("11_roster"), ExtResource("12_kills"), ExtResource("13_runs"), ExtResource("14_endless"), ExtResource("20_vultures"), ExtResource("21_scorpions"), ExtResource("22_shelter"), ExtResource("23_shelter_both")])
 unlocks = Array[ExtResource("3_unlock")]([ExtResource("15_gunslinger"), ExtResource("16_scattergunner"), ExtResource("17_reaper"), ExtResource("18_dunes_rule")])
 starting_maps = Array[ExtResource("4_map")]([ExtResource("19_dunes_map")])

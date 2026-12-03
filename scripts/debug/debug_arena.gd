@@ -365,6 +365,8 @@ func _build_ui() -> void:
 	_choice(combat, "enemy", ["Loading enemy definitions..."], [""])
 	_button(combat, "Spawn off-screen", _spawn_offscreen)
 	_button(combat, "Spawn at next floor click", _arm_spawn)
+	_label(combat, "Specialists (carrion_vulture.tres, burrowing_scorpion.tres): Inspect > specialists shows state, targetability and budget.")
+	_button(combat, "Specialists: attack at next legal moment", _command.bind(&"specialist_attack", null))
 	_number(combat, "stage", "Boss stage", 1, 100, 1)
 	_button(combat, "Start boss event", _number_command.bind(&"boss", "stage"))
 	_button(combat, "Relocate boss", _command.bind(&"relocate_boss", null))
@@ -391,6 +393,10 @@ func _build_ui() -> void:
 	_button(world, "Defeat current boss (real kill, real reward)", _command.bind(&"defeat_boss", null))
 	_button(world, "Lose Saint without a kill (no-reward test)", _command.bind(&"saint_despawn", null))
 	_button(world, "Reset encounter (fresh seeded fixture run)", _apply_fixture)
+	# The Forgotten Shelter (surface, no Insight needed), production paths only.
+	_label(world, "Forgotten Shelter (surface, once per run; identity decides the card):")
+	_button(world, "Reveal shelter now (real placement and blockers)", _command.bind(&"shelter_reveal", null))
+	_button(world, "Visit shelter (opens the real card)", _command.bind(&"shelter_visit", null))
 	_number(world, "cures", "Carried cures", 0, 1, 0)
 	_button(world, "Set carried cures", _number_command.bind(&"cures", "cures"))
 	for source in [&"normal", &"boss", &"rescue"]:

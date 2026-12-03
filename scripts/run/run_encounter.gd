@@ -14,15 +14,20 @@ extends Node
 #      summon, scheduled boss advance) and combines the first non-empty one,
 #   4. tells every encounter about a completed area swap (on_area_entered),
 #   5. calls on_run_result() when a result is decided,
-#   6. forwards milestone_committed to the run's meta-progression record.
+#   6. forwards milestone_committed to the run's meta-progression record,
+#   7. registers the encounter's optional paused choice (get_modal(), an
+#      EncounterModal) like any other modal; the encounter opens it through
+#      EncounterContext.request_modal.
 # Teardown is the node's own lifetime: the encounter is freed with the arena.
 #
 # MILESTONES (meta progression)
 # An encounter that completes a VERIFIED, once-per-run objective calls
-# commit_milestone(id) right after it reserved its own reward, never for an
-# aborted, failed or debug-skipped outcome. The id must be listed in
-# ProgressMetrics.MILESTONES; the Arena forwards it without naming it, and
-# GameProgress decides what it counts toward.
+# commit_milestone(id[, subject]) right after it reserved (and, where it
+# grants one, committed) its own reward, never for an aborted, failed,
+# cancelled or debug-skipped outcome. The id must be listed in
+# ProgressMetrics.MILESTONES (with a subject when that table requires one,
+# for example the identity of a Forgotten Shelter visit); the Arena forwards
+# both without naming them, and GameProgress decides what they count toward.
 #
 # area_id binds the encounter to an area id from the AreaDefinitions. The
 # base class answers "not here" for every other area, so encounters never
@@ -33,7 +38,7 @@ extends Node
 # why area swaps cannot reset progress or repeat rewards.
 # ---------------------------------------------------------------------------
 
-signal milestone_committed(milestone_id: StringName)
+signal milestone_committed(milestone_id: StringName, subject: StringName)
 
 @export var area_id: StringName = &""
 
@@ -46,8 +51,13 @@ func bind_context(value: EncounterContext) -> void:
 
 
 # Report a verified once-per-run objective (see MILESTONES above).
-func commit_milestone(milestone_id: StringName) -> void:
-	milestone_committed.emit(milestone_id)
+func commit_milestone(milestone_id: StringName, subject: StringName = &"") -> void:
+	milestone_committed.emit(milestone_id, subject)
+
+
+# The encounter's own paused choice, or null (the default: none).
+func get_modal() -> EncounterModal:
+	return null
 
 
 func is_in_bound_area() -> bool:

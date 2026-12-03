@@ -22,6 +22,15 @@ extends CharacterBody3D
 # from_bleed = true: no hit sound spam, no knockback, and no new bleed or
 # other proc, so on-hit effects can never recurse.
 #
+# UNTARGETABLE PHASES (one shared policy: can_take_damage())
+# While can_take_damage() is false (dead, a burrowed boss, an airborne Carrion
+# Vulture, a buried Burrowing Scorpion) this base rejects take_hit(),
+# apply_bleed() and apply_knockback(), and _update_bleed() SUSPENDS: earned
+# stacks keep their remaining ticks and the shared tick timer stands still,
+# so nothing is dropped and no hidden burst accumulates. Ticks resume when the
+# enemy is targetable again. For ordinary enemies can_take_damage() is simply
+# "not dead", so these guards change nothing for them.
+#
 # SIGNALS WITH CONTEXT
 # player_touched and defeated pass this enemy as their argument. The
 # arena reads definition.xp_reward / cure_drop_chance and the death position
@@ -342,7 +351,7 @@ func apply_knockback(direction: Vector3, strength: float) -> void:
 	# nonzero: 0 keeps the full push, while 0.85 keeps just 15 percent.
 	# The impulse REPLACES the previous one instead of adding to it, so
 	# eleven pellets landing together push no further than a single pellet.
-	if is_dead:
+	if not can_take_damage():
 		return
 	direction.y = 0.0
 	if direction.length_squared() < 0.0001:
@@ -367,7 +376,7 @@ func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
 	# skip knockback/bleed on corpses. Reject invalid damage rather than
 	# healing or producing a false hit. The default also keeps simple
 	# take_hit() calls useful in editor tests.
-	if is_dead or not (damage > 0.0) or not is_finite(damage):
+	if is_dead or not can_take_damage() or not (damage > 0.0) or not is_finite(damage):
 		return false
 	health = maxf(0.0, health - damage)
 	if from_bleed:
@@ -424,7 +433,7 @@ func apply_bleed(total_damage: float, duration: float, max_stacks: int) -> void:
 	# slash. total_damage is spread over ticks every BLEED_TICK_INTERVAL
 	# seconds. max_stacks comes from the attack snapshot and is clamped again
 	# here, so neither data nor a bug can grow an unbounded stack list.
-	if is_dead or not (total_damage > 0.0) or max_stacks <= 0:
+	if not can_take_damage() or not (total_damage > 0.0) or max_stacks <= 0:
 		return
 	var cap := mini(max_stacks, MAX_BLEED_STACKS)
 	var ticks := maxi(1, roundi(maxf(duration, BLEED_TICK_INTERVAL) / BLEED_TICK_INTERVAL))
@@ -442,7 +451,8 @@ func get_bleed_stack_count() -> int:
 
 
 func _update_bleed(delta: float) -> void:
-	if bleed_stacks.is_empty():
+	# Suspended (not dropped) while untargetable; see UNTARGETABLE PHASES.
+	if bleed_stacks.is_empty() or not can_take_damage():
 		return
 	bleed_tick_timer -= delta
 	# A very long frame may owe several ticks; the loop is bounded by the

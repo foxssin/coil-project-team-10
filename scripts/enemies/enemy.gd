@@ -152,6 +152,7 @@ var hit_tween: Tween
 # The node squashed by the death animation. The capsule mesh by default; a
 # variant that builds its own body (the Jackal) points this at that body.
 var visual_root: Node3D
+var ground_shadow: MeshInstance3D
 
 
 func configure_spawn(health_multiplier_value: float, elite: bool, xp_reward: int, seed_value: int = 0) -> void:
@@ -245,6 +246,9 @@ func _configure_variant() -> void:
 	# Variants may add or replace geometry here; they reuse hit_material so
 	# the white hit flash still covers their whole body.
 	_build_body_visual(radius, height, color)
+	ground_shadow = get_node_or_null("GroundShadow") as MeshInstance3D
+	if ground_shadow == null:
+		ground_shadow = PixelShadows.add_to(self, Vector2(radius * 2.6, radius * 1.7))
 	if is_cure_carrier:
 		_build_carrier_beacon(height)
 	refresh_base_emission()
@@ -288,6 +292,12 @@ func _physics_process(delta: float) -> void:
 	# move_and_slide() applies the physics timestep internally.
 	move_and_slide()
 	_after_move(delta)
+	if ground_shadow != null:
+		ground_shadow.visible = _ground_shadow_visible()
+
+
+func _ground_shadow_visible() -> bool:
+	return true
 
 
 func _is_despawn_exempt() -> bool:

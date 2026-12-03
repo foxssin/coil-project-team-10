@@ -234,6 +234,9 @@ func _ready() -> void:
 	if supplied_sprite != null:
 		supplied_sprite.visible = uses_sprite
 	body_sprite = supplied_sprite if uses_sprite else null
+	var shadow := get_node_or_null("Shadow") as Sprite3D
+	if shadow != null:
+		PixelShadows.configure_sprite(shadow)
 	if body_mesh != null:
 		body_mesh.visible = not uses_sprite
 	_build_weapon_model()

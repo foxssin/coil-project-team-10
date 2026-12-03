@@ -189,3 +189,9 @@ Record native results for each reviewed change. Physical controllers are not cov
 `tests/regression/cistern_presentation.gd` checks surface-only tracks and memory caches, preserved placement across real area travel, live world-space interaction glyphs (PlayStation, Xbox, keyboard), locale refresh, boss blocking and water transparency ordering. It takes all four persistence leases. Run headless for assertions, or with a rendering device and `-- --out=<folder>` for cache-glyph and Gunslinger-in-water screenshots.
 
 Expected summary: `CISTERN PRESENTATION checks=N failures=0`.
+
+## Pixel shadow policy
+
+`tests/visual/pixel_shadows.gd` is a headless-compatible regression and optional screenshot fixture. It checks all three player characters, the nine enemy/boss definitions, discrete opacity bands, nearest filtering, shared textures, depth policy, surface light shadow policy, buried visibility and the vulture height cue. It acquires settings/progress leases before real scenes. With a rendering device it captures three character/enemy/cactus comparisons; `-- --out=<folder>` overrides the output location.
+
+Expected summary: `PIXEL SHADOWS checks=N failures=0`.

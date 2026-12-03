@@ -835,3 +835,7 @@ func _update_lane(progress: float) -> void:
 func _hide_lane() -> void:
 	if lane != null:
 		lane.visible = false
+
+
+func _ground_shadow_visible() -> bool:
+	return state != BossState.HIDDEN

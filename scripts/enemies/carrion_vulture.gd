@@ -316,7 +316,7 @@ func _update_visuals() -> void:
 	if _shadow != null:
 		var spread := 1.0 + altitude * 0.14
 		_shadow.scale = Vector3(spread, 1.0, spread)
-		_shadow_material.albedo_color.a = clampf(0.5 - altitude * 0.06, 0.18, 0.5)
+		_shadow_material.albedo_color.a = clampf(0.32 - altitude * 0.035, 0.16, 0.32)
 
 
 func _build_body_visual(_radius: float, _height: float, _color: Color) -> void:
@@ -360,14 +360,8 @@ func _build_body_visual(_radius: float, _height: float, _color: Color) -> void:
 	_wing_left = _build_wing(-1.0)
 	_wing_right = _build_wing(1.0)
 	# The ground shadow lives on the root (never lifted with the body).
-	_shadow_material = make_material(Color(0.05, 0.03, 0.02, 0.45), true)
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.7
-	disc.bottom_radius = 0.7
-	disc.height = 0.01
-	disc.radial_segments = 24
-	_shadow = add_part(self, disc, Vector3(0.0, 0.04, 0.0), _shadow_material)
-	_shadow.name = "GroundShadow"
+	_shadow = PixelShadows.add_to(self, Vector2(1.4, 1.0))
+	_shadow_material = _shadow.material_override as StandardMaterial3D
 
 
 func _build_wing(side: float) -> Node3D:

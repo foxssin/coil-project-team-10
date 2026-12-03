@@ -10,7 +10,7 @@ script = ExtResource("1_surface")
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=1907354764]
 transform = Transform3D(0.8660254, 0.40957603, -0.28678823, 0, 0.57357645, 0.81915206, 0.5, -0.7094065, 0.49673176, 0, 0, 0)
-shadow_enabled = true
+shadow_enabled = false
 
 [node name="DesertGround" type="Node3D" parent="." unique_id=1482723973]
 script = ExtResource("2_ground")

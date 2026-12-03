@@ -423,3 +423,7 @@ func _build_trace() -> void:
 
 func is_trace_visible() -> bool:
 	return _mound != null and _mound.visible
+
+
+func _ground_shadow_visible() -> bool:
+	return not is_buried()

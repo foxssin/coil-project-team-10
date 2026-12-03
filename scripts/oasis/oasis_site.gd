@@ -157,6 +157,7 @@ func _build_visual() -> void:
 	leaf_material.albedo_color = PALM_LEAF
 	for palm in [[Vector3(ring_radius + 0.7, 0.0, -0.4), 0.25], [Vector3(-ring_radius - 0.5, 0.0, 0.6), -0.2]]:
 		var base: Vector3 = palm[0]
+		PixelShadows.add_to(_decor, Vector2(1.1, 0.7), base)
 		var trunk := MeshInstance3D.new()
 		var cylinder := CylinderMesh.new()
 		cylinder.top_radius = 0.09
@@ -180,6 +181,7 @@ func _build_visual() -> void:
 	var stone_material := StandardMaterial3D.new()
 	stone_material.albedo_color = Color(0.55, 0.5, 0.42)
 	for spot in [Vector3(0.3, 0.0, ring_radius + 0.45), Vector3(-ring_radius - 0.35, 0.0, -0.7), Vector3(1.0, 0.0, -ring_radius - 0.4)]:
+		PixelShadows.add_to(_decor, Vector2(0.5, 0.4), spot)
 		var stone := MeshInstance3D.new()
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.25

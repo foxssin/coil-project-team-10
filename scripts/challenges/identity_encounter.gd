@@ -421,6 +421,7 @@ func _build_site() -> void:
 	site.top_level = true
 	add_child(site)
 	site.global_position = site_point
+	PixelShadows.add_to(site, Vector2(2.4, 1.7))
 	var wood := _material(Color(0.42, 0.29, 0.17))
 	var cloth := _material(Color(0.6, 0.55, 0.45))
 	var stone := _material(Color(0.55, 0.52, 0.48))

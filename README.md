@@ -790,3 +790,7 @@ Fading Tracks and Memory Caches are surface-only. The Echo Shrine keeps its exis
 The regular SpawnDirector live cap is **100 enemies**, including bosses and rescue carriers. This ceiling is fixed from the start; spawn income and enemy health scale independently. Future horde events require a separately authored event budget.
 
 The Progress screen lists earned achievements first, with a gold completion card, a checkmark and a full progress bar. Unfinished achievements retain their counters and show a partial bar. Live refresh preserves the focused achievement when ordering changes.
+
+### Pixel ground shadows
+
+Player characters, enemies and bosses use the shared two-band, nearest-filtered ground-shadow texture from `scripts/presentation/pixel_shadows.gd`. The surface Sun retains lighting but does not cast soft realtime shadows; cactus artwork keeps its baked pixel shadow. Oasis decoration and the Forgotten Shelter use matching ground shadows. Vulture shadows retain their altitude-dependent size/opacity; buried scorpions and hidden bosses hide their body shadows. These are cosmetic ground-contact shadows, not physically projected silhouettes, and they add no collision or infection sources. Ground shadows draw above cosmetic water and below actor sprites with normal depth testing.

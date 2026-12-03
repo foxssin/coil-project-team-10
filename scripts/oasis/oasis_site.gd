@@ -1,7 +1,7 @@
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# One oasis in the world (package 3): purely VISUAL plus a geometric ring
+# One oasis in the world: purely VISUAL plus a geometric ring
 # test. OasisField creates, advances and frees it; it never touches RunState,
 # never plays sounds and never decides anything.
 #

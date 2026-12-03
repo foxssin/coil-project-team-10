@@ -2,7 +2,7 @@ class_name BossDefinition
 extends Resource
 
 # ---------------------------------------------------------------------------
-# BossDefinition: everything that makes one boss a BOSS, as data (package 3).
+# BossDefinition: everything that makes one boss a BOSS, as data.
 #
 # HOW IT RELATES TO EnemyDefinition
 # The boss body is an ordinary enemy as far as the rest of the game is
@@ -85,7 +85,7 @@ extends Resource
 @export var min_recovery_scale: float = 0.7
 
 @export_group("Optional encounter")
-# Package 10. Used ONLY when this definition is summoned as an OPTIONAL
+# Used ONLY when this definition is summoned as an OPTIONAL
 # event (BossDirector OPTIONAL EVENTS); scheduled bosses ignore it and keep
 # their STAGES scaling. An optional boss always fights at stage 1 (its own
 # health/telegraphs, no schedule stage), and its health follows the ordinary

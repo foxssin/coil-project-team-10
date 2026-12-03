@@ -1,7 +1,7 @@
 extends "res://scripts/enemy.gd"
 
 # ---------------------------------------------------------------------------
-# Infected Jackal (package 2): circles the player, TELEGRAPHS a committed
+# Infected Jackal: circles the player, TELEGRAPHS a committed
 # directional sprint, CHARGES along that snapshotted line, then RECOVERS.
 #
 # WHY THIS ENEMY EXISTS

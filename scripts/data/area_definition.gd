@@ -2,7 +2,8 @@ class_name AreaDefinition
 extends Resource
 
 # ---------------------------------------------------------------------------
-# AreaDefinition: everything the run needs to know about ONE area (package 5).
+# AreaDefinition: everything the run needs to know about ONE area of the
+# area-travel system (surface, Sunken Cistern).
 #
 # THE ARCHITECTURE IN ONE PARAGRAPH
 # A run keeps ONE live Arena with ONE Player, ONE HUD and every per-run model

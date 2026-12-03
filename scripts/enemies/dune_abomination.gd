@@ -1,7 +1,7 @@
 extends "res://scripts/enemy.gd"
 
 # ---------------------------------------------------------------------------
-# THE DUNE ABOMINATION (package 3): the first boss. A huge, hunched, infected
+# THE DUNE ABOMINATION: the first boss. A huge, hunched, infected
 # desert brute with dragging club arms. It is still an Enemy (enemy.gd), so
 # bullets, crits, Execution (damage only, never an instant kill), bleed,
 # the saber test, knockback resistance, kill XP and the ONE `defeated`
@@ -108,12 +108,12 @@ var pattern_streak: int = 0
 var relocation_pending := false
 # Test hook: -1 uses the real camera, 0 forces "off screen", 1 "on screen".
 var screen_check_override: int = -1
-# BOUNDED ROOMS (package 5). The BossDirector passes the area's walls
+# BOUNDED ROOMS (area travel). The BossDirector passes the area's walls
 # (empty rect = the endless desert). On WINDUP entry of a CHARGE the sprint
 # length is SNAPSHOTTED as min(pattern distance, free distance to the wall
 # minus the body radius), so the marked lane ends exactly where the body
 # will stop instead of promising a path through the wall. Unbounded areas
-# keep the full pattern distance (package 3 behaviour unchanged).
+# keep the full pattern distance (the open-desert behaviour is unchanged).
 var arena_bounds: Rect2 = Rect2()
 var charge_distance_snapshot: float = -1.0
 
@@ -197,8 +197,8 @@ func get_hit_radius_bonus() -> float:
 
 
 func get_phase_text() -> String:
-	# Short HUD hint under the boss bar. Package 11: English SOURCE messages
-	# (marked); the HUD translates them when it draws each frame.
+	# Short HUD hint under the boss bar: English SOURCE messages (marked);
+	# the HUD translates them when it draws each frame.
 	match state:
 		BossState.EMERGE:
 			return LocText.mark("EMERGING")
@@ -221,7 +221,7 @@ func _is_despawn_exempt() -> bool:
 
 
 func set_arena_bounds(bounds: Rect2) -> void:
-	# Package 5 (see BOUNDED ROOMS).
+	# See BOUNDED ROOMS.
 	arena_bounds = bounds
 
 
@@ -364,7 +364,7 @@ func _start_windup(pattern: BossAttackPattern, to_player: Vector3) -> void:
 	charge_travelled = 0.0
 	charge_distance_snapshot = -1.0
 	if pattern.kind == BossAttackPattern.Kind.CHARGE:
-		# Package 5: end the lane at the wall (see BOUNDED ROOMS).
+		# End the lane at the wall (see BOUNDED ROOMS).
 		var free_distance := AreaBounds.distance_to_wall(arena_bounds, aim_origin, aim_direction)
 		var body_radius := definition.radius if definition != null else 0.45
 		charge_distance_snapshot = clampf(free_distance - body_radius - 0.1, 0.0, pattern.charge_distance)
@@ -480,7 +480,7 @@ func _set_state(next: BossState) -> void:
 
 
 func _on_windup_entered() -> void:
-	# Package 10 hook (behaviour unchanged for this boss): the visible and
+	# Override hook for subclasses (behaviour unchanged for this boss): the visible and
 	# audible telegraph of a freshly entered WINDUP. The Thirsting Saint
 	# overrides it to show its harmless reflections FIRST and to defer this
 	# lane/cue until its strike tell begins.

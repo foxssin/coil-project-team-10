@@ -4,9 +4,9 @@ extends "res://scripts/oasis_reward_menu.gd"
 # arming delay, one submission, keyboard/controller focus and UI sounds.
 # This view never grants XP, marks discoveries or summons anything; the
 # Arena and InsightDiscoveryModel validate every submission again.
-# Package 10: `permission` is the Arena's live summon block reason (empty =
-# allowed). It only disables the Summon card; Leave is always selectable.
-# Package 11: the site name and flavour text are SOURCE messages from the
+# `permission` is the Arena's live summon block reason (empty = allowed).
+# It only disables the Summon card; Leave is always selectable.
+# The site name and flavour text are SOURCE messages from the
 # InsightDiscoveryDefinition and are rendered in the current language (the
 # heading is upper-cased AFTER translation). Back/Escape chooses Leave,
 # which is always allowed, so this modal can never trap the player.

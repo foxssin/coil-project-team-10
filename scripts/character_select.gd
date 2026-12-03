@@ -13,7 +13,7 @@ const TITLE_PATH := "res://scenes/title_screen.tscn"
 # cards are displayed in Easy/Medium/Hard order. The order and the two-line
 # card titles now come from each CharacterDefinition (menu_order, card_title).
 #
-# PACKAGE 11: CONTROLLER AND LANGUAGE
+# CONTROLLER AND LANGUAGE
 #   - Card texts are English SOURCE messages from the CharacterDefinition
 #     resources. The labels translate them automatically, so a language
 #     change refreshes the cards without rebuilding them.
@@ -69,7 +69,7 @@ func _ready() -> void:
 		card.focus_entered.connect(_reveal_card.bind(card))
 		cards.append(card)
 		card_by_id[character] = card
-	# Package 3: state the run goal of the chosen mode under the heading.
+	# State the run goal of the chosen mode under the heading.
 	var instructions := get_node_or_null("MarginContainer/VBoxContainer/Instructions") as Label
 	if instructions != null:
 		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

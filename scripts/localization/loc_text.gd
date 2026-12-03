@@ -2,8 +2,8 @@ class_name LocText
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# LocText: the ONE formatting/translation helper for player-facing text
-# (Package 11). Stateless and static; it never caches translated strings.
+# LocText: the ONE formatting/translation helper for player-facing text.
+# Stateless and static; it never caches translated strings.
 #
 # SOURCE MESSAGES (gettext style)
 # The English text IS the message id ("Start Game"). Godot's TranslationServer

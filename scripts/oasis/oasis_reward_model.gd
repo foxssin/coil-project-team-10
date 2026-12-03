@@ -2,7 +2,7 @@ class_name OasisRewardModel
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# OasisRewardModel: the pure MODEL behind the oasis reward choice (package 4).
+# OasisRewardModel: the pure MODEL behind the oasis reward choice.
 #
 # WHO DOES WHAT
 #   OasisModel        (pure)  opportunities, lifetime, cooldown, channel.
@@ -213,7 +213,7 @@ func _reject(reason: StringName) -> Dictionary:
 
 
 func _drink_option(state: RunState) -> Dictionary:
-	# Package 11: titles/lines are LocText descriptors (frozen numbers,
+	# Titles/lines are LocText descriptors (frozen numbers,
 	# translated when the menu draws), never pre-translated strings.
 	var lines: Array = []
 	var enabled := state != null and state.can_collect_cure()

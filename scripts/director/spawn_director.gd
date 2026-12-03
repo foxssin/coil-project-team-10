@@ -2,10 +2,10 @@ class_name SpawnDirector
 extends Node
 
 # ---------------------------------------------------------------------------
-# SpawnDirector: the ONE owner of enemy arrivals (package 2).
+# SpawnDirector: the ONE owner of enemy arrivals.
 #
 # WHAT MOVED HERE FROM arena.gd
-# Before package 2 the arena ran a one-shot SpawnTimer whose interval shrank
+# Originally the arena ran a one-shot SpawnTimer whose interval shrank
 # every 30 s down to a floor, picked a marker, chose a variant and also
 # spawned, replaced and released the rescue carrier. All of that now lives
 # here, and the SpawnTimer node is gone (there is no second spawn system):
@@ -49,7 +49,7 @@ extends Node
 #                      runs on the new instance BEFORE it enters the tree.
 #   model / to_snapshot()  the seedable SpawnBudget behind the schedule.
 #
-# BOSS EVENTS (package 3)
+# BOSS EVENTS
 # The BossDirector does not stop this schedule. While an event is active it
 # calls set_event_pressure(true, income_scale, live_cap): ordinary income is
 # scaled down and ordinary arrivals stop at min(max_enemies -
@@ -63,7 +63,7 @@ extends Node
 # stage) after make_room_for_special() made a slot if the arena was full.
 # Neither the rescue nor the boss ever removes the boss or a marked carrier.
 #
-# AREAS (package 5)
+# AREAS (area travel)
 # The arena keeps THIS director (same SpawnBudget instance, RNG, points,
 # tick phase and statistics) when the player travels. It only calls:
 #   set_map(map)          retarget the stage table. Only the map-dependent,
@@ -72,7 +72,7 @@ extends Node
 #                         RNG state, live counts and history stay. Stages keep
 #                         using the GLOBAL run time (a cistern visit at 4:10
 #                         uses the cistern's 240 s stage at once).
-#   set_area_bounds(rect) empty rect = the endless desert (the package 2
+#   set_area_bounds(rect) empty rect = the endless desert (the original
 #                         marker rule, unchanged draw for draw). A bounded room
 #                         validates every candidate: inside the walls (with
 #                         SPAWN_WALL_MARGIN), off-screen and at least
@@ -98,7 +98,7 @@ const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 # Enemy.configure_cure_carrier().
 const RESCUE_CARRIER_DEFINITION := preload("res://data/enemies/tank.tres")
 const MARKER_HISTORY_LIMIT := 64
-# Package 5 bounded placement (see AREAS).
+# Bounded-area placement (see AREAS).
 const MAX_MARKER_TRIES := 6
 const MAX_INTERIOR_TRIES := 10
 const SPAWN_WALL_MARGIN := 1.5
@@ -116,7 +116,7 @@ var max_enemies: int = 80:
 		max_enemies = clampi(value, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
 var spawning_enabled := true
 
-# Boss-event pressure (package 3, see BOSS EVENTS). Set every PLAYING frame
+# Boss-event pressure (see BOSS EVENTS). Set every PLAYING frame
 # by the BossDirector; the defaults mean "no event".
 var event_pressure_active := false
 var event_income_scale: float = 1.0
@@ -150,7 +150,7 @@ var marker_rng := RandomNumberGenerator.new()
 # date with each spawned enemy's tree_exiting signal.
 var live_by_id: Dictionary = {}
 
-# Package 5 (see AREAS): empty rect = unbounded.
+# See AREAS: empty rect = unbounded.
 var area_bounds: Rect2 = Rect2()
 var min_player_distance: float = 8.0
 # Diagnostics: bounded placements that found no valid point (skipped).
@@ -235,7 +235,7 @@ func set_event_pressure(active: bool, income_scale: float = 1.0, live_cap: int =
 
 
 func thin_crowd(max_removals: int, min_distance: float) -> int:
-	# Package 3: while a boss event is active and MORE ordinary enemies live
+	# While a boss event is active and MORE ordinary enemies live
 	# than the event cap allows, remove up to max_removals of the FARTHEST
 	# ordinary enemies that are at least min_distance away AND off-screen,
 	# so nobody sees them vanish. Exactly like distance cleanup: no kill, no
@@ -299,7 +299,7 @@ func spawn_definition(definition: EnemyDefinition, modifiers: Dictionary = {}, a
 	if at_position is Vector3:
 		position = at_position
 	else:
-		# Package 5: a bounded area may find no valid point (null = skip).
+		# A bounded area may find no valid point (null = skip).
 		var found: Variant = _find_spawn_position()
 		if not (found is Vector3):
 			return null
@@ -312,7 +312,7 @@ func spawn_definition(definition: EnemyDefinition, modifiers: Dictionary = {}, a
 		bool(modifiers.get("elite", false)),
 		int(modifiers.get("xp_reward", -1)),
 		marker_rng.randi())
-	# Optional per-spawn setup before _ready() (package 3: the boss receives
+	# Optional per-spawn setup before _ready() (for example, the boss receives
 	# its BossDefinition and stage here). Never present in ordinary picks.
 	var setup: Variant = modifiers.get("setup", null)
 	if setup is Callable and (setup as Callable).is_valid():
@@ -343,7 +343,7 @@ func to_snapshot() -> Dictionary:
 # ----------------------------------------------------------------- areas --
 
 func set_map(map: MapDefinition) -> void:
-	# Package 5 (see AREAS): retarget WITHOUT configure()/reset. The SAME
+	# See AREAS: retarget WITHOUT configure()/reset. The SAME
 	# SpawnBudget keeps its RNG, bank, tick phase and statistics; only the
 	# planned-but-unspent pick (map dependent) is discarded and re-planned
 	# from the new map on the next step.
@@ -361,7 +361,7 @@ func set_area_bounds(bounds: Rect2, player_distance: float = 8.0) -> void:
 
 
 func relocate_carrier() -> bool:
-	# Package 5: move the SAME marked rescue carrier (health, marker, XP,
+	# Area travel: move the SAME marked rescue carrier (health, marker, XP,
 	# identity unchanged) to a valid spawn point of the current area. If no
 	# ideal point exists this frame it goes to the inside point farthest from
 	# the player (never outside the walls, never deleted, never re-created).
@@ -384,7 +384,7 @@ func relocate_carrier() -> bool:
 
 func _find_spawn_position() -> Variant:
 	# One placement decision (Vector3, or null = skip this spawn).
-	# Unbounded (the desert): exactly the package 2 marker rule, one marker
+	# Unbounded (the desert): exactly the original marker rule, one marker
 	# draw, so seeded desert sequences are unchanged. Bounded: see AREAS.
 	if _spawn_points == null or _spawn_points.get_child_count() == 0 or not is_instance_valid(_player):
 		return null
@@ -535,7 +535,7 @@ func release_rescue_carrier() -> void:
 func _spawn_rescue_carrier() -> bool:
 	if _spawn_points == null or _spawn_points.get_child_count() == 0:
 		return false
-	# Package 5: find the point FIRST, so a bounded area without a valid
+	# Find the point FIRST, so a bounded area without a valid
 	# point this frame neither replaces an enemy nor creates a node (the
 	# arena simply retries next frame).
 	var found: Variant = _find_spawn_position()
@@ -566,7 +566,7 @@ func _make_room_for_rescue() -> bool:
 
 
 func make_room_for_special() -> bool:
-	# Package 3: the boss uses the same replacement rule as the rescue
+	# The boss uses the same replacement rule as the rescue
 	# carrier when it must emerge into a full arena. Returns true when a slot
 	# is free now.
 	if _enemies == null or _player == null:
@@ -581,7 +581,8 @@ func _make_room() -> int:
 	# or -1 when the cap could not be met (nothing replaceable is left). A
 	# marked carrier and a boss (group "bosses", alive or collapsing) are
 	# NEVER removed, so a rescue can never evict the boss and the boss can
-	# never evict the rescue. Everything else follows the package 2 rule.
+	# never evict the rescue. Everything else follows the ordinary
+	# replacement rule.
 	var removed := 0
 	var guard := _enemies.get_child_count()
 	while _enemies.get_child_count() >= max_enemies and guard > 0:

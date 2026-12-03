@@ -19,7 +19,7 @@ extends Resource
 # CharacterDefinition. No script edit is needed unless the weapon needs a new
 # AttackStyle (see EXTENSION POINT below).
 #
-# BASE VALUES VERSUS UPGRADES (package 0 change)
+# BASE VALUES VERSUS UPGRADES
 # This file now only holds the rank-0 weapon and its CAPS. The old fixed
 # three upgrade slots (upgrade_names, *_per_rank fields) were removed: rank
 # gains live in UpgradeDefinition resources (data/upgrades/*.tres), and
@@ -46,9 +46,10 @@ enum AttackStyle { PROJECTILE, MELEE_ARC }
 enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 
 # Name shown in the HUD and on the character card ("Pistol", "Scythe" ...).
-# An English SOURCE message, translated at display (Package 11).
+# An English SOURCE message, translated at display.
 # The Desert Reaper's file keeps its historical path data/weapons/saber.tres
-# so existing references stay valid; its content is the Scythe since Package 11.
+# so existing references stay valid; its content is the Scythe, which
+# replaced the earlier saber placeholder.
 @export var display_name: String = "Weapon"
 @export var attack_style: AttackStyle = AttackStyle.PROJECTILE
 
@@ -60,7 +61,7 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 
 @export_group("Damage")
 # Damage per projectile or per enemy hit by a melee sweep. Damage is a float
-# since package 0: enemy health is a float too, so a +25% rank on a 1-damage
+# and enemy health is a float too, so a +25% rank on a 1-damage
 # pistol really is 1.25 and a base 6-health Tank needs fewer hits once the
 # fractions add up (see enemy.gd take_hit()).
 @export var damage: float = 1.0
@@ -128,7 +129,7 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 @export var max_knockback: float = 12.0
 
 @export_group("Presentation")
-# Which code-built model Player shows (Package 11). BOX is the original
+# Which code-built model Player shows. BOX is the original
 # placeholder block (model_size/model_color). SCYTHE builds a shaft with a
 # curved blade (the Desert Reaper); its swing sweeps the REAL hit arc (see
 # Player._animate_swing) while the ground sector shows the exact reach.

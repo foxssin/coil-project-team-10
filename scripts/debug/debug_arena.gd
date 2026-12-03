@@ -44,7 +44,7 @@ func _ready() -> void:
 	_saved = {"mode": RunSession.selected_mode, "character": RunSession.selected_character,
 		"scale": Engine.time_scale, "music": GameAudio.music_volume, "sfx": GameAudio.sfx_volume}
 	GameAudio.debug_persistence_leases += 1
-	# Package 11: the same no-write lease for input and language settings.
+	# The same no-write lease for input and language settings.
 	# Both services snapshot their live settings now and restore them when
 	# the last lease ends (see their begin/end_debug_lease).
 	GameInput.begin_debug_lease()
@@ -369,7 +369,7 @@ func _build_ui() -> void:
 	_button(world, "Show / relocate Insight visibility probes", _command.bind(&"insight_probes", null))
 	_button(world, "Visit memory cache (Insight 2)", _command.bind(&"insight_visit", &"memory_cache"))
 	_button(world, "Visit echo shrine (Insight 3)", _command.bind(&"insight_visit", &"echo_shrine"))
-	# Package 10: the optional Thirsting Saint, through production paths only
+	# The optional Thirsting Saint, through production paths only
 	# (real site, real Summon/Leave modal, real BossDirector event and kill).
 	_label(world, "Thirsting Saint (optional Insight boss, surface, Insight 3):")
 	_button(world, "Visit mirrored oasis (opens the real Summon/Leave)", _command.bind(&"insight_visit", &"thirsting_saint"))

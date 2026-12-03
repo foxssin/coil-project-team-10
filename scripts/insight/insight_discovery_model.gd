@@ -11,7 +11,7 @@ extends RefCounted
 # re-checks the frozen kind BEFORE touching the ledger, so a new/typo kind can
 # never fall through into the XP grant.
 #
-# SUMMON (package 10: the Thirsting Saint's mirrored oasis)
+# SUMMON (the Thirsting Saint's mirrored oasis)
 # Accepting a summon is NOT a reward. The model only:
 #   1. revalidates token, proximity, area, rank, identity and the ledger
 #      (room for the activation record PLUS one reserved completion slot);
@@ -34,7 +34,7 @@ var token := 0
 var pending: Dictionary = {}
 var claims := 0
 var rejections := 0
-# Package 10 diagnostics: summons confirmed, summons refused by permission.
+# Summon diagnostics: summons confirmed, summons refused by permission.
 var summons := 0
 var summon_refusals := 0
 
@@ -77,7 +77,7 @@ func can_claim(state: RunState, area: StringName, player_point: Vector3) -> bool
 func options(state: RunState, area: StringName, player_point: Vector3, permission: String = "") -> Array:
 	# `permission` is only consulted for a summon (see SUMMON): a non-empty
 	# reason disables Accept and is shown on the card. Leave stays enabled.
-	# Package 11: texts are LocText descriptors / source messages, rendered
+	# Texts are LocText descriptors / source messages, rendered
 	# by the menu in the current language. `permission` is itself a complete
 	# source sentence (Arena/BossDirector), shown on its own line after
 	# "Unavailable right now." instead of being glued into a sentence.

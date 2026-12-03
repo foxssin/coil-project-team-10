@@ -7,7 +7,7 @@ extends CharacterBody3D
 # and its match statement became data, so a new variant needs no edit here.
 # A scene placed by hand (or an F6 test) without a definition becomes a Walker.
 #
-# DAMAGE PRECISION (package 0)
+# DAMAGE PRECISION
 # Health and damage are floats. A Heavy Rounds pistol deals 1.25, so a
 # base 6-health Tank needs five hits at rank 1 but four at rank 2 (1.5 each).
 # Fractional damage from bleed and pierce falloff accumulates instead of being
@@ -22,14 +22,14 @@ extends CharacterBody3D
 # from_bleed = true: no hit sound spam, no knockback, and no new bleed or
 # other proc, so on-hit effects can never recurse.
 #
-# SIGNALS WITH CONTEXT (package 1)
-# player_touched and defeated now pass this enemy as their argument. The
+# SIGNALS WITH CONTEXT
+# player_touched and defeated pass this enemy as their argument. The
 # arena reads definition.xp_reward / cure_drop_chance and the death position
 # from it, so every kill is rewarded exactly once through ONE signal (there
 # is no second "reward" event to keep in sync). Distance cleanup still frees
 # the enemy without emitting defeated: no XP, no drop.
 #
-# RESCUE CARRIER (package 1)
+# RESCUE CARRIER
 # The arena may turn ONE Tank into the cure-carrying rescue elite by calling
 # configure_cure_carrier() before add_child(). Nothing about its movement or
 # AI changes: it is a Tank with a finite health multiplier, a green glow and
@@ -38,7 +38,7 @@ extends CharacterBody3D
 # into an ordinary (but still tougher) Tank when the player is cured some
 # other way; see arena.gd, RESCUE CARRIER, for the full rules.
 #
-# DIRECTOR MODIFIERS (package 2)
+# DIRECTOR MODIFIERS
 # The SpawnDirector calls configure_spawn() before add_child() with this
 # instance's difficulty: a health multiplier (time curve, stochastic steps,
 # elite factor), the elite flag (gold glow) and the XP this kill is worth.
@@ -47,7 +47,7 @@ extends CharacterBody3D
 # of reading the definition, so the reward policy has one home (SpawnBudget).
 # Pursuit speed is clamped to MAX_PURSUIT_SPEED whatever the data says.
 #
-# BEHAVIOR AND BODY HOOKS (package 2)
+# BEHAVIOR AND BODY HOOKS
 # Variants with different behavior use their own scene whose script EXTENDS
 # this one (EnemyDefinition.scene), and override small hooks instead of
 # copying the physics step:
@@ -56,14 +56,14 @@ extends CharacterBody3D
 #   _build_body_visual(radius, height, color)  extra/alternative geometry
 #   _base_glow()                           persistent emission (telegraphs)
 #   _on_death()                            cleanup when killed
-#   _is_despawn_exempt()                   (package 3) skip distance cleanup
-#   get_hit_radius_bonus()                 (package 3) wider melee target
+#   _is_despawn_exempt()                   skip distance cleanup (bosses)
+#   get_hit_radius_bonus()                 wider melee target (wide bodies)
 # Knockback, bleed, the dash collision exception, distance cleanup, hit
 # flash and the death squash stay here, so they work for every variant.
-# Package 3's boss (scripts/enemies/dune_abomination.gd) is such a variant;
+# The boss (scripts/enemies/dune_abomination.gd) is such a variant;
 # it also overrides can_infect()/can_take_damage() while underground.
 #
-# HAZARD REQUESTS (package 2)
+# HAZARD REQUESTS
 # hazard_requested(definition, position) asks the arena for a ground hazard
 # (HazardField resolves it outside the physics callback). Every enemy emits
 # it once for EnemyDefinition.death_hazard on a REAL death (take_hit); a
@@ -263,7 +263,7 @@ func _physics_process(delta: float) -> void:
 		# no XP and no cure drop (and requests no death hazard). A marked
 		# rescue carrier is exempt: it keeps walking towards the player, so
 		# the one rescue per infection cannot disappear just because the
-		# player ran the other way. (Package 3: bosses are exempt as well, see
+		# player ran the other way. (Bosses are exempt as well, see
 		# _is_despawn_exempt(); they relocate near the player instead.)
 		queue_free()
 		return
@@ -282,13 +282,13 @@ func _physics_process(delta: float) -> void:
 
 
 func _is_despawn_exempt() -> bool:
-	# Hook (package 3): true keeps this enemy alive however far away it is.
+	# Hook: true keeps this enemy alive however far away it is.
 	# The marked rescue carrier is exempt here; the boss script overrides it.
 	return is_cure_carrier
 
 
 func get_hit_radius_bonus() -> float:
-	# Hook (package 3): extra metres added to MELEE reach against this enemy,
+	# Hook: extra metres added to MELEE reach against this enemy,
 	# because the arena measures reach to the target's centre. Ordinary
 	# enemies (radius about 0.45 m) add nothing; a much wider body (the boss)
 	# returns its extra radius so the saber reaches its surface, not its core.
@@ -351,8 +351,8 @@ func apply_knockback(direction: Vector3, strength: float) -> void:
 
 
 func is_touching_player() -> bool:
-	# True while this live enemy's contact area overlaps the player. Since
-	# package 1 the arena asks this every physics step while the player can
+	# True while this live enemy's contact area overlaps the player. The
+	# arena asks this every physics step while the player can
 	# be hit (and right when Sand Step protection ends): an enemy that keeps
 	# overlapping counts again after the hit immunity, because body_entered
 	# would not fire a second time for it.
@@ -558,7 +558,7 @@ func _apply_base_emission() -> void:
 
 
 func _restore_base_emission() -> void:
-	# Package 1 name, kept for existing callers/tests.
+	# Older name, kept for existing callers/tests.
 	refresh_base_emission()
 
 

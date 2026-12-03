@@ -4,7 +4,7 @@ extends "res://scripts/oasis_reward_menu.gd"
 # arming delay, one submission, keyboard/controller focus and UI sounds).
 # Only the layout differs: four choices instead of three, with no Escape
 # shortcut. Arena validates the stable ID and owns every gameplay effect.
-# Package 11: heading/info are source messages rendered by the base class,
+# Heading/info are source messages rendered by the base class,
 # and the option texts from MutationState are rendered in the current
 # language (a language change re-renders the same four choices).
 func _build() -> void:

@@ -159,7 +159,7 @@ func execute(command: StringName, value: Variant = null) -> String:
 		&"insight_visit":
 			if not a.call("debug_visit_discovery", StringName(value)):
 				return reject("unlock its Insight stage and finish the active boss/trial first")
-		# Package 10: the optional Thirsting Saint. Every command below goes
+		# The optional Thirsting Saint. Every command below goes
 		# through production paths: the real site/offer/claim, the real
 		# BossDirector event, the real kill/lost-actor pipelines. None of them
 		# fakes a ledger entry, a reward or a status.
@@ -319,7 +319,7 @@ func snapshot() -> Dictionary:
 		"spawn": a.get("director").call("to_snapshot"),
 		"boss": a.get("bosses").get("schedule").call("to_snapshot"),
 		"boss_phase": a.get("bosses").get("phase"),
-		# Package 10: the optional event's source (ledger id) and status.
+		# The optional event's source (ledger id) and status.
 		"optional_boss": a.get("bosses").call("get_optional_snapshot"),
 		"optional_rewards": {"kills": a.get("optional_boss_kills"), "granted": a.get("optional_rewards_granted"),
 			"rejected": a.get("optional_reward_rejections"), "summons": a.get("optional_summons_started"),
@@ -332,7 +332,7 @@ func snapshot() -> Dictionary:
 		"suppressed_contacts": suppressed_contacts, "guarded_expiries": guarded_expiries,
 		"commands": commands, "rejections": rejections,
 		"challenge": a.get("cistern_challenge").call("snapshot") if a.get("cistern_challenge") != null else {},
-		# Package 11: input device state and language (read-only).
+		# Input device state and language (read-only).
 		"input": GameInput.snapshot(), "locale": GameLocale.current_locale,
 		"controller_pauses": a.get("controller_pauses"),
 	}

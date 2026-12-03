@@ -1,7 +1,7 @@
 extends Control
 
 # ---------------------------------------------------------------------------
-# OasisRewardMenu: the paused "choose ONE gift" modal of the oasis (package 4).
+# OasisRewardMenu: the paused "choose ONE gift" modal of the oasis.
 #
 # WHO DOES WHAT (same split as upgrade_menu.gd)
 # The arena owns the flow (Flow.OASIS), pausing, the music duck, the frozen
@@ -23,7 +23,7 @@ extends Control
 #   - keyboard: the first enabled card gets focus, Up/Down/Tab move between
 #     cards (disabled cards are skipped), Enter/Space accept.
 #
-# PACKAGE 11: LANGUAGE AND CONTROLLER
+# LANGUAGE AND CONTROLLER
 # Option titles/lines arrive as LocText descriptors or source messages (see
 # scripts/localization/loc_text.gd) and are rendered in the CURRENT language
 # here. A language change re-renders the SAME stored options and token
@@ -66,7 +66,7 @@ var rejected_unarmed: int = 0
 var refresh_count: int = 0
 var _armed_after_msec: int = 0
 var _waiting_for_release := false
-# Package 11: what is shown, kept for re-rendering in another language.
+# What is shown, kept for re-rendering in another language.
 var heading_source: Variant = LocText.mark("THE OASIS OFFERS A GIFT")
 var info_source: Variant = LocText.mark("Choose ONE gift. The oasis dries up afterwards.\nThe run is paused.")
 var shown_options: Array = []

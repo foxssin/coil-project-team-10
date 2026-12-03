@@ -2,19 +2,19 @@ extends Node3D
 
 # This node coordinates a single run: projectiles, contacts, cures, XP and
 # Game Over. Individual enemies and bullets handle their own movement and
-# collisions. Since package 2 the SpawnDirector child node owns every enemy
+# collisions. The SpawnDirector child node owns every enemy
 # ARRIVAL (schedule, markers, difficulty modifiers, rescue carrier) and the
 # HazardField child node owns ground hazards; see SPAWN DIRECTOR AND
 # HAZARDS below. preload() loads these resources when the script loads.
 # instantiate() creates a separate node hierarchy from a PackedScene.
 const BULLET_SCENE := preload("res://scenes/bullet.tscn")
-# Package 1 replaced the three fixed kill milestones (20/50/90) with endless
-# character LEVELS: kills award XP at once (RunState), and every level gained
+# Endless character LEVELS replaced the three fixed kill milestones
+# (20/50/90): kills award XP at once (RunState), and every level gained
 # grants one choice from up to three random upgrade cards.
 const OFFER_SIZE := 3
 const MELEE_SLASH := preload("res://scripts/melee_slash.gd")
 const CURE_PICKUP := preload("res://scripts/cure_pickup.gd")
-# Package 10: the BossDirector script, only for its OptionalStatus enum.
+# The BossDirector script, only for its OptionalStatus enum.
 const BOSS_DIRECTOR := preload("res://scripts/boss/boss_director.gd")
 
 # Absolute bound on live projectiles. Normal play stays far below it (a
@@ -37,7 +37,7 @@ const WORSENED_HIT_PITCH := 0.8
 # the cursor hotspot, which is the exact point reported as mouse position.
 const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 
-# (Package 2 removed the old SpawnTimer exports spawn_interval,
+# (The spawn director replaced the old SpawnTimer exports spawn_interval,
 # initial_spawn_delay, difficulty_step_seconds, spawn_interval_multiplier,
 # minimum_spawn_interval and max_difficulty_level. Spawn pacing, the live
 # enemy cap and the endless difficulty curves are now tuned in
@@ -72,13 +72,14 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # choice and jitter), the same convention as upgrade_seed.
 @export var spawn_seed: int = 0
 
-# Package 3 seeds (same convention): boss arrival points / boss behaviour
-# rolls, and oasis opportunity rolls / placement. Package 4: the oasis
+# Boss and oasis seeds (same convention): boss arrival points / boss
+# behaviour rolls, and oasis opportunity rolls / placement. The oasis
 # reward draw (which blessing is offered) derives its seed from oasis_seed.
 @export var boss_seed: int = 0
 @export var oasis_seed: int = 0
 
-# Package 4 tuning (see CURE ECONOMY AND OASIS REWARDS below). Both files are
+# Cure-economy and oasis-reward tuning (see CURE ECONOMY AND OASIS REWARDS
+# below). Both files are
 # read-only; the models work on sanitized copies.
 @export var cure_economy_rules: CureEconomyRules = preload("res://data/run/standard_cure_economy_rules.tres")
 @export var oasis_reward_rules: OasisRewardRules = preload("res://data/run/standard_oasis_reward_rules.tres")
@@ -86,7 +87,7 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 # only; off by default, never per frame, nothing on the HUD).
 @export var log_economy_summary: bool = false
 
-# Package 5: seconds of EACH half of the black travel fade (out, then in).
+# Area travel: seconds of EACH half of the black travel fade (out, then in).
 # Validation sets 0.0 (the steps then run as plain deferred calls).
 @export var travel_fade_seconds: float = 0.35
 # Seed for the quicksand placement rolls (same convention as upgrade_seed).
@@ -107,22 +108,22 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 @onready var hud: Control = $GameUI/RunHUD
 @onready var upgrade_menu: Control = $GameUI/UpgradeMenu
 @onready var pause_menu: Control = $GameUI/PauseMenu
-# Package 4: the paused "choose one gift" modal of the oasis.
+# The paused "choose one gift" modal of the oasis.
 @onready var oasis_menu: Control = $GameUI/OasisRewardMenu
 @onready var effects: Node3D = $Effects
-# Package 2: the spawn director and the ground-hazard owner (see below).
+# The spawn director and the ground-hazard owner (see below).
 @onready var director: SpawnDirector = $SpawnDirector
 @onready var hazards: Node3D = $Hazards
-# Package 3: boss events and the oasis (see BOSS EVENTS AND THE OASIS).
+# Boss events and the oasis (see BOSS EVENTS AND THE OASIS).
 @onready var bosses: Node3D = $BossDirector
 @onready var oases: Node3D = $Oases
-# Package 5: areas, area visuals and portals (see AREA TRAVEL).
+# Areas, area visuals and portals (see AREA TRAVEL).
 @onready var areas: AreaController = $Areas
 
 # ---------------------------------------------------------------------------
-# RUN FLOW STATE MACHINE (package 0 refactor)
+# RUN FLOW STATE MACHINE
 #
-# Before this, three independent booleans (run_finished, upgrade_pending,
+# Originally, three independent booleans (run_finished, upgrade_pending,
 # manually_paused) plus the pause menu's busy flag described ONE flow, so
 # impossible mixes were representable and every callback had to re-check
 # the right combination. One explicit state now owns that question:
@@ -138,17 +139,17 @@ const CROSSHAIR := preload("res://assets/ui/crosshair.svg")
 #   RESULT      victory or defeat decided; terminal for this scene
 #   TRANSITION  the pause menu asked for Restart/Title; waiting for Godot
 #               to replace the scene (the tree is unpaused for that frame)
-#   OASIS       (package 4, APPENDED so the older values 0..4 keep their
+#   OASIS       (APPENDED, value 5, so the older values 0..4 keep their
 #               numbers) an oasis drinking channel completed: combat is
 #               disarmed at once, the paused reward modal opens deferred and
 #               stays until ONE valid gift was claimed (no Escape skip)
-#   AREA_TRAVEL (package 5, APPENDED, value 6) a portal channel committed:
+#   AREA_TRAVEL (APPENDED, value 6) a portal channel committed:
 #               combat disarmed at once, the tree pauses deferred for the
 #               fade and the area swap (see AREA TRAVEL below)
 #
 # Allowed transitions (FLOW_TRANSITIONS, enforced by _set_flow() only):
 #   PLAYING    -> PAUSED, UPGRADE, RESULT, OASIS, AREA_TRAVEL, MUTATION, DISCOVERY
-#   AREA_TRAVEL -> PLAYING, UPGRADE, RESULT   (package 5)
+#   AREA_TRAVEL -> PLAYING, UPGRADE, RESULT
 #   PAUSED     -> PLAYING, TRANSITION
 #   UPGRADE    -> PLAYING, MUTATION, RESULT (RESULT: a boss kill landing in the
 #                                       frame the modal was queued can still
@@ -197,9 +198,9 @@ const FLOW_TRANSITIONS := {
 	Flow.MUTATION: [Flow.PLAYING, Flow.UPGRADE, Flow.RESULT],
 	Flow.DISCOVERY: [Flow.PLAYING, Flow.UPGRADE, Flow.MUTATION, Flow.RESULT],
 }
-# Package 5: minimum distance between the player and a bounded-area spawn.
+# Area travel: minimum distance between the player and a bounded-area spawn.
 const AREA_SPAWN_MIN_PLAYER_DISTANCE := 8.0
-# Package 5: the carried rescue cure lands this far from the arrival point.
+# Area travel: the carried rescue cure lands this far from the arrival point.
 const RESCUE_CARRY_DISTANCE := 3.0
 const FLOW_HISTORY_LIMIT := 64
 var flow_state: Flow = Flow.PLAYING
@@ -225,7 +226,7 @@ var oasis_choice_pending: bool:
 		return flow_state == Flow.OASIS
 
 # ---------------------------------------------------------------------------
-# INFECTION, CURES AND LEVELS (package 1)
+# INFECTION, CURES AND LEVELS
 #
 # run_state (scripts/run/run_state.gd) is the per-run model: infection
 # countdown, hit immunity, carried cures, character level and XP. This arena
@@ -278,7 +279,7 @@ var oasis_choice_pending: bool:
 # area. At most RunRules.max_cure_pickups (4) lie around at once and each
 # expires after its lifetime, which only advances while PLAYING.
 # Restart/Title free them with the scene.
-# Since package 4 an ORDINARY kill first asks CureEconomyModel (see CURE
+# An ORDINARY kill first asks CureEconomyModel (see CURE
 # ECONOMY AND OASIS REWARDS below) whether it may roll at all; the boss
 # reward and the rescue cure are exempt and never touch its cooldown.
 #
@@ -287,7 +288,7 @@ var oasis_choice_pending: bool:
 # episode (RunState.needs_rescue / mark_rescue_granted): a Tank marked as the
 # cure carrier, with a finite health multiplier, a green glow, a floating
 # cross and a HUD edge arrow. Its kill ALWAYS drops a long-lived rescue cure.
-# Since package 2 the SpawnDirector spawns, replaces and releases it; this
+# The SpawnDirector spawns, replaces and releases it; this
 # arena still decides WHEN (RunState) and owns the rescue cure pickup.
 #   - At most one marked carrier exists at a time, and at most one rescue
 #     cure lies in the world: if the previous rescue cure is still on the
@@ -307,7 +308,7 @@ var oasis_choice_pending: bool:
 #     Tank. It awards the normal Tank XP either way, so nothing about it can
 #     be farmed: the next carrier needs a NEW infection, i.e. a real hit.
 #
-# SPAWN DIRECTOR AND HAZARDS (package 2)
+# SPAWN DIRECTOR AND HAZARDS
 # The old one-shot SpawnTimer (interval x 0.85 every 30 s, capped at level
 # 12) is gone. The SpawnDirector node (scripts/director/spawn_director.gd)
 # runs a points budget with staged unlocks, per-enemy costs, growing income,
@@ -323,7 +324,7 @@ var oasis_choice_pending: bool:
 # active hazard under the player in the contact poll, which judges it like
 # any bite: cures first, then contacts, one global hit immunity.
 #
-# BOSS EVENTS AND THE OASIS (package 3)
+# BOSS EVENTS AND THE OASIS
 # The BossDirector node (scripts/boss/boss_director.gd) owns boss events:
 # schedule (Endless: 300 s, then every 300 s; Survival: one boss at
 # survival_duration - 60 s = 240 s), the marked arrival warning, the spawn
@@ -336,11 +337,10 @@ var oasis_choice_pending: bool:
 # The OasisField node (scripts/oasis/oasis_field.gd) owns the rare oasis.
 # Its drinking channel advances in the PHYSICS step right after cure pickups
 # and BEFORE the contact poll. An accepted hit interrupts the channel.
-# (Package 3 applied a completed channel directly through
-# RunState.collect_cure(); package 4 replaced that with the reward choice
-# described next.)
+# (The original oasis applied a completed channel directly through
+# RunState.collect_cure(); the reward choice described next replaced that.)
 #
-# CURE ECONOMY AND OASIS REWARDS (package 4)
+# CURE ECONOMY AND OASIS REWARDS
 # Three small per-run models, all created in _ready() and advanced ONLY from
 # PLAYING frames, keep the counters and rules out of this orchestrator:
 #   cure_economy   CureEconomyModel (scripts/economy/): the ordinary-drop
@@ -368,7 +368,7 @@ var oasis_choice_pending: bool:
 # Kills and hazard requests landing in the frame the modal was queued still
 # count in OASIS, exactly as in UPGRADE.
 #
-# SURVIVAL VICTORY (package 3; replaces "survive 300 s")
+# SURVIVAL VICTORY (replaces the older "survive 300 s" rule)
 # Victory needs BOTH elapsed_time >= survival_duration AND the Survival boss
 # defeated (BossSchedule.survival_requirement_met). _check_survival_victory()
 # is the single decision and runs at two points:
@@ -382,7 +382,7 @@ var oasis_choice_pending: bool:
 # still end the run. A boss killed before the limit never wins early. Once
 # the boss is dead the clock is clamped to the exact limit as before.
 #
-# AREA TRAVEL (package 5: quicksand, the Sunken Cistern and the way back)
+# AREA TRAVEL (quicksand, the Sunken Cistern and the way back)
 # ONE live arena per run. Travel does NOT reload this scene: the Areas node
 # (AreaController, scripts/areas/area_controller.gd) swaps the area VISUAL
 # scene inside its AreaRoot and this arena retargets the long-lived systems.
@@ -446,7 +446,7 @@ var oasis_choice_pending: bool:
 #   A boss event blocks every portal, so a boss can never be despawned or
 #   farmed by travelling, and RunState.rescue_episode is never reset.
 #
-# OPTIONAL INSIGHT BOSS (package 10: the Thirsting Saint)
+# OPTIONAL INSIGHT BOSS (the Thirsting Saint)
 # Rank-3 Dune Sight reveals a Mirrored Oasis on the surface (an ordinary
 # InsightDiscoveryField site). E within 3 m opens the paused DISCOVERY modal
 # (same flow, menu and input safety as the Echo Shrine) with Summon / Leave.
@@ -474,7 +474,7 @@ var oasis_choice_pending: bool:
 #   - Same-frame kills in UPGRADE/OASIS/AREA_TRAVEL/MUTATION/DISCOVERY are
 #     accepted exactly like other kills; RESULT preempts.
 #
-# CONTROLLER DISCONNECT AND HELD INPUT (package 11)
+# CONTROLLER DISCONNECT AND HELD INPUT
 # GameInput owns the device-mode state machine; this arena only decides what
 # a lost ACTIVE controller means for the run. No new flow state is added:
 #   - PLAYING: the run enters the normal PAUSED state at once (infection,
@@ -497,7 +497,7 @@ var oasis_choice_pending: bool:
 # movement switches back to mouse aim and shows the crosshair again.
 # ---------------------------------------------------------------------------
 var run_state: RunState
-# Package 11 (see CONTROLLER DISCONNECT AND HELD INPUT).
+# Controller-loss pause state (see CONTROLLER DISCONNECT AND HELD INPUT).
 var _controller_pause_pending := false
 var _controller_pause_requested := false
 var controller_pauses: int = 0
@@ -535,27 +535,27 @@ var offers_generated: int = 0
 var rejected_choices: int = 0
 # Contacts ignored because the player was inside Sand Step protection.
 var protected_contacts: int = 0
-# Package 1 diagnostics (read by validation, never by gameplay).
+# Infection/cure diagnostics (read by validation, never by gameplay).
 var immune_contacts: int = 0
 var cure_drops: int = 0
 var cure_drops_skipped: int = 0
 var cure_pickups_expired: int = 0
 var warning_beats: int = 0
-# Package 2 diagnostics: accepted hits whose source was a ground hazard, and
+# Hazard diagnostics: accepted hits whose source was a ground hazard, and
 # hazard requests ignored because the run was not PLAYING/UPGRADE.
 var hazard_hits: int = 0
 var hazard_requests_ignored: int = 0
-# Package 3 diagnostics: boss kills counted by THIS arena (one per real
+# Boss/oasis diagnostics: boss kills counted by THIS arena (one per real
 # kill) and oasis outcomes applied through RunState.collect_cure().
 var boss_kills: int = 0
 var oasis_heals: int = 0
 var oasis_cures_stored: int = 0
-# Package 4: oasis gifts claimed by kind (heals/stores above are the Drink
+# Oasis gifts claimed by kind (heals/stores above are the Drink
 # gift) and rejected/stale reward choices (formerly: full-pouch rejections).
 var oasis_supplies: int = 0
 var oasis_blessings: int = 0
 var oasis_rejections: int = 0
-# Package 10 diagnostics (see OPTIONAL INSIGHT BOSS): optional boss kills
+# Optional-boss diagnostics (see OPTIONAL INSIGHT BOSS): optional boss kills
 # (never part of boss_kills), rewards actually paid, and refused commits.
 var optional_boss_kills: int = 0
 var optional_rewards_granted: int = 0
@@ -563,12 +563,12 @@ var optional_reward_rejections: int = 0
 var optional_summons_started: int = 0
 var optional_summons_refused: int = 0
 
-# Package 4 models (see CURE ECONOMY AND OASIS REWARDS).
+# Cure-economy and oasis-reward models (see CURE ECONOMY AND OASIS REWARDS).
 var cure_economy: CureEconomyModel
 var oasis_rewards: OasisRewardModel
 var blessings: BlessingState
 
-# Package 5 travel state (see AREA TRAVEL). The generation invalidates every
+# Travel state (see AREA TRAVEL). The generation invalidates every
 # deferred step / tween callback of an older (or cancelled) travel.
 var _travel_generation: int = 0
 var _travel_target: StringName = &""
@@ -581,7 +581,7 @@ var travel_enemies_cleared: int = 0
 var travel_bullets_cleared: int = 0
 var rescue_pickups_carried: int = 0
 
-# Read-only views of state that moved into the SpawnDirector (package 2),
+# Read-only views of state that moved into the SpawnDirector,
 # kept so existing callers and validation keep working unchanged.
 var rescue_carrier: Node3D:
 	get:
@@ -615,7 +615,7 @@ var difficulty_level: int = 1
 # Reloading the arena creates a new instance that starts in PLAYING.)
 
 
-# Package 6: only an explicit debug fixture in a debug engine allocates hooks.
+# Debug arena: only an explicit debug fixture in a debug engine allocates hooks.
 # Normal runs carry neither cheat state nor a dependency on excluded tools.
 @export var debug_fixture: bool = false
 var debug_hooks: RefCounted
@@ -646,7 +646,7 @@ func _ready() -> void:
 	discovery_menu.name = "InsightDiscoveryMenu"
 	$GameUI.add_child(discovery_menu)
 	discovery_menu.reward_chosen.connect(_on_discovery_chosen)
-	# Package 4 per-run models (fresh on every Restart/Title, see CURE
+	# Cure-economy/oasis-reward per-run models (fresh on every Restart/Title, see CURE
 	# ECONOMY AND OASIS REWARDS). The reward draw gets its own seed derived
 	# from oasis_seed, so the oasis appearance sequence is unchanged.
 	cure_economy = CureEconomyModel.new(cure_economy_rules)
@@ -675,7 +675,7 @@ func _ready() -> void:
 	player.contact_protection_ended.connect(_on_contact_protection_ended)
 	spawn_points.update_positions(camera, player.global_position.y)
 
-	# Package 5: the home area (the surface) is loaded synchronously, so its
+	# The home area (the surface) is loaded synchronously, so its
 	# floor exists before the first physics step. The surface uses this
 	# arena's `map` export (AreaDefinition.map is empty for it).
 	areas.configure(player, map, area_seed)
@@ -690,16 +690,16 @@ func _ready() -> void:
 		run_state.rules.rescue_health_multiplier)
 	# New hazards sit at the player's ground height.
 	hazards.ground_reference = player
-	# Package 3: boss events and the oasis. Both are advanced only from
-	# PLAYING frames below; the boss director hands the music back to the
-	# map cue after a boss dies (package 5: the CURRENT AREA's cue).
+	# Boss events and the oasis. Both are advanced only from PLAYING frames
+	# below; the boss director hands the music back to the map cue after a
+	# boss dies (the CURRENT AREA's cue).
 	var map_cue: StringName = areas.get_music_cue()
 	bosses.configure(player, camera, director, hazards, map_cue, is_survival,
 		maxf(0.1, survival_duration), boss_seed)
-	# Package 10: status toasts of the optional Insight boss.
+	# Status toasts of the optional Insight boss.
 	bosses.optional_status_changed.connect(_on_optional_status_changed)
 	oases.configure(player, oasis_seed)
-	# Package 5: bounds / oasis presence / pickups of the starting area.
+	# Bounds / oasis presence / pickups of the starting area.
 	_apply_area_context(false)
 	# The encounter lives for the whole run, so repeat visits cannot reset it
 	# or farm its reward. Only explicit headless/debug fixtures may bypass it.
@@ -716,13 +716,13 @@ func _ready() -> void:
 	# replaces the title on the single music player and starts from its
 	# first bar on every new run or Restart. If it is still rendering in
 	# the background, GameAudio starts it as soon as it is ready.
-	# (Package 5: the cue comes from the starting area, i.e. this map.)
+	# (The cue comes from the starting area, i.e. this map.)
 	GameAudio.stop_gameplay_sfx()
 	if map_cue != &"":
 		GameAudio.play_music(map_cue)
 	else:
 		GameAudio.stop_music(0.6)
-	# Package 11: controller loss and aim-source cursor (see CONTROLLER
+	# Controller loss and aim-source cursor (see CONTROLLER
 	# DISCONNECT AND HELD INPUT). Disconnected again in _exit_tree.
 	GameInput.active_controller_lost.connect(_on_active_controller_lost)
 	GameInput.aim_source_changed.connect(_on_aim_source_changed)
@@ -766,7 +766,7 @@ func _set_flow(next: Flow) -> bool:
 	if flow_history.size() > FLOW_HISTORY_LIMIT:
 		flow_history.remove_at(0)
 	_enter_flow(next, previous)
-	# Package 11: a controller lost behind a modal pauses the run the moment
+	# A controller lost behind a modal pauses the run the moment
 	# play would resume without it (see CONTROLLER DISCONNECT AND HELD INPUT).
 	if next == Flow.PLAYING and flow_state == Flow.PLAYING and _controller_pause_pending:
 		_controller_pause_pending = false
@@ -784,7 +784,7 @@ func can_enter_flow(next: Flow) -> bool:
 func _enter_flow(state: Flow, previous: Flow) -> void:
 	# Entry effects per state. Keep these idempotent: PAUSED can be entered
 	# from PLAYING (Escape) or from TRANSITION (a failed scene change).
-	# Package 11: no rumble may continue under any menu or result.
+	# No rumble may continue under any menu or result.
 	if state != Flow.PLAYING:
 		GameInput.stop_rumble()
 	match state:
@@ -799,7 +799,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# Bring the music back to full level as the fight resumes.
 			GameAudio.set_music_ducked(false)
 			get_tree().paused = false
-			# Package 11: whatever closed the menu must be released first.
+			# Whatever closed the menu must be released first.
 			GameInput.suppress_held_gameplay_actions()
 			_apply_gameplay_cursor()
 		Flow.PAUSED:
@@ -818,13 +818,13 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# Disarm now; pause/open outside the active physics callback.
 			# Until the deferred pause applies, a shot in this frame would be
 			# rejected by _spawn_bullet but could still play its sound.
-			# From OASIS (package 4) the tree is already paused and stays so:
+			# From OASIS the tree is already paused and stays so:
 			# the gift modal closes and the upgrade modal follows directly.
 			player.combat_enabled = false
 			oasis_menu.hide()
 			_open_upgrade.call_deferred()
 		Flow.OASIS:
-			# Package 4: same pattern as UPGRADE. Disarm now; pause, duck and
+			# Same pattern as UPGRADE. Disarm now; pause, duck and
 			# present the frozen offer outside the active physics callback.
 			player.combat_enabled = false
 			_open_oasis_reward.call_deferred()
@@ -852,13 +852,13 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# sound over the result screen.
 			player.combat_enabled = false
 			upgrade_menu.hide()
-			# Package 4: a result preempts an open (or queued) oasis gift modal;
+			# A result preempts an open (or queued) oasis gift modal;
 			# the stale offer is cancelled, so no late click can claim it.
 			oasis_menu.hide()
 			oasis_rewards.cancel()
 			# The cure arrow belongs to a live run; hide it under the result.
 			hud.update_locator(false, Vector2.ZERO)
-			# Package 3: so do the boss/oasis arrows, banner and bars. The
+			# So do the boss/oasis arrows, banner and bars. The
 			# boss director and oasis field stop at once (idempotent; repeated
 			# in _show_result), cancelling a pending boss-death music restore
 			# before any later frame could apply it.
@@ -867,7 +867,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 				cistern_challenge.hide_objective()
 			bosses.shutdown()
 			oases.shutdown()
-			# Package 5: a result preempts a travel (same-frame boss win) or a
+			# A result preempts a travel (same-frame boss win) or a
 			# pending commit: the fade tween dies, the commit is dropped (the
 			# portal and the run's models stay as they are) and every queued
 			# travel step finds the wrong flow and does nothing.
@@ -883,7 +883,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# Lock every pause-menu action while Godot replaces the scene.
 			pause_menu.set_busy(true)
 		Flow.AREA_TRAVEL:
-			# Package 5 (see AREA TRAVEL). Disarm NOW and cancel what would
+			# See AREA TRAVEL. Disarm NOW and cancel what would
 			# carry over into the new area (pending volley, pump cue, a dash
 			# in progress); every cooldown is preserved. Pause/fade/swap run
 			# deferred, outside the physics callback that committed.
@@ -892,7 +892,7 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			GameAudio.play_sfx(&"quicksand_sink")
 			GameAudio.set_music_ducked(true)
 			_travel_fade_out.call_deferred(_travel_generation)
-	# Package 11: every state shows the cursor except PLAYING with stick aim.
+	# Every state shows the cursor except PLAYING with stick aim.
 	_apply_gameplay_cursor()
 
 
@@ -940,11 +940,11 @@ func _physics_process(delta: float) -> void:
 	# Overlap-based run events, once per physics step and only while PLAYING
 	# (the tree is paused in PAUSED/UPGRADE/RESULT anyway; the state check
 	# also covers the frame before a deferred pause or scene change applies).
-	# Order matters, see SIMULTANEOUS EVENTS: cures first, then (package 3)
-	# the oasis channel, then hits. A drink completed in this step is
+	# Order matters, see SIMULTANEOUS EVENTS: cures first, then the oasis
+	# channel, then hits. A drink completed in this step is
 	# therefore applied (healing grants the normal immunity) before a bite
 	# in the same step is judged, exactly like a cure pickup.
-	# Package 5: the portal channel runs LAST, after the contact poll, so an
+	# The portal channel runs LAST, after the contact poll, so an
 	# accepted hit in this same step resets it first (shared pipeline:
 	# _try_contact_hit -> areas.interrupt_channel()) and can never be skipped
 	# by a travel committing in the same step.
@@ -996,13 +996,13 @@ func _process(delta: float) -> void:
 		_finish_run(false)
 		return
 	_advance_cure_pickups(delta)
-	# Package 4: the ordinary-drop cooldown and the blessing timer count
+	# The ordinary-drop cooldown and the blessing timer count
 	# ACTIVE play only (this point is never reached outside PLAYING).
 	cure_economy.advance(delta)
 	_advance_blessing(delta)
 	# The rescue gets its slot before the normal schedule spends this frame.
 	_update_rescue()
-	# Package 3: the boss director first, so this frame's add pressure (and a
+	# The boss director first, so this frame's add pressure (and a
 	# boss emerging into a full arena) is known before ordinary arrivals.
 	# Finish the current challenge wave before starting a newly due boss.
 	# Between waves the due boss keeps priority and the next wave waits.
@@ -1016,7 +1016,7 @@ func _process(delta: float) -> void:
 	director.advance(delta, elapsed_time)
 	hazards.advance(delta)
 	oases.advance(delta, elapsed_time)
-	# Package 5: discovery schedule, forming warnings and the global reuse
+	# Quicksand discovery schedule, forming warnings and the global reuse
 	# cooldown (ACTIVE time only, like everything above).
 	_advance_areas(delta)
 	_update_infection_warning(delta)
@@ -1042,7 +1042,7 @@ func _update_hud() -> void:
 	hud.update_condition(run_state.is_infected(), run_state.infection_remaining,
 		run_state.get_infection_duration(), run_state.immunity_remaining,
 		run_state.get_warning_level(), run_state.cures, run_state.get_capacity(), elapsed_time)
-	# Package 11: source messages; the HUD translates them.
+	# Source messages; the HUD translates them.
 	var identity := LocText.mark("Human")
 	var mutation := MutationState.get_definition(run_state.mutations.get_id())
 	if mutation != null:
@@ -1053,7 +1053,7 @@ func _update_hud() -> void:
 
 
 func _update_event_hud() -> void:
-	# Package 3: boss bar / arrival banner / schedule line and the oasis
+	# Boss bar / arrival banner / schedule line and the oasis
 	# status. The nodes hand over plain data; the HUD formats it. Under a
 	# result (a fatal hit updates the HUD after entering RESULT) everything
 	# stays hidden.
@@ -1063,7 +1063,7 @@ func _update_event_hud() -> void:
 	if bosses != null and bosses.schedule != null:
 		hud.update_boss(bosses.get_hud_state(elapsed_time), is_survival, elapsed_time, maxf(0.1, survival_duration))
 	if oases != null and oases.model != null:
-		# Package 4: every player can drink (a full pouch still has two other
+		# Every player can drink (a full pouch still has two other
 		# gifts), so "can benefit" is simply "the run can still use it".
 		hud.update_oasis(oases.is_active(), oases.get_distance_to_player(), oases.get_channel_ratio(),
 			oases.is_player_inside(), _oasis_can_reward(), oases.get_lifetime_remaining(),
@@ -1076,8 +1076,8 @@ func _update_event_hud() -> void:
 
 func _accepts_same_frame_events() -> bool:
 	# Kills and hazard requests are accepted while PLAYING, and in the
-	# states a PLAYING physics step can enter mid-frame (UPGRADE, since
-	# package 4 OASIS, since package 5 AREA_TRAVEL): a bullet that was
+	# states a PLAYING physics step can enter mid-frame (UPGRADE, OASIS,
+	# AREA_TRAVEL): a bullet that was
 	# already resolving in that step still lands. RESULT, PAUSED and
 	# TRANSITION reject them. (During AREA_TRAVEL the actors are cleared at
 	# the swap, so only kills before it can arrive.)
@@ -1102,7 +1102,7 @@ func _check_survival_victory() -> bool:
 func _update_ability_hud() -> void:
 	# Ability lines come from stats, not from character IDs: any character
 	# that owns a dash or a Whirlwind period gets the same feedback.
-	# Package 11: translated each frame; {input:dash} shows the LIVE dash
+	# Translated each frame; {input:dash} shows the LIVE dash
 	# binding ([Space], [LT], a rebound key ...) instead of a fixed "[Space]".
 	var lines := PackedStringArray()
 	var dash_ratio := -1.0
@@ -1176,12 +1176,12 @@ func _perform_melee(origin: Vector3, direction: Vector3, payload: AttackPayload,
 	for enemy in enemies.get_children():
 		if enemy.is_dead or absf(enemy.global_position.y - player.global_position.y) > 1.0:
 			continue
-		# Package 3: an intangible boss (underground) cannot be slashed, and
-		# a wide body adds its extra radius to the reach (both hooks are
-		# neutral for every package 0-2 enemy).
+		# An intangible boss (underground) cannot be slashed, and a wide body
+		# adds its extra radius to the reach (both hooks are neutral for
+		# every ordinary enemy).
 		if not enemy.can_take_damage():
 			continue
-		# Package 11: the sector test lives in MeleeArc (same maths as before:
+		# The sector test lives in MeleeArc (same maths as before:
 		# centre distance <= reach + radius bonus, angle <= arc/2, the centre
 		# itself always hit, Whirlwind skips the angle).
 		if not MeleeArc.contains(player.global_position, direction, enemy.global_position, reach, arc,
@@ -1229,7 +1229,7 @@ func _poll_contact_hits() -> void:
 		if enemy.has_method("is_touching_player") and enemy.is_touching_player():
 			if _try_contact_hit(enemy):
 				return
-	# Package 2: an ACTIVE ground hazard under the player is judged by the
+	# An ACTIVE ground hazard under the player is judged by the
 	# very same path (same immunity, same Sand Step protection, same
 	# cures-first order, since this poll always runs after the cure check).
 	# There is no separate hazard damage timer: standing in a puddle hits
@@ -1243,14 +1243,14 @@ func _on_contact_protection_ended() -> void:
 	# body_entered fires once per entry. An enemy entered during the dash and
 	# still overlapping now must count, so re-check immediately at the end of
 	# Sand Step protection (the regular poll would also catch it in the next
-	# physics step; doing it here keeps the same-step behavior of package 0).
+	# physics step; doing it here keeps the original same-step behavior).
 	# A dash helps you slip THROUGH a gap, not stand inside a zombie.
 	if flow_state != Flow.PLAYING:
 		return
 	# This callback can arrive from Player before Arena's regular physics
 	# poll. Preserve the same cure-before-contact priority here as well:
 	# ending a dash on a cure must not take a fatal hit before collecting it.
-	# Package 3: the oasis channel keeps the same "before contacts" place
+	# The oasis channel keeps the same "before contacts" place
 	# here, with ZERO added time: this step's time was already credited by
 	# _physics_process, so nothing is counted twice; a drink can only
 	# complete while time is added, and is resolved at that moment.
@@ -1264,7 +1264,7 @@ func _on_contact_protection_ended() -> void:
 func _try_contact_hit(enemy: Node3D) -> bool:
 	# Returns true when the contact was ACCEPTED as a hit (it changed the
 	# run state), false when it was ignored for any reason. `enemy` is any
-	# infection source: a zombie, or (package 2) a ground hazard. Both answer
+	# infection source: a zombie, or a ground hazard. Both answer
 	# can_infect(); a dead zombie or a puddle that is still warning, fading
 	# or evicted is ignored without touching the immunity.
 	if flow_state != Flow.PLAYING:
@@ -1292,12 +1292,13 @@ func _try_contact_hit(enemy: Node3D) -> bool:
 		return false
 	if enemy.is_in_group(&"hazards"):
 		hazard_hits += 1
-	# Package 3: every ACCEPTED hit interrupts an oasis drink in progress.
+	# Every ACCEPTED hit interrupts an oasis drink in progress ...
 	oases.interrupt()
-	# Package 5: ... and a portal channel (the same shared pipeline).
+	# ... and a portal channel (the same shared pipeline).
 	areas.interrupt_channel()
-	# Package 11: optional controller rumble mirrors the hit severity. It is
-	# scaled/disabled by the player's setting and stopped by every menu.
+	# Optional controller rumble mirrors the hit severity. It is scaled by
+	# the player's intensity level, skipped while rumble is disabled and
+	# stopped by every menu.
 	if result == RunState.HIT_CURED:
 		# The bite still lands (sound and flash), but the carried cure
 		# removes the infection at once: heal cue and green flash.
@@ -1340,7 +1341,7 @@ func _collect_touching_cures() -> void:
 		if pickup == rescue_pickup:
 			rescue_pickup = null
 		pickup.consume()
-		# Package 4 telemetry: one ground pickup, attributed to its source.
+		# Cure-economy telemetry: one ground pickup, attributed to its source.
 		cure_economy.record_pickup(pickup.source, result == RunState.PICKUP_HEALED)
 		if result == RunState.PICKUP_HEALED:
 			GameAudio.play_sfx(&"cure_heal")
@@ -1354,15 +1355,15 @@ func _collect_touching_cures() -> void:
 
 
 func _oasis_can_reward() -> bool:
-	# Package 4: a full pouch no longer blocks the channel (Supplies and the
+	# A full pouch does not block the channel (Supplies and the
 	# Desert Blessing are still useful), so any live run may drink.
 	return not run_state.expired
 
 
 func _advance_oasis_channel(delta: float) -> void:
 	# Physics step, PLAYING only, after cure pickups and before the contact
-	# poll (see BOSS EVENTS AND THE OASIS). Package 4: a completed channel no
-	# longer applies a cure here. It FREEZES the three-gift offer and enters
+	# poll (see BOSS EVENTS AND THE OASIS). A completed channel does not
+	# apply a cure here. It FREEZES the three-gift offer and enters
 	# Flow.OASIS; because _physics_process re-checks the flow before the
 	# contact poll, a bite in this same step is not judged (it is not lost
 	# either: the poll sees a still-touching zombie once play resumes).
@@ -1482,7 +1483,7 @@ func _advance_blessing(delta: float) -> void:
 
 
 func get_economy_telemetry() -> Dictionary:
-	# Package 4 balancing snapshot (plain data; query any time, e.g. from a
+	# Cure-economy balancing snapshot (plain data; query any time, e.g. from a
 	# validation script or at the end of a run). Counter meanings:
 	#   cure      CureEconomyModel.snapshot(): ordinary-drop opportunities,
 	#             rolls, successes, suppressions by gate, and spawned /
@@ -1539,7 +1540,7 @@ func _spawn_cure(origin: Vector3, rescue: bool, guaranteed: bool = false, source
 	# A guaranteed boss reward uses the same slot replacement, but remains
 	# an ordinary pickup (normal lifetime/visuals, no new rescue assignment).
 	# Its arrival must not delete an existing rescue while normal drops exist.
-	# Package 4: `source` tags the pickup (CureEconomyModel.SOURCE_*). Left
+	# `source` tags the pickup (CureEconomyModel.SOURCE_*). Left
 	# empty (all older calls) it is derived: rescue -> "rescue", guaranteed
 	# -> "boss", otherwise "normal". This low-level helper only enforces the
 	# GLOBAL cap; the ordinary-drop gates (cooldown, 2 ordinary on the
@@ -1576,7 +1577,7 @@ func _spawn_cure(origin: Vector3, rescue: bool, guaranteed: bool = false, source
 	var lifetime := run_state.rules.rescue_cure_lifetime if rescue else run_state.rules.cure_pickup_lifetime
 	var pickup := CURE_PICKUP.new()
 	pickup.configure(lifetime, rescue, source)
-	# Package 5: every pickup belongs to the area it dropped in (see
+	# Every pickup belongs to the area it dropped in (see
 	# cure_pickup.gd AREA PRESENCE); the global caps above count all areas.
 	pickup.area_id = areas.get_current_id()
 	pickups.add_child(pickup)
@@ -1776,7 +1777,7 @@ func _open_discovery() -> void:
 
 
 func _present_discovery_menu() -> void:
-	# Package 10: a summon offer also shows the live block reason (if any) on
+	# A summon offer also shows the live block reason (if any) on
 	# its disabled Summon card. Other discoveries pass an empty permission.
 	var permission := _optional_summon_block_reason() if discovery_model.is_summon() else ""
 	discovery_menu.present_discovery(discovery_model, run_state, areas.get_current_id(),
@@ -1786,7 +1787,7 @@ func _present_discovery_menu() -> void:
 func _optional_summon_block_reason() -> String:
 	# The Arena-level part of the summon permission (see OPTIONAL INSIGHT
 	# BOSS); BossDirector.optional_block_reason() owns the event rules.
-	# Package 11: complete source sentences, shown on their own card line.
+	# Complete source sentences, shown on their own card line.
 	if run_state.expired:
 		return LocText.mark("The run is over.")
 	if is_survival and bosses.survival_requirement_met(elapsed_time):
@@ -1799,7 +1800,7 @@ func _optional_summon_block_reason() -> String:
 func _on_discovery_chosen(token: int, kind: StringName) -> void:
 	if flow_state != Flow.DISCOVERY:
 		return
-	# Package 10: the summon permission is computed in this SAME call, right
+	# The summon permission is computed in this SAME call, right
 	# before the model's ledger write, and handed to begin_optional_event()
 	# below without any frame in between (see OPTIONAL INSIGHT BOSS).
 	var permission := _optional_summon_block_reason() if discovery_model.is_summon() else ""
@@ -1878,7 +1879,7 @@ func debug_visit_discovery(id: StringName) -> bool:
 
 
 func _update_locator() -> void:
-	# Package 3: the boss and oasis arrows reuse the same edge-arrow control
+	# The boss and oasis arrows reuse the same edge-arrow control
 	# (they hide themselves while their target is on screen).
 	_update_event_locators()
 	# While infected, point the HUD arrow at the rescue cure on the ground,
@@ -1898,7 +1899,7 @@ func _update_event_locators() -> void:
 		hud.update_oasis_locator(false, Vector2.ZERO, -1.0)
 		hud.update_portal_locator(false, Vector2.ZERO, -1.0, "")
 		return
-	# Package 5: the current area's portal (direction + distance).
+	# The current area's portal (direction + distance).
 	var portal_point: Variant = areas.get_portal_point()
 	if portal_point is Vector3:
 		var portal_label := areas.current.portal_label if areas.current != null else "PORTAL"
@@ -1929,7 +1930,7 @@ func _locator_target() -> Node3D:
 	var nearest: Node3D = null
 	var best := INF
 	for pickup in _live_cure_pickups():
-		# Package 5: hidden cures of another area are never pointed at.
+		# Hidden cures of another area are never pointed at.
 		if not pickup.present:
 			continue
 		var distance: float = (pickup.global_position - player.global_position).length_squared()
@@ -1966,7 +1967,7 @@ func _update_infection_warning(delta: float) -> void:
 func _on_enemy_defeated(enemy: Node3D) -> void:
 	# Freeze the score after the outcome is decided. The enemy's is_dead
 	# guard already prevents multiple bullets counting the same kill twice.
-	# Kills landing in the frame an upgrade or (package 4) an oasis gift
+	# Kills landing in the frame an upgrade or an oasis gift
 	# modal was queued still count (UPGRADE / OASIS): XP is granted and any
 	# level is queued for after the modal, the drop rules apply, and a boss
 	# kill still updates the boss state and may win Survival (OASIS ->
@@ -1985,7 +1986,7 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 	var drop_chance := 0.0
 	var carrier := false
 	var boss_kill := false
-	# Package 10: decided BEFORE the director is notified (it resets the
+	# Optional-boss kills are decided BEFORE the director is notified (it resets the
 	# event kind), together with the name for the toast.
 	var optional_kill := false
 	var fallen_name := ""
@@ -1997,7 +1998,7 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 		if boss_kill:
 			optional_kill = bosses.is_optional_boss(enemy)
 			fallen_name = bosses.get_event_display_name()
-		# Package 2: the enemy reports its own (director-scaled, bounded) XP
+		# The enemy reports its own (director-scaled, bounded) XP
 		# and its UNSCALED drop chance; see DirectorRules "XP / KILL / DROP
 		# POLICY". One kill always counts as exactly one kill.
 		if enemy.has_method("get_xp_reward"):
@@ -2013,11 +2014,11 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 		director.forget_carrier(enemy)
 		rescue_pickup = _spawn_cure(origin, true)
 	elif optional_kill:
-		# Package 10: no loot roll at all. The optional boss's only Cure is the
+		# No loot roll at all. The optional boss's only Cure is the
 		# ledger-committed reward below (_grant_optional_reward).
 		pass
 	elif boss_kill:
-		# The boss's reward (100% in the data) is EXEMPT from the package 4
+		# The boss's reward (100% in the data) is EXEMPT from the cure-economy
 		# gates: no cooldown read or started, allowed with a full pouch, and
 		# at the pickup cap it replaces an older ordinary drop (never the
 		# current rescue). A chance below 1.0 in some future boss data still
@@ -2028,7 +2029,7 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 		# Ordinary kill: the cure economy decides (see _try_normal_cure_drop).
 		_try_normal_cure_drop(origin, drop_chance)
 	if optional_kill:
-		# Package 10 (see OPTIONAL INSIGHT BOSS). Never boss_kills, never the
+		# See OPTIONAL INSIGHT BOSS. Never boss_kills, never the
 		# schedule. The director answers true only for the CURRENT optional
 		# boss; the reward then needs the one-time ledger commit.
 		optional_boss_kills += 1
@@ -2041,10 +2042,10 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 		if _check_survival_victory():
 			return
 	elif boss_kill:
-		# Package 3: the boss's kill is THIS kill (one XP grant above, one
-		# drop roll above). Tell the boss director, then decide a Survival
-		# win BEFORE a level-up from this XP could open the modal.
-		# Package 10: the name was captured before the director reset its
+		# The boss's kill is THIS kill (one XP grant above, one drop roll
+		# above). Tell the boss director, then decide a Survival win BEFORE a
+		# level-up from this XP could open the modal.
+		# The name was captured before the director reset its
 		# current event (fallen_name), so the toast always names THIS boss.
 		boss_kills += 1
 		bosses.on_boss_defeated(enemy, elapsed_time)
@@ -2167,7 +2168,7 @@ func _continue_after_level_up() -> void:
 
 
 # ----------------------------------------------------------- area travel --
-# Package 5. See AREA TRAVEL in the header for the contract and sequence.
+# See AREA TRAVEL in the header for the contract and sequence.
 
 func _portal_block_reason() -> StringName:
 	# The arena-level blockers of every portal (the model adds forming,
@@ -2379,7 +2380,7 @@ func _carry_rescue_pickup(arrival: Vector3) -> void:
 
 
 # ------------------------------------------------- area debug / inspection --
-# Preview and validation hooks (package 5). They use the REAL pipeline and
+# Area-travel preview and validation hooks. They use the REAL pipeline and
 # the same blockers; they are not cheats for normal play (no input binds
 # them). The full fixture is scenes/debug/debug_arena.tscn (F6), and these
 # wrappers require its authorized debug_hooks. Boss/trial blockers still apply.
@@ -2456,13 +2457,13 @@ func get_result_details() -> Dictionary:
 		"hits_taken": run_state.hits_taken,
 		"infected": run_state.is_infected(),
 		"cause": defeat_cause,
-		# Package 3: bosses slain this run, the Survival mode flag (for the
+		# Bosses slain this run, the Survival mode flag (for the
 		# "survived AND slew the boss" message) and oasis uses.
 		"bosses_defeated": boss_kills,
 		"survival": is_survival,
-		# Package 4: every claimed oasis gift (drink, supplies or blessing).
+		# Every claimed oasis gift (drink, supplies or blessing).
 		"oasis_uses": oasis_heals + oasis_cures_stored + oasis_supplies + oasis_blessings,
-		# Package 10: optional Insight boss victories (kept OUT of
+		# Optional Insight boss victories (kept OUT of
 		# bosses_defeated, which names the required Dune Abomination).
 		"optional_bosses_defeated": optional_rewards_granted,
 	}
@@ -2481,12 +2482,12 @@ func _show_result(victory: bool) -> void:
 	# so nothing could arrive or tick behind the result screen.)
 	director.spawning_enabled = false
 	hazards.accepting = false
-	# Package 3: no boss warning, spawn, relocation or music hand-over and
+	# No boss warning, spawn, relocation or music hand-over and
 	# no oasis may continue behind the result (they are PLAYING-only anyway;
 	# shutdown() also cancels a pending boss-death music restore).
 	bosses.shutdown()
 	oases.shutdown()
-	# Package 4: never leave the gift modal over the result (repeat of the
+	# Never leave the gift modal over the result (repeat of the
 	# RESULT entry effect, harmless), and optionally log the economy once.
 	oasis_menu.hide()
 	if log_economy_summary:
@@ -2524,7 +2525,7 @@ func _exit_tree() -> void:
 	# Scene changes must not leave the gameplay cursor in the title menu.
 	# Mouse cursor settings belong to Input and outlive individual scenes.
 	Input.set_custom_mouse_cursor(null)
-	# Package 11: leave no hidden cursor, rumble or autoload connection
+	# Leave no hidden cursor, rumble or autoload connection
 	# behind (Restart/Title/debug Reset create a fresh arena).
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -2,7 +2,7 @@ class_name QuicksandRules
 extends Resource
 
 # ---------------------------------------------------------------------------
-# QuicksandRules: tuning of area travel (package 5). Read-only like RunRules
+# QuicksandRules: tuning of area travel. Read-only like RunRules
 # and OasisRules; AreaTravelModel (scripts/areas/area_travel_model.gd) and
 # AreaController work on a sanitized COPY, the shared .tres is never changed.
 #

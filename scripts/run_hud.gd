@@ -8,7 +8,7 @@ extends Control
 @onready var kills_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/KillsLabel
 @onready var difficulty_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/DifficultyLabel
 
-# Character level and XP (package 1) use separate labels so the existing
+# Character level and XP use separate labels so the existing
 # timer/mode UI remains independent. They replaced the old "Weapon level" and
 # "Next upgrade: x / y kills" lines in the same place of the panel. The
 # progress bar ignores mouse input like this HUD.
@@ -17,7 +17,7 @@ extends Control
 @onready var xp_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/XpProgress
 @onready var character_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/CharacterLabel
 
-# Infection and cures (package 1). The cure count is always shown (it is the
+# Infection and cures. The cure count is always shown (it is the
 # player's safety margin); the infection line and its bar appear only while
 # infected or briefly immune after a hit, keeping the panel calm otherwise.
 @onready var cure_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/CureLabel
@@ -34,7 +34,7 @@ const HIT_FLASH_COLOR := Color(0.35, 0.85, 0.2)
 const CURE_FLASH_COLOR := Color(0.75, 1.0, 0.85)
 var flash_tween: Tween
 
-# Ability feedback (package 0): Sand Step readiness/cooldown and the
+# Ability feedback: Sand Step readiness/cooldown and the
 # Whirlwind countdown. Both stay hidden until an upgrade unlocks them.
 @onready var ability_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/AbilityLabel
 @onready var dash_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/DashProgress
@@ -42,7 +42,7 @@ const DASH_READY_COLOR := Color(1.0, 0.86, 0.6)
 const DASH_COOLDOWN_COLOR := Color(0.62, 0.55, 0.45)
 
 # ---------------------------------------------------------------------------
-# PACKAGE 3: BOSS AND OASIS WIDGETS
+# BOSS AND OASIS WIDGETS
 # Built in code in _ready() (no scene edits needed, every Control ignores
 # the mouse like the rest of this HUD):
 #   boss_panel     top-centre bar while a boss lives: name (+ stage), a red
@@ -82,7 +82,7 @@ var boss_locator: Control
 var oasis_locator: Control
 
 # ---------------------------------------------------------------------------
-# PACKAGE 4: ACTIVE BLESSING
+# ACTIVE BLESSING
 # One side-panel line ("Swift Sands: +10% walk speed (23s)") and a thin gold
 # bar for the remaining time, built in code below the cure/infection block
 # with the same 220 px word-wrapped width as the oasis line. The arena sends
@@ -94,7 +94,7 @@ var blessing_label: Label
 var blessing_progress: ProgressBar
 
 # ---------------------------------------------------------------------------
-# PACKAGE 5: QUICKSAND / AREA PORTAL AND TRAVEL FADE
+# QUICKSAND / AREA PORTAL AND TRAVEL FADE
 # portal_label     legacy side-panel widget, intentionally always hidden;
 #                  portal state is communicated by the world marker
 # portal_progress  the channel bar (only while standing inside)
@@ -114,7 +114,7 @@ var travel_fade: ColorRect
 
 
 # ---------------------------------------------------------------------------
-# PACKAGE 11: LANGUAGE AND CONTROLLER PROMPTS
+# LANGUAGE AND CONTROLLER PROMPTS
 # Every line is rendered in the CURRENT language with named placeholders
 # (LocText). Most lines are refreshed by the arena every PLAYING frame, so a
 # language change appears on the next frame. The one-shot toast is stored as
@@ -192,7 +192,7 @@ func _build_controls_hint() -> void:
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
 	# The arena owns the run state and sends a snapshot here. The HUD only
 	# formats it: hiding this scene cannot stop time or change the score.
-	# Package 3: Survival now means "survive the time AND slay the boss".
+	# Survival means "survive the time AND slay the boss".
 	_last_elapsed = elapsed
 	if controls_hint != null:
 		controls_hint.visible = not _hints_disabled and elapsed < _hint_until
@@ -217,7 +217,7 @@ func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, tim
 
 
 func update_level(level: int, xp: int, xp_required: int) -> void:
-	# Endless character level (package 1). xp counts towards the NEXT level
+	# Endless character level. xp counts towards the NEXT level
 	# only, so the bar always shows the progress of the current level. There
 	# is no final level and therefore no "all claimed" state any more.
 	level_label.text = LocText.tr_format("Level {level}", {"level": level})
@@ -232,7 +232,7 @@ func update_condition(infected: bool, remaining: float, total: float, immune_rem
 	# Infection, immunity and cures in one call, formatted from the arena's
 	# RunState values. `clock` (active run time) drives the urgent blink, so
 	# it freezes with the pause menu like everything else.
-	# `total` is the CURRENT infection's start duration (package 2: 30 s for
+	# `total` is the CURRENT infection's start duration (30 s for
 	# the first infection of a run, then 27, 24 ... down to 5 s). It is shown
 	# as "INFECTED: 21.3s / 27s", so the player sees both the time left and
 	# how harsh this infection is, and the bar always starts full.
@@ -294,7 +294,7 @@ func update_abilities(text: String, dash_ratio: float) -> void:
 func update_character(character: String, weapon: String, identity: String = "Human", insight_rank: int = 0) -> void:
 	# The label reflects the live Player, not just the remembered menu ID.
 	# Permanent run identity is independent of the temporary infection line.
-	# Package 11: the three names are SOURCE messages (resource display
+	# The three names are SOURCE messages (resource display
 	# names), translated here; the layout pattern itself is translatable.
 	var lines := PackedStringArray()
 	lines.append(LocText.tr_format("{character} / {weapon}", {"character": LocText.msg(character),
@@ -306,16 +306,17 @@ func update_character(character: String, weapon: String, identity: String = "Hum
 	character_label.text = "\n".join(lines)
 
 
-# ---------------------------------------------------------- package 3 --
+# ------------------------------------------------------- boss and oasis --
 
 func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: float) -> void:
-	# state comes from BossDirector.get_hud_state(); see PACKAGE 3 above.
+	# state comes from BossDirector.get_hud_state(); see BOSS AND OASIS
+	# WIDGETS above.
 	var phase := int(state.get("phase", 0))
-	# Package 11: the boss name (a resource display name) and the phase hint
+	# The boss name (a resource display name) and the phase hint
 	# are source messages translated here; all lines use named placeholders.
 	var boss_name := LocText.translate(String(state.get("name", "BOSS")))
 	var stage := int(state.get("stage", 0))
-	# Package 10: an OPTIONAL (summoned) event uses its own banner and side
+	# An OPTIONAL (summoned) event uses its own banner and side
 	# line, so Survival players never read it as the required finale.
 	var optional := bool(state.get("optional", false))
 	# Top bar while the boss lives (also during a relocation warning).
@@ -376,14 +377,15 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 
 func update_oasis(active: bool, distance: float, ratio: float, inside: bool, can_benefit: bool,
 		lifetime_left: float, cures: int, capacity: int) -> void:
-	# Oasis status line + drinking bar (see PACKAGE 3).
+	# Oasis status line + drinking bar (see BOSS AND OASIS WIDGETS).
 	oasis_label.visible = active
 	oasis_progress.visible = active and inside and can_benefit
 	if not active:
 		return
-	# Package 4: a finished drink offers a choice of ONE gift, and the arena
-	# reports can_benefit = true for every live run (a full pouch no longer
-	# blocks drinking); the "pouch full" line stays for package 3 callers.
+	# A finished drink offers a choice of ONE gift, and the arena reports
+	# can_benefit = true for every live run (a full pouch no longer blocks
+	# drinking); the "pouch full" line stays for callers of the older
+	# cure-only oasis.
 	if inside and can_benefit:
 		oasis_label.text = LocText.tr_format("Drinking from the oasis... {percent}%",
 			{"percent": roundi(clampf(ratio, 0.0, 1.0) * 100.0)})
@@ -396,7 +398,7 @@ func update_oasis(active: bool, distance: float, ratio: float, inside: bool, can
 
 
 func update_blessing(text: String, ratio: float) -> void:
-	# Package 4 (see ACTIVE BLESSING). text "" = no blessing.
+	# See ACTIVE BLESSING. text "" = no blessing.
 	if blessing_label == null:
 		return
 	var active := text != ""
@@ -468,7 +470,7 @@ func update_oasis_locator(active: bool, screen_position: Vector2, distance: floa
 func show_toast(message: Variant) -> void:
 	# Short centre message. The tween is node-bound (pauses with the run and
 	# dies with the arena); hide_event_widgets() clears it under a result.
-	# Package 11: `message` is a LocText descriptor or an English source
+	# `message` is a LocText descriptor or an English source
 	# message. It is kept so a language/prompt change re-renders the visible
 	# toast (_rerender_toast) without restarting its timer.
 	if toast_tween != null and toast_tween.is_valid():
@@ -496,7 +498,7 @@ func get_toast_text() -> String:
 func hide_event_widgets() -> void:
 	if boss_panel == null:
 		return
-	# Package 11: a result is terminal for this HUD; never show the hint again.
+	# A result is terminal for this HUD; never show the hint again.
 	_hints_disabled = true
 	if controls_hint != null:
 		controls_hint.visible = false
@@ -513,7 +515,7 @@ func hide_event_widgets() -> void:
 	toast_label.visible = false
 	boss_locator.set_target(false, Vector2.ZERO)
 	oasis_locator.set_target(false, Vector2.ZERO)
-	# Package 5: the portal line/arrow and any travel fade.
+	# The portal line/arrow and any travel fade.
 	if portal_label != null:
 		portal_label.visible = false
 		portal_progress.visible = false
@@ -602,7 +604,7 @@ func _build_blessing_widgets() -> void:
 
 
 func _build_portal_widgets() -> void:
-	# Below the blessing bar (package 5), same 220 px wrapped width.
+	# Below the blessing bar, same 220 px wrapped width.
 	var box := kills_label.get_parent()
 	portal_label = _make_label(16, PORTAL_COLOR)
 	portal_label.custom_minimum_size.x = 220.0

@@ -1,7 +1,7 @@
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# HazardField: the single owner of temporary ground hazards (package 2).
+# HazardField: the single owner of temporary ground hazards.
 #
 # WHERE REQUESTS COME FROM
 # Any enemy may emit Enemy.hazard_requested(definition, position). The
@@ -42,15 +42,15 @@ extends Node3D
 #              appears, even when its zombie died off-screen.
 #   nodes      at most HARD_MAX_HAZARDS hazard NODES (including fading ones)
 #              exist. Beyond that the oldest node is removed immediately:
-#              fading ones first, then (package 3) the oldest LIVE hazard
+#              fading ones first, then the oldest LIVE hazard
 #              with the lowest HazardDefinition.cap_priority. Puddles all
-#              have priority 0, so for them this is the package 2 rule; boss
+#              have priority 0, so for them this is plain oldest-first; boss
 #              attack markers have priority 1 and therefore survive a burst
 #              of puddles while the player is reading them.
 #   requests   at most MAX_PENDING_REQUESTS are queued per frame; a request
 #              from the same source for the same hazard id AT THE SAME
 #              POSITION in the same frame is ignored (a death can never drop
-#              two puddles). Package 3: the boss slam legitimately requests
+#              two puddles). Exception: the boss slam legitimately requests
 #              several ring discs of one id in one frame, at different
 #              positions, so the position is part of the duplicate test.
 #   kind       evict_kind(id) fades out every live hazard of one id (the boss

@@ -2,7 +2,7 @@ class_name BlessingDefinition
 extends Resource
 
 # ---------------------------------------------------------------------------
-# BlessingDefinition: one TEMPORARY oasis blessing (package 4).
+# BlessingDefinition: one TEMPORARY oasis blessing (an oasis reward gift).
 #
 # WHAT IT IS
 # The "Desert Blessing" oasis reward grants one of these for a short time of
@@ -73,8 +73,8 @@ func describe_effect() -> String:
 
 
 func describe_effect_msg() -> Dictionary:
-	# Package 11: one complete sentence per kind (no "+%d%% %s" glue), so a
-	# translator can reorder the number, the stat and the duration.
+	# One complete sentence per kind (no "+%d%% %s" glue), so a translator
+	# can reorder the number, the stat and the duration.
 	var percent := roundi(bonus * 100.0)
 	var seconds := roundi(duration_seconds)
 	if kind == KIND_MOVE_SPEED:

@@ -3,9 +3,9 @@ extends Control
 # The arena owns pause and rank changes. This modal only displays choices
 # and emits one ID, avoiding separate gameplay state inside the UI.
 #
-# PACKAGE 0: RANDOM CARDS WITH STABLE IDS
+# RANDOM CARDS WITH STABLE IDS
 # The arena passes up to three upgrade IDs it drew and STORED for this
-# level-up (package 1: one choice per character level gained; several queued
+# level-up (one choice per character level gained; several queued
 # level-ups are presented one after another while the run stays paused).
 # This menu never draws cards itself, so a redraw (present()
 # again after a rejected click, a window resize, focus moving between
@@ -14,7 +14,7 @@ extends Control
 # against the stored offer, the rank cap and the prerequisites.
 # With fewer than three eligible upgrades the unused card slots are hidden.
 #
-# PACKAGE 11
+# LANGUAGE, HELD INPUT AND FOCUS
 #   - Card text is rendered from the stored IDs and the live UpgradeState in
 #     the CURRENT language; a language change re-renders the same offer
 #     (_render) without touching the arming state or rerolling anything.

@@ -1,7 +1,7 @@
 extends Area3D
 
 # ---------------------------------------------------------------------------
-# A physical cure lying on the ground (package 1).
+# A physical cure lying on the ground.
 #
 # WHO DOES WHAT
 # The arena creates pickups (dropped by killed enemies, see arena.gd CURE
@@ -26,7 +26,7 @@ extends Area3D
 # The last BLINK_SECONDS blink as a warning. A rescue cure (dropped by the
 # rescue carrier) is larger, brighter and lives longer than any infection.
 #
-# SOURCE (package 4)
+# SOURCE (cure economy)
 # Every pickup remembers WHY it exists: &"normal" (random kill drop),
 # &"boss" (guaranteed boss reward), &"rescue" (rescue carrier), or
 # &"challenge" (one-time cistern trial reward), the
@@ -49,7 +49,7 @@ var is_rescue := false
 var source: StringName = &"normal"
 # Set by consume(); a consumed pickup is never collected or counted again.
 var consumed := false
-# AREA PRESENCE (package 5). The arena tags every pickup with the area it
+# AREA PRESENCE (area travel). The arena tags every pickup with the area it
 # was dropped in. Pickups are global run objects (the cap of 4 and the
 # ordinary cap of 2 count ALL of them, and their lifetime keeps ageing in
 # every PLAYING frame), but only those of the CURRENT area are present:
@@ -146,7 +146,7 @@ func is_touching(body: Node3D) -> bool:
 
 
 func set_area_presence(value: bool) -> void:
-	# Package 5 (see AREA PRESENCE). Visibility of the whole pickup (its
+	# See AREA PRESENCE. Visibility of the whole pickup (its
 	# blink animation only toggles a child) plus the overlap switch.
 	present = value
 	visible = value

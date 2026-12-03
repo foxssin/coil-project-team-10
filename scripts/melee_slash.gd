@@ -5,7 +5,7 @@ extends MeshInstance3D
 # Creating this effect under Effects also makes it pause with the arena.
 # A Whirlwind swing passes arc = 360 and whirlwind = true: the same code
 # draws a full ring in a paler, sand-white color so it reads as special.
-# Package 11: a brighter RIM marks the exact reach (the scythe blade's
+# A brighter RIM marks the exact reach (the scythe blade's
 # path). Reach and arc are the very values of the hit test (MeleeArc), so
 # what the player sees is what the swing can hit.
 const RIM_FRACTION := 0.93

@@ -2,16 +2,18 @@ class_name PromptBar
 extends HFlowContainer
 
 # ---------------------------------------------------------------------------
-# PromptBar: a row of "glyph + verb" hints such as  (A) Select   (B) Back
-# (Package 11). It replaces hard-coded hint strings like "Esc to continue":
-# every glyph follows the action's CURRENT binding and device, and every verb
-# is a source message translated at display. An HFlowContainer wraps to a
-# second line instead of overflowing narrow (640 px) windows or long
-# translations.
+# PromptBar: a row of "glyph + verb" hints such as  (A) Select   (B) Back.
+# It replaces hard-coded hint strings like "Esc to continue": every glyph
+# follows the action's CURRENT binding and device, and every verb is a
+# source message translated at display. An HFlowContainer wraps to a second
+# line instead of overflowing narrow (640 px) windows or long translations.
 #
 # Usage:
 #   var bar := PromptBar.new()
 #   bar.set_entries([[&"menu_confirm", "Select"], [&"menu_back", "Back"]])
+# An optional third element forces the device of that glyph (PromptGlyph
+# force_pad: 0 keyboard/mouse, 1 controller), e.g. [&"pause", "Cancel", 1]
+# always shows the controller's pause button.
 # The verb strings must be in the catalog (they are LocText.mark()ed where
 # they are declared so the coverage scan finds them).
 # ---------------------------------------------------------------------------
@@ -61,6 +63,16 @@ func get_verb_labels() -> PackedStringArray:
 	return result
 
 
+func get_glyphs() -> Array[PromptGlyph]:
+	# The glyph of every entry, in order (validation reads their prompts).
+	var result: Array[PromptGlyph] = []
+	for child in get_children():
+		var glyph := child.get_node_or_null(^"Glyph") as PromptGlyph
+		if glyph != null:
+			result.append(glyph)
+	return result
+
+
 func _rebuild() -> void:
 	for child in get_children():
 		remove_child(child)
@@ -75,6 +87,9 @@ func _rebuild() -> void:
 		var glyph := PromptGlyph.new()
 		glyph.glyph_height = glyph_height
 		glyph.action = StringName(pair[0])
+		if pair.size() > 2 and (pair[2] is int):
+			glyph.force_pad = int(pair[2])
+		glyph.name = "Glyph"
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		item.add_child(glyph)
 		var verb := Label.new()

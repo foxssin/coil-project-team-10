@@ -2,8 +2,8 @@ class_name BossAttackPattern
 extends Resource
 
 # ---------------------------------------------------------------------------
-# BossAttackPattern: ONE telegraphed boss attack, described as data
-# (package 3). The Dune Abomination ships two of them (a committed charge and
+# BossAttackPattern: ONE telegraphed boss attack, described as data. The
+# Dune Abomination ships two of them (a committed charge and
 # a marked radial slam with a ring of pulses); a later boss can mix the same
 # kinds with other numbers, or a new kind can be added here plus one branch
 # in the boss script.
@@ -32,8 +32,8 @@ extends Resource
 #   RECOVERY  recovery_seconds standing still: the punish window.
 #   Then at least cooldown_seconds of APPROACH before the next windup.
 #
-# PACKAGE 10 ADDITIONS (appended; defaults leave the Dune Abomination exactly
-# as before)
+# OPTIONAL-BOSS ADDITIONS (added for the Thirsting Saint; appended, and the
+# defaults leave the Dune Abomination's patterns unchanged)
 #   VOLLEY kind  (enum value 2, appended after CHARGE/SLAM). On the strike
 #                tell the boss requests pulse_count pulse_hazard discs at
 #                points COMMITTED on windup entry around the player's snapshot
@@ -97,7 +97,8 @@ enum Kind { CHARGE, SLAM, VOLLEY }
 @export var attack_seconds: float = 1.1
 
 @export_group("Reflection")
-# Package 10 (see PACKAGE 10 ADDITIONS). 0 keeps the package 3 behaviour.
+# See OPTIONAL-BOSS ADDITIONS. 0 keeps the plain telegraph without a
+# reflection stage (the Dune Abomination's behaviour).
 @export var reflection_seconds: float = 0.0
 @export var reflection_sound: StringName = &""
 
@@ -111,7 +112,7 @@ const HARD_MIN_TELEGRAPH := 0.65
 const HARD_MAX_CHARGE_SPEED := 13.0
 const HARD_MAX_CHARGE_DISTANCE := 14.0
 const HARD_MAX_PULSES := 8
-# Package 10: the early reflection tell is bounded so it can never stall a
+# The early reflection tell is bounded so it can never stall a
 # fight (it ADDS to the full telegraph, it never replaces it).
 const HARD_MAX_REFLECTION := 2.0
 
@@ -160,7 +161,7 @@ func get_windup_seconds() -> float:
 
 
 func get_total_tell_seconds() -> float:
-	# Package 10: everything the player sees before the hurt (reflection +
+	# Everything the player sees before the hurt (reflection +
 	# real telegraph). Equals get_windup_seconds() without a reflection.
 	return reflection_seconds + get_windup_seconds()
 

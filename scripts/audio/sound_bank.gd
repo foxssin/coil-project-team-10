@@ -357,7 +357,7 @@ const SFX := {
 		],
 	},
 
-	# ---------------- Infection and cures (package 1) ---------------------
+	# ---------------- Infection and cures --------------------------------
 	# All are gameplay sounds: Restart/Title cut them with the other run
 	# sounds, and none can play over a later run. The arena plays at most one
 	# of these per accepted hit, per collected cure or per warning beat;
@@ -417,7 +417,7 @@ const SFX := {
 		],
 	},
 
-	# ---------------- Infected Jackal and Bloated Zombie (package 2) ------
+	# ---------------- Infected Jackal and Bloated Zombie ------------------
 	# Original synth sounds, all gameplay sounds (cut on Pause/Restart/Title)
 	# and throttled per group. Spawn voices, hits and deaths join the SHARED
 	# enemy_voice / enemy_hit / enemy_death groups, so a crowd of the new
@@ -541,7 +541,7 @@ const SFX := {
 		],
 	},
 
-	# ---------------- Boss and oasis (package 3) --------------------------
+	# ---------------- Boss and oasis --------------------------------------
 	# Original synth sounds; all gameplay sounds (cut on Pause/Restart/Title).
 	# One cue per EVENT (a warning, a windup, an attack, an emergence, a
 	# drink), never per frame. Boss telegraph/attack cues use weapon priority
@@ -664,7 +664,7 @@ const SFX := {
 			{"wave": "noise", "f0": 6000.0, "len": 0.3, "vol": 0.5, "decay": 10.0, "attack": 0.001},
 		],
 	},
-	# ---------------- package 10: the Thirsting Saint ----------------
+	# ---------------- Optional boss: the Thirsting Saint --------------
 	# Same mixing rules as the Dune Abomination above: one cue per event,
 	# shared boss groups (boss_alert / boss_body / boss_tell / boss_attack /
 	# boss_pulse / boss_hit / boss_death) so the two bosses can never stack
@@ -835,7 +835,7 @@ const SFX := {
 		],
 	},
 
-	# ---------------- Oasis rewards (package 4) ---------------------------
+	# ---------------- Oasis rewards ---------------------------------------
 	# Two original chimes. oasis_reward_open plays ONCE when the paused gift
 	# modal opens (like upgrade_unlock, a UI cue: it is not cut by
 	# stop_gameplay_sfx and shares nothing with the upgrade group, so the two
@@ -869,7 +869,7 @@ const SFX := {
 		],
 	},
 
-	# ---------------- Quicksand and areas (package 5) ----------------------
+	# ---------------- Quicksand and areas ---------------------------------
 	# Four original cues. quicksand_form plays ONCE when the surface quicksand
 	# appears (its 3 s forming warning starts), portal_channel once per channel
 	# start (throttled like the oasis drink), quicksand_sink when a travel is
@@ -1200,7 +1200,7 @@ const GAME_OVER_LEAD := [
 ]
 
 # ---------------------------------------------------------------------------
-# BOSS THEME "Colossus of the Dunes" (original composition, package 3)
+# BOSS THEME "Colossus of the Dunes" (original composition)
 # 28 bars of 4/4 at 175 BPM = exactly 38.4 s, looped seamlessly while a boss
 # lives. One step (a sixteenth note) lasts 60 / 175 / 4 s = exactly 1890
 # samples at 22.05 kHz (22050 x 60 / 700), so every note starts on a whole
@@ -1346,17 +1346,17 @@ const BOSS_SECTIONS := [
 # Background prefetch order: GameAudio renders these one after another at
 # startup, so the title (needed on the very first screen) gets the CPU first
 # and the arena loop is usually cached long before a run starts. The boss
-# loop (package 3) comes next: the first boss arrives after four or five
+# loop comes next: the first boss arrives after four or five
 # minutes of play, long after it is cached. The short game-over loop comes
 # last: it is only needed after a defeat, and if a run ends before it is
 # cached, play_music() simply starts it when ready.
-# Package 10 APPENDS the optional boss loop (&"thirsting_saint") last, so the
+# The optional boss loop (&"thirsting_saint") is APPENDED last, so the
 # prefetch order of every older cue is unchanged; it is only needed after a
 # deliberate rank-3 summon, long after the background renders finished.
 const MUSIC_CUES := [&"title", COMBAT_CUE, BOSS_CUE, GAME_OVER_CUE, &"cistern_depths", &"thirsting_saint"]
 
 # ---------------------------------------------------------------------------
-# CISTERN THEME "Cistern Depths" (original composition, package 5)
+# CISTERN THEME "Cistern Depths" (original composition)
 # 16 bars of 4/4. One step (a sixteenth) = 2940 samples = 0.1333 s at
 # 22.05 kHz (112.5 BPM), so the loop is exactly 16 x 16 x 2940 = 752,640
 # samples = 34.13 s and every note starts on a whole sample.
@@ -1414,7 +1414,7 @@ const CISTERN_DROPS := [6, 27, 45, 70, 93, 118, 141, 166, 187, 205, 230, 251]
 const CISTERN_DROP_NOTES := [93, 88, 96, 91, 89, 95, 92, 88, 94, 90, 96, 89]
 
 # ---------------------------------------------------------------------------
-# OPTIONAL BOSS THEME "Mirage Litany" (original composition, package 10)
+# OPTIONAL BOSS THEME "Mirage Litany" (original composition)
 # Plays only while the Thirsting Saint (the optional Insight boss) is alive;
 # the BossDirector requests it at the spawn and restores the area cue after
 # the fight through the same single music player as every other cue.

@@ -20,7 +20,7 @@ extends Resource
 # Duplicate walker.tres, change the values, then add it with a weight to a
 # stage in a MapDefinition (data/maps/*.tres). No script edit is required.
 #
-# PACKAGE 2: DIRECTOR, BEHAVIOR AND ATTACK MODULES
+# DIRECTOR, BEHAVIOR AND ATTACK MODULES
 # - spawn_cost / max_alive feed the points-budget SpawnDirector.
 # - scene selects an alternative enemy scene whose script EXTENDS enemy.gd
 #   (null = the shared scenes/enemy.tscn chaser). The Jackal uses this for
@@ -42,7 +42,7 @@ extends Resource
 # World units per second while chasing the player.
 @export var movement_speed: float = 2.0
 # Number of damage points before death; 1 means any hit kills. Damage is a
-# float since package 0, so 3 health can take 1.5 + 1.5 from upgraded hits.
+# float, so 3 health can take 1.5 + 1.5 from upgraded hits.
 @export var max_health: int = 1
 # Fraction of knockback ignored (0 = full push, 0.6 = keeps 40%). The
 # shipped Walker/Runner/Tank keep 0 so the existing saber push is unchanged.
@@ -55,14 +55,14 @@ extends Resource
 @export var color: Color = Color(0.85, 0.08, 0.07)
 
 @export_group("Rewards")
-# REWARDS (package 1). A real kill (the enemy's `defeated` signal) awards
+# REWARDS. A real kill (the enemy's `defeated` signal) awards
 # xp_reward experience immediately; no XP pickup has to be collected.
 # Stronger enemies give more: Walker 1, Runner 2, Tank 4. Removal for being
 # far away is not a kill and gives nothing.
 @export_range(0, 1000) var xp_reward: int = 1
 # Chance (0..1) that a kill drops a physical cure pickup where the enemy
-# fell. The rescue carrier ignores this and always drops one. Package 4
-# (cure economy) shipped values: Walker 0.15%, Runner 0.3%, Jackal 0.4%,
+# fell. The rescue carrier ignores this and always drops one. Shipped
+# cure-economy values: Walker 0.15%, Runner 0.3%, Jackal 0.4%,
 # Bloated 0.75%, Tank 1%, boss 100%. An ordinary (non-boss) roll is further
 # gated by CureEconomyRules (one success per 30 active seconds, at most 2
 # ordinary cures on the ground, none while the pouch is full); see

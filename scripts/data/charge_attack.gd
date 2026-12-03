@@ -3,7 +3,7 @@ extends Resource
 
 # ---------------------------------------------------------------------------
 # ChargeAttack: tuning for a telegraphed, COMMITTED directional sprint
-# (package 2; used by the Infected Jackal, reusable by a future boss).
+# (used by the Infected Jackal, reusable by a future boss).
 #
 # OWNERSHIP
 # Shared, read-only data referenced by EnemyDefinition.charge_attack. The

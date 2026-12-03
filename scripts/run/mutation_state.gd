@@ -79,7 +79,7 @@ func choose(id: StringName, interval: float, floor_interval: float) -> bool:
 
 
 func options(interval: float, floor_interval: float) -> Array:
-	# Package 11: titles/descriptions are SOURCE messages (resource text),
+	# Titles/descriptions are SOURCE messages (resource text),
 	# rendered in the current language by the menu; the description stays
 	# one catalog entry (its line break is part of the message).
 	var result: Array = []

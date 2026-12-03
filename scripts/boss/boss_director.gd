@@ -1,7 +1,7 @@
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# BossDirector: the ONE owner of boss events (package 3).
+# BossDirector: the ONE owner of boss events.
 #
 # WHO DOES WHAT
 #   BossSchedule (pure model)  WHEN an event starts; Survival requirement.
@@ -58,7 +58,7 @@ extends Node3D
 #   - one marker node, reused for every warning; no per-frame allocations;
 #   - music_history and spawn diagnostics are capped.
 #
-# AREAS (package 5)
+# AREAS (area travel)
 # This node survives area travel with its schedule, stage, RNG and pending
 # state untouched. Travel is impossible while an event is active (warning,
 # fight or relocation), so a boss is never despawned by a transfer. The
@@ -71,11 +71,11 @@ extends Node3D
 #     geometry: the charge lane ends at the wall instead of promising a path
 #     the body cannot run.
 #
-# OPTIONAL EVENTS (package 10: the Thirsting Saint)
+# OPTIONAL EVENTS (the Thirsting Saint)
 # This node is still the ONE exclusive boss-event owner. An optional,
 # player-summoned encounter is a second EVENT KIND of the very same
 # phase machine, not a second director:
-#   event_kind  REGULAR (scheduled, package 3) or OPTIONAL (summoned).
+#   event_kind  REGULAR (scheduled) or OPTIONAL (summoned).
 #   phase       the SAME IDLE / WARNING / ACTIVE for both kinds.
 # EXCLUSIVITY INVARIANT: at most one event of either kind exists, because
 # both start only from Phase.IDLE with no live boss, and a regular event
@@ -120,7 +120,7 @@ extends Node3D
 # ---------------------------------------------------------------------------
 
 signal boss_spawned(boss: Node3D)
-# Package 10: the optional encounter changed status (see OPTIONAL EVENTS).
+# The optional encounter changed status (see OPTIONAL EVENTS).
 signal optional_status_changed(status: int)
 
 enum Phase { IDLE, WARNING, ACTIVE }
@@ -141,14 +141,14 @@ const THIN_MIN_DISTANCE := 12.0
 
 @export var boss_definition: BossDefinition = preload("res://data/bosses/dune_abomination.tres")
 @export var rules: BossEventRules = preload("res://data/run/standard_boss_rules.tres")
-# Package 10: the boss an Insight summon calls (see OPTIONAL EVENTS).
+# The boss an Insight summon calls (see OPTIONAL EVENTS).
 @export var optional_definition: BossDefinition = preload("res://data/bosses/thirsting_saint.tres")
 
 var schedule: BossSchedule
 # Sanitized copy of boss_definition (the REGULAR boss; external callers such
 # as the cistern trial and debug filters read this, never the optional one).
 var boss: BossDefinition
-# Package 10 state (see OPTIONAL EVENTS).
+# Optional-encounter state (see OPTIONAL EVENTS).
 var optional_boss: BossDefinition
 var event_kind: EventKind = EventKind.REGULAR
 var optional_status: OptionalStatus = OptionalStatus.DORMANT
@@ -194,7 +194,7 @@ var _camera: Camera3D
 var _spawn_director: Node
 var _hazards: Node
 var _map_music_cue: StringName = &""
-# Package 5: empty rect = unbounded (see AREAS).
+# Empty rect = unbounded (see AREAS).
 var placement_bounds: Rect2 = Rect2()
 var _music_restore_pending := false
 var _boss_left_tree := false
@@ -220,7 +220,7 @@ func configure(player: Node3D, camera: Camera3D, spawn_director: Node, hazards: 
 	schedule = BossSchedule.new(rules, survival, survival_duration)
 	if seed_value != 0:
 		placement_rng.seed = seed_value * 104729 + 31
-		# Package 10: a SEPARATE stream, so a summon never shifts the regular
+		# A SEPARATE stream, so a summon never shifts the regular
 		# boss's arrival points in a seeded run.
 		optional_rng.seed = seed_value * 7727 + 911
 	else:
@@ -230,7 +230,7 @@ func configure(player: Node3D, camera: Camera3D, spawn_director: Node, hazards: 
 
 
 func set_area_context(map_music_cue: StringName, bounds: Rect2) -> void:
-	# Package 5 (see AREAS). Never touches the schedule, stage or RNG.
+	# See AREAS. Never touches the schedule, stage or RNG.
 	_map_music_cue = map_music_cue
 	placement_bounds = bounds
 	if _boss_valid() and current_boss.has_method("set_arena_bounds"):
@@ -268,7 +268,7 @@ func survival_requirement_met(elapsed: float) -> bool:
 
 
 func is_optional_event_active() -> bool:
-	# Package 10: an optional warning or fight is running right now.
+	# An optional warning or fight is running right now.
 	return event_kind == EventKind.OPTIONAL and phase != Phase.IDLE
 
 
@@ -370,7 +370,7 @@ func _begin_warning(seconds: float, relocation: bool) -> void:
 func _finish_warning(delta: float = 0.0) -> void:
 	var point := safe_emerge_point(warning_point)
 	if not is_fair_emerge_point(point):
-		# Package 5: a bounded room offered no inside point at least
+		# A bounded room offered no inside point at least
 		# min_emerge_distance away this frame (only possible in a malformed,
 		# tiny room). Never emerge closer: keep the warning and retry.
 		_spawn_failed(delta)
@@ -422,7 +422,7 @@ func _finish_warning(delta: float = 0.0) -> void:
 
 func _spawn_failed(delta: float) -> void:
 	# Every failed emergence/spawn attempt retries next frame. A REGULAR event
-	# keeps retrying (package 3 behaviour). An OPTIONAL one gives up after
+	# keeps retrying. An OPTIONAL one gives up after
 	# OPTIONAL_SPAWN_GIVE_UP_SECONDS of active play (broken data, impossible
 	# room): the summon must never block the regular schedule forever.
 	spawn_retries += 1
@@ -439,7 +439,7 @@ func _spawn_failed(delta: float) -> void:
 func optional_block_reason(elapsed: float) -> String:
 	# "" when an optional event may begin NOW (see OPTIONAL EVENTS); otherwise
 	# a short player-facing reason (shown on the disabled Summon card).
-	# Package 11: each reason is a COMPLETE source sentence, translated where
+	# Each reason is a COMPLETE source sentence, translated where
 	# it is displayed; it is never glued into another sentence.
 	if not accepting or schedule == null:
 		return LocText.mark("The run is over.")
@@ -579,7 +579,7 @@ func _abort_optional() -> void:
 func safe_emerge_point(point: Vector3) -> Vector3:
 	# The marked point, at the player's ground height, pushed out to at least
 	# min_emerge_distance from the player's CURRENT position (spawn safety).
-	# Package 10: distances come from the CURRENT event's definition.
+	# Distances come from the CURRENT event's definition (regular or optional).
 	if not is_instance_valid(_player):
 		return point
 	var definition := _def()
@@ -591,7 +591,7 @@ func safe_emerge_point(point: Vector3) -> Vector3:
 		offset = offset.normalized() * definition.min_emerge_distance
 	var result := Vector3(feet.x + offset.x, feet.y, feet.z + offset.z)
 	if AreaBounds.is_bounded(placement_bounds):
-		# Package 5: inside the walls (body radius + margin) AND still at
+		# Bounded area: inside the walls (body radius + margin) AND still at
 		# least min_emerge_distance from the player; if pushing out left the
 		# room, take the first inside point on that ring (always exists in a
 		# 96 x 72 m room), else the farthest inside point.
@@ -627,9 +627,9 @@ func is_fair_emerge_point(point: Vector3) -> bool:
 
 func _choose_point() -> Vector3:
 	# A fixed point arrival_distance from the player in a random direction.
-	# Package 5: in a bounded room the same single random angle is the start
-	# of a bounded ring search for a point inside the walls.
-	# Package 10: an optional FIRST arrival rises straight through the mirror
+	# In a bounded room the same single random angle is the start of a
+	# bounded ring search for a point inside the walls.
+	# An optional boss's FIRST arrival rises straight through the mirror
 	# (direction player -> anchor); optional relocations use a random angle.
 	# Optional events draw from optional_rng only (see OPTIONAL EVENTS).
 	var definition := _def()
@@ -677,7 +677,7 @@ func _on_relocation_requested(boss_node: Node3D) -> void:
 func on_boss_defeated(enemy: Node3D, elapsed: float) -> bool:
 	# Called by Arena._on_enemy_defeated for a node of group "bosses", inside
 	# the single kill path (XP already awarded there). Returns true if this
-	# was the current boss. Package 10: an OPTIONAL boss never reaches the
+	# was the current boss. An OPTIONAL boss never reaches the
 	# schedule; it only sets the optional status to VICTORY (the Arena then
 	# calls commit_optional_reward()).
 	# Only the real death pipeline can finish an event. A stale signal or a
@@ -708,7 +708,7 @@ func on_boss_defeated(enemy: Node3D, elapsed: float) -> bool:
 
 func _on_boss_lost() -> void:
 	# The boss left without a kill (only tests or a bug can cause this).
-	# Package 10: a lost OPTIONAL boss pays nothing, releases its reserved
+	# A lost OPTIONAL boss pays nothing, releases its reserved
 	# completion slot and never touches the schedule.
 	var optional := event_kind == EventKind.OPTIONAL
 	if optional:

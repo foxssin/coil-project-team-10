@@ -12,10 +12,10 @@ extends Resource
 # which the Arena creates fresh for every run. A harder "nightmare" variant
 # would simply be a second .tres with different numbers.
 #
-# WHAT THE NUMBERS MEAN (approved package 1 design, 30 November 2026)
+# WHAT THE NUMBERS MEAN (approved infection/cure design, 30 November 2026)
 # Infection
 #   The first accepted zombie hit no longer ends the run. It starts an
-#   infection countdown of infection_seconds; since package 2 every LATER
+#   infection countdown of infection_seconds; every LATER
 #   infection of the same run starts shorter (infection_reduction_per_episode,
 #   down to minimum_infection_seconds; see SHRINKING COUNTDOWN below).
 #   Every further accepted hit while
@@ -51,7 +51,7 @@ extends Resource
 @export_group("Infection")
 # Countdown started by the FIRST infection of a run (seconds of active play).
 @export var infection_seconds: float = 30.0
-# SHRINKING COUNTDOWN (package 2, user request): every infection that
+# SHRINKING COUNTDOWN (user request): every infection that
 # actually STARTS makes the next one shorter by this many seconds, down to
 # minimum_infection_seconds. Latest user balance: 30, 27, 24, 21, 18, 15,
 # 12, 9, 6, then 5 s for the 10th and every later infection. Only starts count
@@ -87,7 +87,7 @@ extends Resource
 # off-screen) is pulled towards the player to this distance, so every drop
 # lands inside the visible play area.
 @export var cure_drop_max_distance: float = 9.0
-# Rescue carrier health = Tank base health x this (finite). With the package 6
+# Rescue carrier health = Tank base health x this (finite). With the current
 # Tank balance (6 HP), the default 2.0 multiplier gives 12 HP before the
 # director's separately capped late-run health scaling.
 @export var rescue_health_multiplier: float = 2.0

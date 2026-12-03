@@ -9,7 +9,7 @@ extends Resource
 #   none    a visual trace; proximity records it, nothing is offered
 #   xp      a cache: one frozen XP grant per area (xp_fraction of the bar)
 #   level   a shrine: one bonus level with the normal upgrade choice
-#   summon  (package 10) an OPTIONAL ENCOUNTER: accepting does not award
+#   summon  an OPTIONAL ENCOUNTER: accepting does not award
 #           anything by itself. It records the activation, reserves one ledger
 #           slot for the completion, and asks the BossDirector to start the
 #           encounter. Only a genuine kill of that boss can pay its reward

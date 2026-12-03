@@ -2,7 +2,7 @@ class_name SpawnBudget
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# SpawnBudget: the pure MODEL behind the spawn director (package 2).
+# SpawnBudget: the pure MODEL behind the spawn director.
 #
 # WHY A SEPARATE MODEL
 # Everything that decides WHAT arrives and WHEN lives here, as plain data and
@@ -167,7 +167,7 @@ func advance(delta: float, elapsed: float, live_total: int, live_by_id: Dictiona
 	# picks to spawn NOW, each {"definition", "cost", "elite",
 	# "health_multiplier", "xp_reward"}. The caller (SpawnDirector) must
 	# spawn every returned pick or tell the model with refund().
-	# income_scale (package 3, default 1) multiplies ONLY the income of this
+	# income_scale (default 1) multiplies ONLY the income of this
 	# step: a boss event passes 0.45 so fewer adds arrive. The curves keep
 	# using the real elapsed time and the reserve cap is unchanged, so the
 	# end of the event can never release a stored burst.

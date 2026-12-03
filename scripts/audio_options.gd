@@ -1,7 +1,7 @@
 extends Control
 
 # ---------------------------------------------------------------------------
-# Options modal (Title and, since Package 11, the Pause menu).
+# Options modal, shared by the Title screen and the Pause menu.
 #
 # Values belong to the persistent autoloads: GameAudio (Music/SFX), GameLocale
 # (language) and GameInput (Controls submenu). This modal edits them live,
@@ -116,20 +116,24 @@ func _sfx_key_input(event: InputEvent) -> void:
 # -------------------------------------------------------------- language --
 
 func _fill_languages() -> void:
-	# Only REAL languages with a registered catalog are listed (the developer
-	# pseudo locale never appears). Item texts are each language's own name.
-	language_codes = PackedStringArray([GameLocale.AUTO])
-	for code in GameLocale.get_supported_locales():
-		language_codes.append(code)
+	# Real catalogs are selectable; planned languages remain visible TODOs.
+	# The developer pseudo locale never appears in this player-facing list.
+	language_codes = PackedStringArray()
 	language_selector.clear()
-	for code in language_codes:
-		language_selector.add_item(GameLocale.get_locale_display_name(code))
+	for row: Dictionary in GameLocale.get_language_choices():
+		language_codes.append(String(row.locale))
+		var index := language_selector.item_count
+		language_selector.add_item(String(row.label))
+		language_selector.set_item_disabled(index, not bool(row.enabled))
+		language_selector.set_item_tooltip(index, String(row.tooltip))
 	var current: String = GameLocale.choice
 	language_selector.select(maxi(0, language_codes.find(current)))
 
 
 func _on_language_selected(index: int) -> void:
 	if index < 0 or index >= language_codes.size():
+		return
+	if language_selector.is_item_disabled(index):
 		return
 	GameAudio.play_sfx(&"ui_select")
 	GameLocale.set_choice(language_codes[index])
@@ -146,9 +150,16 @@ func _cycle_language(event: InputEvent) -> void:
 	if step == 0:
 		return
 	language_selector.accept_event()
-	var next := wrapi(language_selector.selected + step, 0, language_selector.item_count)
-	language_selector.select(next)
-	_on_language_selected(next)
+	# D-pad/left-stick horizontal navigation cycles only available choices.
+	# Disabled TODO rows cannot trap focus, apply an unavailable language or
+	# be saved accidentally. Popup navigation also skips disabled items.
+	var next := language_selector.selected
+	for attempt in range(language_selector.item_count):
+		next = wrapi(next + step, 0, language_selector.item_count)
+		if not language_selector.is_item_disabled(next):
+			language_selector.select(next)
+			_on_language_selected(next)
+			break
 
 
 func _on_locale_changed(_locale: String) -> void:

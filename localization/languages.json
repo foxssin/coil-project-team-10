@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "languages": [
+    {
+      "locale": "en",
+      "name": "English"
+    },
+    {
+      "locale": "de",
+      "name": "German"
+    },
+    {
+      "locale": "pl",
+      "name": "Polish"
+    },
+    {
+      "locale": "fr",
+      "name": "French"
+    },
+    {
+      "locale": "es",
+      "name": "Spanish (Spain)"
+    },
+    {
+      "locale": "es_419",
+      "name": "Spanish (Latin America)"
+    },
+    {
+      "locale": "it",
+      "name": "Italian"
+    },
+    {
+      "locale": "pt_BR",
+      "name": "Portuguese (Brazil)"
+    },
+    {
+      "locale": "pt_PT",
+      "name": "Portuguese (Portugal)"
+    },
+    {
+      "locale": "ru",
+      "name": "Russian"
+    },
+    {
+      "locale": "uk",
+      "name": "Ukrainian"
+    },
+    {
+      "locale": "cs",
+      "name": "Czech"
+    },
+    {
+      "locale": "nl",
+      "name": "Dutch"
+    },
+    {
+      "locale": "tr",
+      "name": "Turkish"
+    },
+    {
+      "locale": "zh_CN",
+      "name": "Chinese (Simplified)"
+    },
+    {
+      "locale": "zh_TW",
+      "name": "Chinese (Traditional)"
+    },
+    {
+      "locale": "ja",
+      "name": "Japanese"
+    },
+    {
+      "locale": "ko",
+      "name": "Korean"
+    },
+    {
+      "locale": "ar",
+      "name": "Arabic"
+    }
+  ]
+}

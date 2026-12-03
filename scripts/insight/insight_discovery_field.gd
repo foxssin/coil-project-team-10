@@ -6,7 +6,7 @@ extends Node3D
 # is NOT stored here: RunState.insight is the authoritative claim ledger.
 # No site has collision/AI. Seeing a silhouette never creates a hidden enemy.
 #
-# Package 10 appends the Mirrored Oasis (data/insight/thirsting_saint.tres,
+# The Mirrored Oasis is appended last (data/insight/thirsting_saint.tres,
 # rank 3, surface only). It is a site like the others: a cosmetic pool with a
 # kneeling REFLECTION under the water. The reflection is a mesh, never an
 # enemy: the Thirsting Saint only exists after the player confirms the summon
@@ -15,8 +15,8 @@ extends Node3D
 # older sites unchanged (each site derives them from its own index/id).
 # The site hides itself through InsightVisibility once its activation id is
 # recorded, so a used mirror cannot be examined again on a return trip.
-# Package 11: the payload is a LocText descriptor (rendered by the HUD in the
-# current language), no longer a pre-built English string.
+# The notice payload is a LocText descriptor (rendered by the HUD in the
+# current language), never a pre-built English string.
 signal notice(message: Dictionary)
 
 const DEFINITIONS := [
@@ -111,7 +111,7 @@ func advance() -> void:
 		var distance := player.global_position.distance_to(gate.global_position)
 		var label := gate.get_node("Hint") as Label3D
 		label.visible = distance <= 8.0
-		# Package 11: translated name plus the LIVE interact prompt ([E],
+		# Translated name plus the LIVE interact prompt ([E],
 		# [A], [Cross] ...) instead of a hard-coded "[E]"; the block hint is
 		# a source message from Arena. Rendered every PLAYING frame, so a
 		# device or language change shows up immediately.
@@ -219,7 +219,7 @@ func _build_placeholder(parent: Node3D, kind: String) -> void:
 			orb.height = 0.48
 			_mesh(parent, orb, Vector3(0, 1.7, 0), Color(1, 0.85, 0.4, 0.75))
 		"mirror":
-			# Package 10: a still, sky-coloured pool ringed by pale stones, with
+			# A still, sky-coloured pool ringed by pale stones, with
 			# an UPSIDE-DOWN kneeling figure "under" the surface (the Saint's
 			# reflection). Purely cosmetic: no collision, area or script.
 			var pool := CylinderMesh.new()

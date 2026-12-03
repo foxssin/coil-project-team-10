@@ -2,7 +2,7 @@ extends Control
 
 # ---------------------------------------------------------------------------
 # Screen-edge arrow pointing at the cure the infected player should reach
-# (package 1): the rescue carrier, or a cure lying on the ground.
+# (the rescue carrier, or a cure lying on the ground).
 #
 # The arena decides WHAT to point at and projects it to screen coordinates
 # (Camera3D.unproject_position); RunHUD forwards that here. This Control only
@@ -15,7 +15,7 @@ extends Control
 # texture or font file is needed. mouse_filter is IGNORE (set in the HUD
 # scene): the arrow can never block aiming clicks.
 #
-# REUSE (package 3)
+# REUSE
 # RunHUD creates two more instances of this script for the boss (red
 # "BOSS") and the oasis (cyan "OASIS 14m"). Only the colour and tag text
 # differ; both default to the original cure arrow, so the scene's CureLocator
@@ -27,13 +27,13 @@ const ARROW_SIZE := 18.0
 const COLOR_RESCUE := Color(0.45, 1.0, 0.4)
 const COLOR_OUTLINE := Color(0.05, 0.1, 0.03, 0.9)
 
-# Arrow colour and tag text (package 3; defaults = the cure arrow).
+# Arrow colour and tag text (defaults = the cure arrow; see REUSE).
 var arrow_color: Color = COLOR_RESCUE
 var label_text: String = LocText.mark("+ CURE")
 
 
 func _notification(what: int) -> void:
-	# Package 11: redraw the tag in the new language.
+	# Redraw the tag in the new language.
 	if what == NOTIFICATION_TRANSLATION_CHANGED and target_active:
 		queue_redraw()
 
@@ -85,7 +85,7 @@ func _draw() -> void:
 	draw_polyline(outline, COLOR_OUTLINE, 2.0)
 	# A small "+ CURE" tag on the inner side of the arrow.
 	var font := ThemeDB.fallback_font
-	# Package 11: tags are source messages ("+ CURE", "BOSS") or text the HUD
+	# Tags are source messages ("+ CURE", "BOSS") or text the HUD
 	# already translated ("OASIS 14m"); tr() leaves translated text unchanged.
 	var text := tr(label_text)
 	var font_size := 14

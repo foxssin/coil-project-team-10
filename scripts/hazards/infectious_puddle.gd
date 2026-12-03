@@ -1,7 +1,7 @@
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# One temporary infectious ground hazard (package 2), e.g. the puddle a
+# One temporary infectious ground hazard, e.g. the puddle a
 # Bloated Zombie leaves when it dies.
 #
 # WHO DOES WHAT

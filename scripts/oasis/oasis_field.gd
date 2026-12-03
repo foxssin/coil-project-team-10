@@ -1,21 +1,21 @@
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# OasisField: the single owner of oases in the arena (package 3).
+# OasisField: the single owner of oases in the arena.
 #
 # WHO DOES WHAT
 #   OasisModel (pure)   opportunities, chance, lifetime, cooldown, channel.
 #   OasisField (this)   placement, the one site node, its visuals, the
 #                       appear/channel/dry sounds, HUD/locator queries.
-#   Arena               the ONLY place an oasis changes the run. Since
-#                       package 4 a completed channel opens the paused
+#   Arena               the ONLY place an oasis changes the run. A
+#                       completed channel opens the paused
 #                       reward choice (Flow.OASIS, OasisRewardModel); once a
 #                       VALID reward of ANY kind was claimed the arena calls
 #                       resolve_reward(true) and the site dries up. The
 #                       field never learns WHICH reward was taken: it does
 #                       not need a faked RunState code for XP or a blessing.
 #                       (resolve_completion(RunState code) is kept as a thin
-#                       wrapper for package 3 callers.)
+#                       wrapper for callers of the older cure-only API.)
 #
 # ARENA CONTRACT (all calls only while the run is PLAYING)
 #   _process         advance(delta, elapsed)       spawn rolls, lifetime, visuals
@@ -53,7 +53,7 @@ var model: OasisModel
 var site: Node3D = null
 var placement_rng := RandomNumberGenerator.new()
 var accepting := true
-# AREA PRESENCE (package 5). False while the player is in an area where
+# AREA PRESENCE (area travel). False while the player is in an area where
 # oases are not allowed (AreaDefinition.oasis_allowed, the cistern):
 #   - no new opportunity rolls and no eligible time there (OasisModel);
 #   - an existing site (and a drying one) is HIDDEN and inert: not active
@@ -88,7 +88,7 @@ func is_active() -> bool:
 
 
 func set_area_presence(value: bool) -> void:
-	# Package 5 (see AREA PRESENCE). Visibility of every site node follows.
+	# See AREA PRESENCE. Visibility of every site node follows.
 	present = value
 	for child in get_children():
 		(child as Node3D).visible = value
@@ -164,7 +164,7 @@ func advance_channel(delta: float, can_benefit: bool) -> StringName:
 
 
 func resolve_reward(claimed: bool) -> bool:
-	# Package 4: the arena reports the end of a completed channel.
+	# The arena reports the end of a completed channel.
 	#   claimed = true   ONE valid reward (drink, supplies or blessing) was
 	#                    applied: the oasis is used up and dries.
 	#   claimed = false  nothing was applied: the oasis stays, progress 0.
@@ -189,7 +189,7 @@ func resolve_reward(claimed: bool) -> bool:
 
 
 func resolve_completion(result: StringName) -> bool:
-	# Package 3 wrapper (RunState.collect_cure() codes): healed or stored
+	# Legacy cure-only wrapper (RunState.collect_cure() codes): healed or stored
 	# means "a reward was claimed". Kept for backward compatibility.
 	var used := resolve_reward(result == RunState.PICKUP_HEALED or result == RunState.PICKUP_STORED)
 	last_completion = result
@@ -248,7 +248,7 @@ func _dry_current(after_use: bool) -> void:
 	# A used oasis is announced by the arena's oasis_heal chime; only an
 	# untouched one that runs out gets the falling "dried up" hiss (and only
 	# where the player can see it: a hidden oasis of another area dries up
-	# silently, package 5).
+	# silently).
 	if not after_use and present:
 		GameAudio.play_sfx(&"oasis_dry")
 

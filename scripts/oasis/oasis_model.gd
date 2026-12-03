@@ -2,7 +2,7 @@ class_name OasisModel
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# OasisModel: the pure MODEL behind the oasis (package 3).
+# OasisModel: the pure MODEL behind the oasis.
 #
 # WHY A SEPARATE MODEL
 # Spawn opportunities, the lifetime, the cooldown and the channel progress
@@ -32,8 +32,8 @@ extends RefCounted
 #                                          complete_used() or
 #                                          complete_rejected().
 #
-# PACKAGE 4: REWARD CHOICE PENDING
-# Since package 4 a completed channel opens the paused oasis reward modal
+# REWARD CHOICE PENDING
+# A completed channel opens the paused oasis reward modal
 # (arena Flow.OASIS) instead of applying a cure at once. Between
 # EVENT_CHANNEL_COMPLETE and the arena's answer, awaiting_choice is true:
 # advance_channel() then reports nothing (no second completion, no reset),
@@ -69,7 +69,7 @@ var lifetime_remaining: float = 0.0
 var channel_progress: float = 0.0
 # True after EVENT_APPEAR was returned until appear()/decline_appear().
 var appear_pending := false
-# Package 4: true between EVENT_CHANNEL_COMPLETE and complete_used() /
+# True between EVENT_CHANNEL_COMPLETE and complete_used() /
 # complete_rejected() (see REWARD CHOICE PENDING).
 var awaiting_choice := false
 
@@ -112,7 +112,7 @@ func advance(delta: float, elapsed: float, rolls_allowed: bool = true) -> String
 	# One frame of ACTIVE play (Arena._process while PLAYING). Returns
 	# EVENT_APPEAR (the field must call appear() or decline_appear()),
 	# EVENT_EXPIRED or EVENT_NONE. A long frame performs at most one roll.
-	# Package 5: rolls_allowed = false (an area without oases, the cistern)
+	# rolls_allowed = false (an area without oases, the cistern)
 	# stops IDLE eligibility from accumulating and rolling there, while an
 	# ACTIVE oasis keeps losing lifetime and a COOLDOWN keeps running: time
 	# passes everywhere, new oases only appear where they are allowed.
@@ -204,8 +204,8 @@ func interrupt() -> bool:
 
 
 func complete_used() -> void:
-	# The Arena applied ONE reward (package 4: drink, supplies or blessing;
-	# package 3: healed or stored a cure): one use only.
+	# The Arena applied ONE reward (drink, supplies or blessing; through the
+	# legacy cure-only path: healed or stored a cure): one use only.
 	awaiting_choice = false
 	if state != State.ACTIVE:
 		return

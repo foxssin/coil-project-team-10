@@ -2,7 +2,7 @@ extends Node
 
 # ---------------------------------------------------------------------------
 # GameInput (autoload, see project.godot): the narrowly scoped owner of
-# PLAYER INPUT PRESENTATION AND PREFERENCES (Package 11). It owns:
+# PLAYER INPUT PRESENTATION AND PREFERENCES. It owns:
 #   1. the DEVICE-MODE state machine (keyboard/mouse vs controller) that
 #      decides which button prompts are shown and which pad is "active";
 #   2. the runtime InputMap: project-defined events + the player's custom
@@ -117,7 +117,11 @@ var device_switches: int = 0
 var consumed_switch_events: int = 0
 var suppressions: int = 0
 var rumble_requests: int = 0
+var rumble_stops: int = 0
+var last_rumble_strength: float = 0.0
 var save_count: int = 0
+# Every save_settings() call, including calls refused by a debug lease.
+var save_requests: int = 0
 var settings_loaded := false
 
 var _project_events: Dictionary = {}    # action -> Array of InputEvent copies
@@ -205,8 +209,14 @@ func get_mode_name() -> String:
 # ------------------------------------------------------------- raw input --
 
 func _input(event: InputEvent) -> void:
+	observe_input(event)
+
+
+func observe_input(event: InputEvent) -> void:
 	# _input runs BEFORE GUI handling and _unhandled_input, so the mode and
 	# InputMap are already correct when menus and gameplay see this event.
+	# An overlay that consumes raw input earlier in tree dispatch must call
+	# this boundary first: consumed events never reach this autoload's _input.
 	if event is InputEventJoypadButton:
 		var button := event as InputEventJoypadButton
 		if button.pressed:
@@ -325,7 +335,7 @@ func is_stick_aim() -> bool:
 
 func get_move_vector() -> Vector2:
 	# Radial deadzone from the settings; keyboard keys report full strength,
-	# so WASD/arrow movement is exactly what it was before Package 11.
+	# so WASD/arrow movement is unaffected by the stick deadzone.
 	return Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back",
 		settings.move_deadzone)
 
@@ -372,20 +382,29 @@ func is_confirm_or_attack_held() -> bool:
 # =============================================================== rumble ==
 
 func rumble(weak: float, strong: float, duration: float) -> void:
-	# Optional feedback, scaled by the player's setting (0 = off). Only the
-	# active pad rumbles; keyboard/mouse play never sends vibration.
-	if device_mode != DeviceMode.CONTROLLER or active_device < 0 or settings.rumble <= 0.0:
+	# Optional feedback, scaled by the player's intensity level; nothing is
+	# sent while rumble is disabled. Only the active pad rumbles;
+	# keyboard/mouse play never sends vibration.
+	var strength := get_rumble_strength()
+	if device_mode != DeviceMode.CONTROLLER or active_device < 0 or strength <= 0.0:
 		return
 	if not is_finite(weak) or not is_finite(strong) or not is_finite(duration):
 		return
 	rumble_requests += 1
-	Input.start_joy_vibration(active_device, clampf(weak * settings.rumble, 0.0, 1.0),
-		clampf(strong * settings.rumble, 0.0, 1.0), clampf(duration, 0.0, 2.0))
+	last_rumble_strength = strength
+	Input.start_joy_vibration(active_device, clampf(weak * strength, 0.0, 1.0),
+		clampf(strong * strength, 0.0, 1.0), clampf(duration, 0.0, 2.0))
 
 
 func stop_rumble() -> void:
+	rumble_stops += 1
 	for device in Input.get_connected_joypads():
 		Input.stop_joy_vibration(device)
+
+
+func get_rumble_strength() -> float:
+	# 0 while disabled, otherwise the factor of the remembered level.
+	return settings.rumble_strength()
 
 
 # ============================================================== prompts ==
@@ -729,6 +748,9 @@ func set_prompt_family(family: StringName) -> void:
 		_apply_settings_change()
 
 
+# Advanced stick tuning. The Controls menu no longer shows these values;
+# the setters remain for validation, debugging and future tooling, and the
+# values persist through InputSettings with the same safe ranges.
 func set_move_deadzone(value: float) -> void:
 	settings.move_deadzone = InputSettings.clamp_deadzone(value)
 	settings_changed.emit()
@@ -744,11 +766,40 @@ func set_aim_response(value: float) -> void:
 	settings_changed.emit()
 
 
-func set_rumble(value: float) -> void:
-	settings.rumble = clampf(value, 0.0, 1.0) if is_finite(value) else InputSettings.DEFAULT_RUMBLE
-	if settings.rumble <= 0.0:
+func set_rumble_enabled(enabled: bool) -> void:
+	# The remembered level is never touched. Disabling stops any vibration
+	# that is still running at once.
+	if enabled == settings.rumble_enabled:
+		return
+	settings.rumble_enabled = enabled
+	if not enabled:
 		stop_rumble()
 	settings_changed.emit()
+
+
+func set_rumble_level(level: int) -> bool:
+	# InputSettings.RumbleLevel; invalid levels are refused. Changing the
+	# level while rumble is disabled only updates the remembered choice.
+	if not InputSettings.is_valid_rumble_level(level):
+		return false
+	if level != settings.rumble_level:
+		settings.rumble_level = level
+		settings_changed.emit()
+	return true
+
+
+func set_rumble(value: float) -> void:
+	# Legacy single-strength API (version 1 slider semantics): 0 disables and
+	# keeps the remembered level, a positive value enables the nearest level.
+	# Non-finite values are ignored.
+	var was_enabled := settings.rumble_enabled
+	var previous_level := settings.rumble_level
+	if not settings.apply_legacy_strength(value):
+		return
+	if was_enabled and not settings.rumble_enabled:
+		stop_rumble()
+	if was_enabled != settings.rumble_enabled or previous_level != settings.rumble_level:
+		settings_changed.emit()
 
 
 func set_confirm_button(value: StringName) -> void:
@@ -758,7 +809,10 @@ func set_confirm_button(value: StringName) -> void:
 
 
 func reset_settings() -> void:
+	var was_enabled := settings.rumble_enabled
 	settings.reset_to_defaults()
+	if was_enabled and not settings.rumble_enabled:
+		stop_rumble()
 	_apply_settings_change()
 
 
@@ -770,6 +824,7 @@ func _apply_settings_change() -> void:
 
 func save_settings() -> bool:
 	# Called when the Controls menu closes. Blocked by a developer lease.
+	save_requests += 1
 	if _debug_leases > 0:
 		return false
 	var error := settings.save_to(SETTINGS_PATH)
@@ -795,6 +850,8 @@ func end_debug_lease() -> void:
 	if _debug_leases == 0 and _lease_snapshot != null:
 		settings = _lease_snapshot
 		_lease_snapshot = null
+		if not settings.rumble_enabled:
+			stop_rumble()
 		_apply_settings_change()
 
 
@@ -808,7 +865,8 @@ func snapshot() -> Dictionary:
 		"mode": get_mode_name(), "active_device": active_device, "aim_source": get_aim_source(),
 		"family": get_prompt_family(), "family_setting": settings.prompt_family,
 		"move_deadzone": settings.move_deadzone, "aim_deadzone": settings.aim_deadzone,
-		"aim_response": settings.aim_response, "rumble": settings.rumble,
+		"aim_response": settings.aim_response, "rumble_enabled": settings.rumble_enabled,
+		"rumble_intensity": settings.get_rumble_level_id(), "rumble": settings.rumble_strength(),
 		"confirm_button": settings.confirm_button, "suppressed": _suppressed.keys(),
 		"rebuilds": input_map_rebuilds, "switches": device_switches,
 		"rejected_transitions": rejected_mode_transitions,

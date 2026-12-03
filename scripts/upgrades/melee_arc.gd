@@ -3,7 +3,7 @@ extends RefCounted
 
 # ---------------------------------------------------------------------------
 # MeleeArc: the ONE definition of "is this target inside a melee swing?"
-# (Package 11, extracted unchanged from arena.gd _perform_melee).
+# (extracted unchanged from arena.gd _perform_melee).
 #
 # A swing is a horizontal circular SECTOR around the attacker's centre:
 #   - distance is measured on the XZ plane from the attacker's centre to the

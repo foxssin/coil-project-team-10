@@ -2,7 +2,8 @@ class_name InputSettings
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# InputSettings: plain, validated player input preferences (Package 11).
+# InputSettings: plain, validated player input preferences (prompt family,
+# menu confirm button, rumble, advanced stick tuning and custom bindings).
 #
 # OWNERSHIP
 # GameInput (scripts/input/input_service.gd) owns ONE live instance and is
@@ -11,9 +12,12 @@ extends RefCounted
 # InputMap, a node or the disk except load_from()/save_to().
 #
 # FILE FORMAT (ConfigFile, separate from audio, language and run data)
-#   [meta]     version = 1
-#   [input]    prompt_family, move_deadzone, aim_deadzone, aim_response,
-#              rumble, confirm_button
+#   [meta]     version = 2
+#   [input]    prompt_family, confirm_button,
+#              rumble_enabled (bool), rumble_intensity ("low" | "medium" |
+#              "high" | "maximum"),
+#              move_deadzone, aim_deadzone, aim_response   (advanced values;
+#              validated and kept, but not shown in the Controls menu)
 #   [bindings] <action>_key = {"type": "key"|"mouse", ...}
 #              <action>_pad = {"type": "button"|"axis", ...}
 # Every value is type- and range-checked on load. A missing, malformed or
@@ -21,6 +25,26 @@ extends RefCounted
 # entry. A binding that duplicates another action's binding in the same slot
 # is dropped (that action keeps its default) so no file can leave two
 # gameplay actions on one key or an action unreachable.
+#
+# RUMBLE
+# Two independent values: an on/off switch and a remembered intensity level.
+# Turning rumble off never forgets the level, so turning it on again restores
+# the previous choice. The effective strength sent to the controller is
+# RUMBLE_FACTORS[level] while enabled and 0 while disabled. Players only ever
+# see the level NAMES, never the numeric factors.
+#
+# MIGRATION FROM VERSION 1
+# Version 1 stored one float `rumble` in 0..1 (0 = off), edited by a slider.
+#   - a finite value <= 0           -> disabled, level HIGH remembered
+#   - a finite value > 0 (clamped)  -> enabled, nearest level
+#   - a missing value               -> defaults (enabled, HIGH)
+#   - a non-numeric/non-finite value-> defaults, counted as rejected
+# Nearest level uses the midpoints between the factors as thresholds:
+#   < 0.375 LOW, < 0.625 MEDIUM, < 0.875 HIGH, otherwise MAXIMUM.
+# An exact midpoint therefore resolves to the STRONGER level (deterministic
+# tie rule). The old default 0.7 becomes HIGH. All other v1 keys (prompts,
+# confirm button, advanced values, bindings) keep their meaning. A migrated
+# file is rewritten as version 2 the next time the Controls menu closes.
 #
 # BINDING DESCRIPTORS (device-agnostic; GameInput adds the active device)
 #   key    {"type": "key", "physical": <Key>}        physical position (layout
@@ -31,7 +55,8 @@ extends RefCounted
 # An empty Dictionary means "no custom binding: use the project default".
 # ---------------------------------------------------------------------------
 
-const VERSION := 1
+const VERSION := 2
+const LEGACY_VERSION := 1
 
 # Prompt families. AUTO derives the family from the active controller.
 const FAMILY_AUTO := &"auto"
@@ -49,12 +74,19 @@ const FAMILIES: Array[StringName] = [FAMILY_AUTO, FAMILY_XBOX, FAMILY_PLAYSTATIO
 const CONFIRM_SOUTH := &"south"
 const CONFIRM_EAST := &"east"
 
-# Defaults. Deadzones are RADIAL (whole stick), 0..0.9.
+# Rumble intensity levels (see RUMBLE). The numeric enum values are the
+# indices into RUMBLE_LEVEL_IDS / RUMBLE_FACTORS; the file stores the IDs.
+enum RumbleLevel { LOW, MEDIUM, HIGH, MAXIMUM }
+const RUMBLE_LEVEL_IDS: Array[StringName] = [&"low", &"medium", &"high", &"maximum"]
+const RUMBLE_FACTORS: Array[float] = [0.25, 0.5, 0.75, 1.0]
+const DEFAULT_RUMBLE_ENABLED := true
+const DEFAULT_RUMBLE_LEVEL := RumbleLevel.HIGH
+
+# Advanced stick tuning (no menu). Deadzones are RADIAL (whole stick).
 const DEFAULT_MOVE_DEADZONE := 0.2
 const DEFAULT_AIM_DEADZONE := 0.25
 # 0 = instant aim, 1 = heavily smoothed turning (see Player stick aim).
 const DEFAULT_AIM_RESPONSE := 0.0
-const DEFAULT_RUMBLE := 0.7
 const MIN_DEADZONE := 0.05
 const MAX_DEADZONE := 0.9
 
@@ -72,13 +104,25 @@ var prompt_family: StringName = FAMILY_AUTO
 var move_deadzone: float = DEFAULT_MOVE_DEADZONE
 var aim_deadzone: float = DEFAULT_AIM_DEADZONE
 var aim_response: float = DEFAULT_AIM_RESPONSE
-var rumble: float = DEFAULT_RUMBLE
+var rumble_enabled: bool = DEFAULT_RUMBLE_ENABLED
+var rumble_level: int = DEFAULT_RUMBLE_LEVEL
 var confirm_button: StringName = CONFIRM_SOUTH
 # action -> descriptor (see BINDING DESCRIPTORS); absent = project default.
 var key_bindings: Dictionary = {}
 var pad_bindings: Dictionary = {}
 # Entries rejected while loading (diagnostics for tests and logs).
 var rejected_entries: int = 0
+# Version of the file read by the last successful load_from() (0 = none).
+var loaded_version: int = 0
+
+# Legacy single-value view of rumble (version 1 API): reading returns the
+# effective strength; writing maps a 0..1 strength onto the switch and the
+# nearest level (see MIGRATION FROM VERSION 1).
+var rumble: float:
+	get:
+		return rumble_strength()
+	set(value):
+		apply_legacy_strength(value)
 
 
 func duplicate_settings() -> InputSettings:
@@ -87,7 +131,8 @@ func duplicate_settings() -> InputSettings:
 	copy.move_deadzone = move_deadzone
 	copy.aim_deadzone = aim_deadzone
 	copy.aim_response = aim_response
-	copy.rumble = rumble
+	copy.rumble_enabled = rumble_enabled
+	copy.rumble_level = rumble_level
 	copy.confirm_button = confirm_button
 	copy.key_bindings = key_bindings.duplicate(true)
 	copy.pad_bindings = pad_bindings.duplicate(true)
@@ -99,10 +144,62 @@ func reset_to_defaults() -> void:
 	move_deadzone = DEFAULT_MOVE_DEADZONE
 	aim_deadzone = DEFAULT_AIM_DEADZONE
 	aim_response = DEFAULT_AIM_RESPONSE
-	rumble = DEFAULT_RUMBLE
+	rumble_enabled = DEFAULT_RUMBLE_ENABLED
+	rumble_level = DEFAULT_RUMBLE_LEVEL
 	confirm_button = CONFIRM_SOUTH
 	key_bindings.clear()
 	pad_bindings.clear()
+
+
+# ----------------------------------------------------------------- rumble --
+
+func rumble_strength() -> float:
+	# The factor applied to every vibration request (0 when disabled).
+	return rumble_factor(rumble_level) if rumble_enabled else 0.0
+
+
+func get_rumble_level_id() -> StringName:
+	return RUMBLE_LEVEL_IDS[clampi(rumble_level, 0, RUMBLE_LEVEL_IDS.size() - 1)]
+
+
+func apply_legacy_strength(value: float) -> bool:
+	# Maps a version 1 strength. Returns false (and changes nothing) for a
+	# non-finite value. Disabling keeps the remembered level.
+	if not is_finite(value):
+		return false
+	var clamped := clampf(value, 0.0, 1.0)
+	if clamped <= 0.0:
+		rumble_enabled = false
+	else:
+		rumble_enabled = true
+		rumble_level = level_for_strength(clamped)
+	return true
+
+
+static func is_valid_rumble_level(level: int) -> bool:
+	return level >= 0 and level < RUMBLE_FACTORS.size()
+
+
+static func rumble_factor(level: int) -> float:
+	return RUMBLE_FACTORS[clampi(level, 0, RUMBLE_FACTORS.size() - 1)]
+
+
+static func level_for_strength(value: float) -> int:
+	# Nearest level for a positive strength; exact midpoints go UP.
+	if value < 0.375:
+		return RumbleLevel.LOW
+	if value < 0.625:
+		return RumbleLevel.MEDIUM
+	if value < 0.875:
+		return RumbleLevel.HIGH
+	return RumbleLevel.MAXIMUM
+
+
+static func level_from_id(id: Variant) -> int:
+	# -1 for anything that is not exactly one of RUMBLE_LEVEL_IDS.
+	if not (id is String or id is StringName):
+		return -1
+	return RUMBLE_LEVEL_IDS.find(StringName(id))
 
 
 # ------------------------------------------------------------- validation --
@@ -189,13 +286,16 @@ func load_from(path: String) -> bool:
 	# rejected). Defaults stay in place for anything missing or invalid.
 	reset_to_defaults()
 	rejected_entries = 0
+	loaded_version = 0
 	var config := ConfigFile.new()
 	if config.load(path) != OK:
 		return false
 	var version: Variant = config.get_value("meta", "version", 0)
-	if not (version is int) or int(version) < 1 or int(version) > VERSION:
+	if not (version is int) or int(version) < LEGACY_VERSION or int(version) > VERSION:
+		# Unknown (for example a newer build's) format: keep every default.
 		rejected_entries += 1
 		return false
+	loaded_version = int(version)
 	var family: Variant = config.get_value("input", "prompt_family", String(FAMILY_AUTO))
 	if family is String and FAMILIES.has(StringName(family)):
 		prompt_family = StringName(family)
@@ -204,7 +304,10 @@ func load_from(path: String) -> bool:
 	move_deadzone = _read_float(config, "move_deadzone", DEFAULT_MOVE_DEADZONE, MIN_DEADZONE, MAX_DEADZONE)
 	aim_deadzone = _read_float(config, "aim_deadzone", DEFAULT_AIM_DEADZONE, MIN_DEADZONE, MAX_DEADZONE)
 	aim_response = _read_float(config, "aim_response", DEFAULT_AIM_RESPONSE, 0.0, 1.0)
-	rumble = _read_float(config, "rumble", DEFAULT_RUMBLE, 0.0, 1.0)
+	if loaded_version == LEGACY_VERSION:
+		_load_legacy_rumble(config)
+	else:
+		_load_rumble(config)
 	var confirm: Variant = config.get_value("input", "confirm_button", String(CONFIRM_SOUTH))
 	if confirm is String and (StringName(confirm) == CONFIRM_SOUTH or StringName(confirm) == CONFIRM_EAST):
 		confirm_button = StringName(confirm)
@@ -216,19 +319,46 @@ func load_from(path: String) -> bool:
 
 
 func save_to(path: String) -> Error:
+	# Always writes the current VERSION; the legacy `rumble` key is not kept.
 	var config := ConfigFile.new()
 	config.set_value("meta", "version", VERSION)
 	config.set_value("input", "prompt_family", String(prompt_family))
+	config.set_value("input", "confirm_button", String(confirm_button))
+	config.set_value("input", "rumble_enabled", rumble_enabled)
+	config.set_value("input", "rumble_intensity", String(get_rumble_level_id()))
 	config.set_value("input", "move_deadzone", move_deadzone)
 	config.set_value("input", "aim_deadzone", aim_deadzone)
 	config.set_value("input", "aim_response", aim_response)
-	config.set_value("input", "rumble", rumble)
-	config.set_value("input", "confirm_button", String(confirm_button))
 	for action: StringName in key_bindings:
 		config.set_value("bindings", "%s_key" % action, key_bindings[action])
 	for action: StringName in pad_bindings:
 		config.set_value("bindings", "%s_pad" % action, pad_bindings[action])
 	return config.save(path)
+
+
+func _load_rumble(config: ConfigFile) -> void:
+	# Version 2: the switch and the level are validated independently.
+	if config.has_section_key("input", "rumble_enabled"):
+		var enabled: Variant = config.get_value("input", "rumble_enabled")
+		if enabled is bool:
+			rumble_enabled = bool(enabled)
+		else:
+			rejected_entries += 1
+	if config.has_section_key("input", "rumble_intensity"):
+		var level := level_from_id(config.get_value("input", "rumble_intensity"))
+		if level >= 0:
+			rumble_level = level
+		else:
+			rejected_entries += 1
+
+
+func _load_legacy_rumble(config: ConfigFile) -> void:
+	# Version 1 (see MIGRATION FROM VERSION 1).
+	if not config.has_section_key("input", "rumble"):
+		return
+	var raw: Variant = config.get_value("input", "rumble")
+	if not ((raw is float or raw is int) and apply_legacy_strength(float(raw))):
+		rejected_entries += 1
 
 
 func _read_float(config: ConfigFile, key: String, fallback: float, low: float, high: float) -> float:

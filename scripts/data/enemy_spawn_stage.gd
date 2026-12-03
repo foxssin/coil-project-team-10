@@ -43,7 +43,7 @@ func choose(roll: float) -> EnemyDefinition:
 
 
 func choose_filtered(roll: float, cost_bias: float = 0.0, excluded: Dictionary = {}) -> EnemyDefinition:
-	# Package 2 (SpawnDirector) variant of choose():
+	# SpawnDirector variant of choose():
 	#   cost_bias  every weight is multiplied by spawn_cost ^ cost_bias. 0.0
 	#              gives exactly the stage weights; 1.0 makes a 5-point enemy
 	#              five times as likely as its weight alone (late-run shift

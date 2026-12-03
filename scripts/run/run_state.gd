@@ -46,7 +46,7 @@ extends RefCounted
 #     picked up while infected heals instead of being stored)
 #   - once expired, nothing changes any more (terminal, like RESULT)
 #   - level >= 1, 0 <= xp < xp_required(level), pending_level_ups >= 0
-#   - package 2: once an infection has started, minimum_infection_seconds <=
+#   - once an infection has started, minimum_infection_seconds <=
 #     infection_duration <= infection_seconds, and while infected
 #     0 <= infection_remaining <= infection_duration (SHRINKING COUNTDOWN)
 # ---------------------------------------------------------------------------
@@ -89,7 +89,7 @@ const LEVEL_CURVE_CAP := 10000
 const MAX_LEVELS_PER_GRANT := 10000
 # Remaining time at or below this counts as zero (float safety).
 const TIME_EPSILON := 0.0001
-# Package 5: upper bound of grant_arrival_protection().
+# Upper bound of grant_arrival_protection() (area travel).
 const MAX_ARRIVAL_PROTECTION := 5.0
 
 var rules: RunRules
@@ -108,7 +108,7 @@ var immunity_remaining: float = 0.0
 var expired := false
 # Counts infections that actually started (a hit cured instantly by a
 # carried cure does not start one). Identifies the current "episode", and
-# since package 2 it is also THE counter behind the shrinking countdown
+# it is also THE counter behind the shrinking countdown
 # (episode_duration()): healing never lowers it, only a new run does.
 var infection_episode: int = 0
 # The countdown length the CURRENT (or last) infection started with, e.g.
@@ -185,7 +185,7 @@ func get_infection_ratio() -> float:
 
 
 # ------------------------------------------------------- shrinking countdown --
-# Package 2 (user request): the more often a run actually becomes infected,
+# User request: the more often a run actually becomes infected,
 # the shorter each new countdown is:
 #   duration(n) = max(minimum_infection_seconds,
 #                     infection_seconds - infection_reduction_per_episode x (n - 1))
@@ -309,7 +309,7 @@ func collect_cure() -> StringName:
 
 
 func grant_arrival_protection(seconds: float) -> float:
-	# Package 5 (area travel): contact protection after arriving in another
+	# Area travel: contact protection after arriving in another
 	# area, as immunity_remaining = max(existing, seconds). It NEVER cures,
 	# never touches the infection countdown, the episode or the cures, and
 	# never shortens a longer running immunity. Clamped to 0..5 s; ignored
@@ -434,7 +434,7 @@ func restore_snapshot(data: Dictionary) -> bool:
 	# Restores a snapshot made by to_snapshot(). Returns false (and changes
 	# nothing) for an unsupported version. Out-of-range values are CLAMPED to
 	# the rules of THIS state, so a snapshot can never break the invariants.
-	# Version 1 snapshots (package 1) carry no infection_duration; it is then
+	# Version 1 snapshots carry no infection_duration; it is then
 	# derived from the episode count, exactly as register_hit() would have.
 	var version := int(data.get("version", -1))
 	if version < OLDEST_SUPPORTED_SNAPSHOT or version > SNAPSHOT_VERSION:

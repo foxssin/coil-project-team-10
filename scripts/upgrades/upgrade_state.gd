@@ -11,7 +11,7 @@ extends RefCounted
 # ranks can never leak into the next run. Nothing here touches nodes, audio
 # or the SceneTree, which keeps it easy to test headlessly.
 #
-# THE RULES (approved roadmap, package 0)
+# THE RULES (approved upgrade design)
 # A card is ELIGIBLE when all of these hold (check_rank_up() returns &""):
 #   - the ID exists in this character's pool ("unknown" / "not_in_pool");
 #   - its rank is below max_rank, unless it is uncapped Mastery ("maxed");
@@ -293,7 +293,7 @@ func apply(id: StringName) -> bool:
 
 func describe_rank(id: StringName) -> String:
 	# Card badge: "[2/5]" for finite cards, "[rank 3]" style for uncapped.
-	# Package 11: rendered in the current language at display time.
+	# Rendered in the current language at display time.
 	var definition := get_definition(id)
 	if definition == null:
 		return ""

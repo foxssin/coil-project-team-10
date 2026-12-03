@@ -2,7 +2,7 @@ class_name CureEconomyRules
 extends Resource
 
 # ---------------------------------------------------------------------------
-# CureEconomyRules: the package 4 limits on ORDINARY random cure drops.
+# CureEconomyRules: the cure-economy limits on ORDINARY random cure drops.
 #
 # OWNERSHIP
 # One shared, read-only file (data/run/standard_cure_economy_rules.tres) is
@@ -11,7 +11,7 @@ extends Resource
 # cure_economy_model.gd) works on a sanitized COPY and owns the mutable
 # per-run cooldown and statistics.
 #
-# WHAT THE NUMBERS MEAN (approved package 4 design)
+# WHAT THE NUMBERS MEAN (approved cure-economy design)
 # The per-enemy chance stays on EnemyDefinition.cure_drop_chance (Walker
 # 0.15%, Runner 0.3%, Jackal 0.4%, Bloated 0.75%, Tank 1%, boss 100%). Before
 # an ORDINARY kill may even roll that chance, four gates must be open, in

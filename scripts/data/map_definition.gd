@@ -17,7 +17,7 @@ extends Resource
 
 @export var display_name: String = "Map"
 # Stages may be listed in any order; the latest start_time <= elapsed wins.
-# Since package 2 the stages are read by the points-budget SpawnDirector
+# The stages are read by the points-budget SpawnDirector
 # (scripts/director/spawn_budget.gd): a stage UNLOCKS variants and gives
 # their relative weights; how OFTEN anything arrives is the director's
 # income (DirectorRules), and each variant's EnemyDefinition.spawn_cost.

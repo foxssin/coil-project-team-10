@@ -4,7 +4,7 @@ extends Control
 # processing overlay only collects input, so it remains usable while the
 # player, enemies, bullets, spawn timer and run clock are all frozen.
 #
-# PACKAGE 11
+# INPUT, OPTIONS AND CONTROLLER LOSS
 #   - The dedicated `pause` action (Escape, pad Start) opens/closes the menu
 #     during play. While the menu is open, Back (ui_cancel: Escape, pad B by
 #     default) also continues. Pad B no longer pauses gameplay by accident.
@@ -63,6 +63,13 @@ func _input(event: InputEvent) -> void:
 	var pause_pressed := event.is_action_pressed(GameInput.PAUSE_ACTION)
 	var back_pressed := visible and event.is_action_pressed(&"ui_cancel")
 	if pause_pressed or back_pressed:
+		# Raw input is dispatched to this overlay before the input autoload.
+		# Observe it before consuming it so the very first Menu/Options press
+		# selects its controller prompts, including when play used the mouse.
+		GameInput.observe_input(event)
+		if get_viewport().is_input_handled():
+			# A different pad's first press only takes input ownership.
+			return
 		get_viewport().set_input_as_handled()
 		toggle_requested.emit()
 

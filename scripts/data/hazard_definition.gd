@@ -2,7 +2,7 @@ class_name HazardDefinition
 extends Resource
 
 # ---------------------------------------------------------------------------
-# HazardDefinition: a temporary infectious area on the ground (package 2).
+# HazardDefinition: a temporary infectious area on the ground.
 #
 # WHO USES IT
 # EnemyDefinition.death_hazard (the Bloated Zombie's death puddle) points at
@@ -44,9 +44,9 @@ extends Resource
 # new one is requested at the cap, the OLDEST one is evicted (see HazardField).
 @export var max_concurrent: int = 6
 @export var color: Color = Color(0.45, 0.85, 0.15)
-# Package 3: when HazardField reaches its NODE cap it removes fading hazards
-# first, then the oldest live hazard with the LOWEST cap_priority. Ordinary
-# puddles keep 0 (exactly the package 2 "oldest first" rule); boss attack
+# When HazardField reaches its NODE cap it removes fading hazards first,
+# then the oldest live hazard with the LOWEST cap_priority. Ordinary
+# puddles keep 0 (a plain "oldest first" rule among them); boss attack
 # markers use 1, so a late puddle can never delete a telegraphed boss marker
 # while the player is reading it.
 @export_range(0, 9) var cap_priority: int = 0

@@ -93,6 +93,9 @@ msgstr "Attack"
 msgid "Pause"
 msgstr "Pause"
 
+msgid "Cancel"
+msgstr "Cancel"
+
 # -------------------------------------------------------------- options --
 
 msgid "OPTIONS"
@@ -125,17 +128,38 @@ msgstr "Button prompts"
 msgid "Menu confirm button"
 msgstr "Menu confirm button"
 
-msgid "Movement deadzone"
-msgstr "Movement deadzone"
-
-msgid "Aim deadzone"
-msgstr "Aim deadzone"
-
-msgid "Aim smoothing"
-msgstr "Aim smoothing"
-
 msgid "Rumble"
 msgstr "Rumble"
+
+#. Row below "Rumble", shown only while rumble is enabled.
+msgid "Rumble intensity"
+msgstr "Rumble intensity"
+
+#. Rumble on/off choice (adjective, refers to "Rumble").
+msgctxt "rumble"
+msgid "Enabled"
+msgstr "Enabled"
+
+msgctxt "rumble"
+msgid "Disabled"
+msgstr "Disabled"
+
+#. Rumble intensity levels, weakest to strongest (refer to the intensity).
+msgctxt "rumble"
+msgid "Low"
+msgstr "Low"
+
+msgctxt "rumble"
+msgid "Medium"
+msgstr "Medium"
+
+msgctxt "rumble"
+msgid "High"
+msgstr "High"
+
+msgctxt "rumble"
+msgid "Maximum"
+msgstr "Maximum"
 
 msgid "Action"
 msgstr "Action"
@@ -194,20 +218,15 @@ msgstr "Bottom face button"
 msgid "Right face button"
 msgstr "Right face button"
 
-msgid "Instant"
-msgstr "Instant"
-
-msgid "Off"
-msgstr "Off"
-
 msgid "Select a binding to change it."
 msgstr "Select a binding to change it."
 
 msgid "Press a key or mouse button for {action}. Escape cancels."
 msgstr "Press a key or mouse button for {action}. Escape cancels."
 
-msgid "Press a controller button or trigger for {action}. Start or Escape cancels."
-msgstr "Press a controller button or trigger for {action}. Start or Escape cancels."
+#. {cancel} is the controller's pause button prompt, e.g. [Menu], [Options], [+].
+msgid "Press a controller button or trigger for {action}. {cancel} or Escape cancels."
+msgstr "Press a controller button or trigger for {action}. {cancel} or Escape cancels."
 
 #. {hint} is one of the "... cancels." sentences.
 msgid "That input is reserved or belongs to the other column. {hint}"
@@ -223,8 +242,9 @@ msgstr "{action} is now bound to {input}."
 msgid "Escape cancels."
 msgstr "Escape cancels."
 
-msgid "Start or Escape cancels."
-msgstr "Start or Escape cancels."
+#. {cancel} is the controller's pause button prompt, e.g. [Menu], [Options], [+].
+msgid "{cancel} or Escape cancels."
+msgstr "{cancel} or Escape cancels."
 
 msgid "Binding unchanged."
 msgstr "Binding unchanged."
@@ -1257,6 +1277,26 @@ msgctxt "input"
 msgid "Quick Access"
 msgstr "Quick Access"
 
+#. Xbox Menu button (drawn as its icon); used in sentences such as "[Menu]".
+msgctxt "input"
+msgid "Menu"
+msgstr "Menu"
+
+#. PlayStation Options button (drawn as its icon); used in sentences.
+msgctxt "input"
+msgid "Options"
+msgstr "Options"
+
+#. Tooltip / accessible name of the Xbox Menu button icon.
+msgctxt "input"
+msgid "Menu button"
+msgstr "Menu button"
+
+#. Tooltip / accessible name of the PlayStation Options button icon.
+msgctxt "input"
+msgid "Options button"
+msgstr "Options button"
+
 msgctxt "input"
 msgid "D-pad"
 msgstr "D-pad"
@@ -1368,3 +1408,60 @@ msgstr "Left"
 msgctxt "input"
 msgid "Right"
 msgstr "Right"
+
+# Planned language labels. TODO entries are intentionally unavailable.
+
+msgid "French"
+msgstr "French"
+
+msgid "Spanish (Spain)"
+msgstr "Spanish (Spain)"
+
+msgid "Spanish (Latin America)"
+msgstr "Spanish (Latin America)"
+
+msgid "Italian"
+msgstr "Italian"
+
+msgid "Portuguese (Brazil)"
+msgstr "Portuguese (Brazil)"
+
+msgid "Portuguese (Portugal)"
+msgstr "Portuguese (Portugal)"
+
+msgid "Russian"
+msgstr "Russian"
+
+msgid "Ukrainian"
+msgstr "Ukrainian"
+
+msgid "Czech"
+msgstr "Czech"
+
+msgid "Dutch"
+msgstr "Dutch"
+
+msgid "Turkish"
+msgstr "Turkish"
+
+msgid "Chinese (Simplified)"
+msgstr "Chinese (Simplified)"
+
+msgid "Chinese (Traditional)"
+msgstr "Chinese (Traditional)"
+
+msgid "Japanese"
+msgstr "Japanese"
+
+msgid "Korean"
+msgstr "Korean"
+
+msgid "Arabic"
+msgstr "Arabic"
+
+msgid "{language} — TODO"
+msgstr "{language} — TODO"
+
+msgid "Translation planned; not available yet."
+msgstr "Translation planned; not available yet."
+

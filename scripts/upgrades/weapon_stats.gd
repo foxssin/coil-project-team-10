@@ -286,7 +286,7 @@ func changed_fields(other: WeaponStats) -> PackedStringArray:
 
 func describe_changes(after: WeaponStats) -> PackedStringArray:
 	# "Label: before -> after" for every changed field, in DISPLAY order.
-	# Package 11: labels and units are translated at the moment of display
+	# Labels and units are translated at the moment of display
 	# (the upgrade menu calls this while drawing). Numbers keep the same
 	# precision as before; in English the text is unchanged.
 	var lines := PackedStringArray()

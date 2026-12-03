@@ -2,7 +2,7 @@ class_name PromptCatalog
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# PromptCatalog: how one physical input is NAMED and DRAWN (Package 11).
+# PromptCatalog: how one physical input is NAMED and DRAWN.
 # Pure static tables; GameInput decides WHICH input an action uses (from the
 # live InputMap) and asks this catalog how to present it.
 #
@@ -11,13 +11,31 @@ extends RefCounted
 #   "family"  InputSettings.FAMILY_* (pads), &"keyboard" otherwise
 #   "shape"   "face" | "shoulder" | "trigger" | "stick" | "dpad" | "system"
 #             | "key" | "mouse" | "unbound"
-#   "label"   short text printed on the glyph ("A", "RT", "L2", "Space")
+#   "label"   short text printed on the glyph ("A", "RT", "L2", "Space");
+#             empty when the glyph draws a symbol instead
 #   "name"    spoken/written name for sentences ("A", "Cross", "Left Mouse")
-#   "symbol"  "cross" | "circle" | "square" | "triangle" (PlayStation faces,
-#             drawn as shapes by PromptGlyph) or ""
+#   "symbol"  semantic vector symbol drawn by PromptGlyph instead of text,
+#             or "":
+#               face buttons   "cross" | "circle" | "square" | "triangle"
+#                              (PlayStation)
+#               system buttons "xbox_menu" (Xbox Menu: round button with
+#                              three horizontal lines), "playstation_options"
+#                              (DualSense Options: slim slanted capsule with
+#                              three horizontal lines)
 #   "position" "south" | "east" | "west" | "north" for face buttons, else ""
+#   "description" longer accessible name for tooltips ("Menu button"), or ""
+#             when "name" already describes the input
 # Brand letters printed on hardware (A, LB, L2, ZR) are NOT translated; words
 # (Cross, Left Mouse, Space, Bottom face) are translated with msgctxt "input".
+#
+# SYSTEM BUTTON ICONS
+# Only buttons whose hardware shows an ICON rather than printed text get a
+# system symbol. Today: the pause button (SDL Start) on Xbox (Menu) and
+# PlayStation (Options). Xbox View/Guide/Share, PlayStation Create/PS and the
+# Nintendo (+/-), Steam and Generic system buttons keep their text labels.
+# To add one: map the button in SYSTEM_SYMBOLS, give it a description in
+# SYSTEM_DESCRIPTIONS (plus catalog entries with msgctxt "input"), and add a
+# drawing branch to PromptGlyph._draw_system_symbol().
 #
 # FAMILY DETECTION LIMITS (also in the README)
 # Godot only reports a device NAME, a GUID and, on some platforms, vendor and
@@ -50,7 +68,8 @@ const PAD_BUTTONS := {
 		JOY_BUTTON_A: ["A", "A", "face"], JOY_BUTTON_B: ["B", "B", "face"],
 		JOY_BUTTON_X: ["X", "X", "face"], JOY_BUTTON_Y: ["Y", "Y", "face"],
 		JOY_BUTTON_BACK: ["View", "View", "system"], JOY_BUTTON_GUIDE: ["Xbox", "Xbox", "system"],
-		JOY_BUTTON_START: ["Menu", "Menu", "system"],
+		# Drawn as the Menu icon (see SYSTEM_SYMBOLS).
+		JOY_BUTTON_START: ["", "Menu", "system"],
 		JOY_BUTTON_LEFT_STICK: ["LS", "LS", "stick"], JOY_BUTTON_RIGHT_STICK: ["RS", "RS", "stick"],
 		JOY_BUTTON_LEFT_SHOULDER: ["LB", "LB", "shoulder"], JOY_BUTTON_RIGHT_SHOULDER: ["RB", "RB", "shoulder"],
 		JOY_BUTTON_MISC1: ["Share", "Share", "system"],
@@ -59,7 +78,8 @@ const PAD_BUTTONS := {
 		JOY_BUTTON_A: ["", "Cross", "face"], JOY_BUTTON_B: ["", "Circle", "face"],
 		JOY_BUTTON_X: ["", "Square", "face"], JOY_BUTTON_Y: ["", "Triangle", "face"],
 		JOY_BUTTON_BACK: ["Share", "Share", "system"], JOY_BUTTON_GUIDE: ["PS", "PS", "system"],
-		JOY_BUTTON_START: ["Options", "Options", "system"],
+		# Drawn as the Options icon (see SYSTEM_SYMBOLS).
+		JOY_BUTTON_START: ["", "Options", "system"],
 		JOY_BUTTON_LEFT_STICK: ["L3", "L3", "stick"], JOY_BUTTON_RIGHT_STICK: ["R3", "R3", "stick"],
 		JOY_BUTTON_LEFT_SHOULDER: ["L1", "L1", "shoulder"], JOY_BUTTON_RIGHT_SHOULDER: ["R1", "R1", "shoulder"],
 		JOY_BUTTON_MISC1: ["Mic", "Mic", "system"], JOY_BUTTON_TOUCHPAD: ["Pad", "Touchpad", "system"],
@@ -101,6 +121,16 @@ const TRIGGERS := {
 	&"steam": ["L2", "R2"], &"generic": ["L2", "R2"],
 }
 const PS_SYMBOLS := {JOY_BUTTON_A: "cross", JOY_BUTTON_B: "circle", JOY_BUTTON_X: "square", JOY_BUTTON_Y: "triangle"}
+# Per family: JoyButton -> system icon symbol (see SYSTEM BUTTON ICONS).
+const SYSTEM_SYMBOLS := {
+	&"xbox": {JOY_BUTTON_START: "xbox_menu"},
+	&"playstation": {JOY_BUTTON_START: "playstation_options"},
+}
+# Symbol -> descriptive accessible name (source message, msgctxt "input").
+const SYSTEM_DESCRIPTIONS := {
+	"xbox_menu": "Menu button",
+	"playstation_options": "Options button",
+}
 const DPAD := {
 	JOY_BUTTON_DPAD_UP: "D-pad Up", JOY_BUTTON_DPAD_DOWN: "D-pad Down",
 	JOY_BUTTON_DPAD_LEFT: "D-pad Left", JOY_BUTTON_DPAD_RIGHT: "D-pad Right",
@@ -145,8 +175,13 @@ static func pad_button_prompt(family: StringName, button: int) -> Dictionary:
 		var symbol := ""
 		if family == InputSettings.FAMILY_PLAYSTATION and PS_SYMBOLS.has(button):
 			symbol = String(PS_SYMBOLS[button])
-		return _prompt("pad", family, String(entry[2]), String(entry[0]), String(entry[1]), symbol,
+		var system_symbols: Dictionary = SYSTEM_SYMBOLS.get(family, {})
+		if system_symbols.has(button):
+			symbol = String(system_symbols[button])
+		var prompt := _prompt("pad", family, String(entry[2]), String(entry[0]), String(entry[1]), symbol,
 			String(FACE_POSITIONS.get(button, "")))
+		prompt["description"] = String(SYSTEM_DESCRIPTIONS.get(symbol, ""))
+		return prompt
 	# Paddles/misc buttons without a family name.
 	var fallback := "Button %d" % button
 	return _prompt("pad", family, "system", "B%d" % button, fallback, "", "")
@@ -214,6 +249,15 @@ static func translate_name(prompt: Dictionary) -> String:
 	return LocText.translate(String(prompt.get("name", "")), LocText.INPUT_CONTEXT)
 
 
+static func accessible_name(prompt: Dictionary) -> String:
+	# Tooltip / accessibility text: the descriptive name when the prompt has
+	# one ("Menu button"), otherwise the sentence name ("Cross", "RT").
+	var description := String(prompt.get("description", ""))
+	if not description.is_empty():
+		return LocText.translate(description, LocText.INPUT_CONTEXT)
+	return translate_name(prompt)
+
+
 static func bracket_text(prompt: Dictionary) -> String:
 	# "[A]", "[Cross]", "[LMB]" for plain-text sentences such as toasts.
 	# Symbol-only glyphs (PlayStation faces, generic faces, D-pad arrows) use
@@ -231,7 +275,7 @@ static func bracket_text(prompt: Dictionary) -> String:
 static func _prompt(device: String, family: StringName, shape: String, label: String,
 		spoken: String, symbol: String, position: String) -> Dictionary:
 	return {"device": device, "family": family, "shape": shape, "label": label,
-		"name": spoken, "symbol": symbol, "position": position}
+		"name": spoken, "symbol": symbol, "position": position, "description": ""}
 
 
 static func _int_field(info: Dictionary, key: String) -> int:

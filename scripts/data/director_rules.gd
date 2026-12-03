@@ -2,7 +2,7 @@ class_name DirectorRules
 extends Resource
 
 # ---------------------------------------------------------------------------
-# DirectorRules: the tuning numbers of the spawn director (package 2).
+# DirectorRules: the tuning numbers of the spawn director.
 #
 # OWNERSHIP
 # One shared, read-only file (data/run/standard_director_rules.tres) is

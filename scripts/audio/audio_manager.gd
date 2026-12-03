@@ -27,9 +27,9 @@ extends Node
 #
 # CACHING
 # Every SFX is rendered once in _ready() and cached as an AudioStreamWAV.
-# The music loops (16 s title, 57.6 s arena theme, 38.4 s boss theme added
-# in package 3, 21.3 s game-over loop) are rendered on WorkerThreadPool
-# threads so the first frame is not delayed. (Package 5 appends the 34.1 s
+# The music loops (16 s title, 57.6 s arena theme, 38.4 s boss theme,
+# 21.3 s game-over loop) are rendered on WorkerThreadPool threads so the
+# first frame is not delayed. (Area travel appends the 34.1 s
 # "Cistern Depths" loop, about 1.5 MB, LAST in the prefetch order, so the
 # order of the four older cues below is unchanged; the area cue is requested
 # through the same play_music() path on every area swap, and the boss
@@ -45,14 +45,14 @@ extends Node
 # title + 2.5 MB arena + 1.7 MB boss + 0.94 MB game over) and is never
 # re-rendered.
 #
-# BOSS MUSIC (package 3)
+# BOSS MUSIC
 # The BossDirector calls play_music(&"boss_battle") when a boss emerges and
 # play_music(map cue) on the next PLAYING frame after it dies. Both go
 # through the same single player and generation tokens as every other
 # request, so a result screen (stop_music + stinger), Restart or Back to
 # Title always wins, the upgrade/pause duck applies unchanged, and the saved
 # Music/SFX bus volumes apply to the boss loop like to any other cue.
-# Package 10: the optional Insight boss uses the SAME path with its own
+# The optional Insight boss uses the SAME path with its own
 # appended cue (&"thirsting_saint", "Mirage Litany", 29.3 s, ~1.3 MB, LAST in
 # SoundBank.MUSIC_CUES so no older cue's prefetch position moves). It is
 # requested by the same BossDirector at the optional boss's spawn and the
@@ -76,8 +76,8 @@ extends Node
 # MUSIC GAIN = fade + duck (both in dB, added onto the player volume)
 #   fade  short fade-in on every start (no click when a loop begins on a
 #         non-zero sample) and the fade-out of stop_music()
-#   duck  a temporary dip while the upgrade modal (or, since package 4, the
-#         oasis gift modal) pauses the run, so the jingle and menu blips
+#   duck  a temporary dip while the upgrade modal (or the oasis gift
+#         modal) pauses the run, so the jingle and menu blips
 #         stand out; the music keeps running. Going from the gift modal
 #         straight into an upgrade modal keeps the duck (idempotent call)
 # The two are tweened separately, so a fade never cancels a duck or the

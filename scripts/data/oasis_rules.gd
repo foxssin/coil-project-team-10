@@ -2,7 +2,7 @@ class_name OasisRules
 extends Resource
 
 # ---------------------------------------------------------------------------
-# OasisRules: tuning of the rare oasis (package 3). Read-only, like RunRules;
+# OasisRules: tuning of the rare oasis. Read-only, like RunRules;
 # OasisModel (scripts/oasis/oasis_model.gd) works on a sanitized COPY.
 #
 # WHAT AN OASIS IS

@@ -2,9 +2,9 @@ class_name OasisRewardRules
 extends Resource
 
 # ---------------------------------------------------------------------------
-# OasisRewardRules: tuning of the package 4 OASIS REWARD CHOICE.
+# OasisRewardRules: tuning of the OASIS REWARD CHOICE.
 #
-# WHAT CHANGED SINCE PACKAGE 3
+# HOW IT DIFFERS FROM THE ORIGINAL OASIS (a plain cure)
 # A finished drinking channel no longer applies a cure directly. It opens a
 # paused modal with exactly three clearly different gifts; the player takes
 # ONE, and only then the oasis dries up:
@@ -23,7 +23,8 @@ extends Resource
 #              and numbers are visible before choosing. See
 #              BlessingDefinition / BlessingState.
 # Because the other gifts are useful too, a healthy player with a FULL pouch
-# may now channel (package 3 refused to start the channel in that case).
+# may now channel (the original cure-only oasis refused to start the
+# channel in that case).
 #
 # OWNERSHIP
 # Read-only shared file (data/run/standard_oasis_reward_rules.tres) assigned

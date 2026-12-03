@@ -3,7 +3,7 @@ extends RefCounted
 
 # ---------------------------------------------------------------------------
 # BossSchedule: the pure MODEL that decides WHEN a boss event starts and
-# whether the Survival boss requirement is met (package 3).
+# whether the Survival boss requirement is met.
 #
 # WHY A SEPARATE MODEL
 # Like SpawnBudget and RunState it holds no nodes, timers or audio. The

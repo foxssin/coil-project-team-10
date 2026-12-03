@@ -2,7 +2,7 @@ class_name BlessingState
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# BlessingState: the ONE temporary oasis blessing of a run (package 4).
+# BlessingState: the ONE temporary oasis blessing of a run.
 #
 # OWNERSHIP AND LIFETIME
 # The Arena creates one BlessingState in _ready() next to its RunState and
@@ -11,7 +11,7 @@ extends RefCounted
 # pushes the two plain multipliers below to Player.set_blessing_modifiers()
 # whenever the blessing starts, changes or ends.
 #
-# RULES (approved package 4 design)
+# RULES (approved oasis-reward design)
 #   - at most ONE active blessing;
 #   - the SAME blessing again refreshes its time to the full duration (it
 #     never stacks: +10% stays +10%, 30 s stays at most 30 s);
@@ -124,7 +124,7 @@ static func blessed_interval(interval: float, rate_multiplier: float, floor_valu
 
 func describe_active() -> String:
 	# HUD line: "Swift Sands: +10% walk speed (23s)". Empty when inactive.
-	# Package 11: rendered in the current language each time the HUD asks.
+	# Rendered in the current language each time the HUD asks.
 	if not is_active():
 		return ""
 	return LocText.tr_format("{blessing}: {effect} ({seconds}s)", {"blessing": LocText.msg(active.display_name),

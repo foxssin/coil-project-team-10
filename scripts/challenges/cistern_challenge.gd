@@ -75,7 +75,7 @@ func configure(arena: Node3D) -> void:
 	_banner.offset_bottom = 90
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# Package 11: the banner text is rendered (translated) by _refresh_banner
+	# The banner text is rendered (translated) by _refresh_banner
 	# every PLAYING frame, so a language change appears on the next frame.
 	_banner.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_banner.add_theme_font_size_override("font_size", 18)

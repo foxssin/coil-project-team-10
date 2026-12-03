@@ -2,7 +2,7 @@ extends Node
 
 # ---------------------------------------------------------------------------
 # GameLocale (autoload, see project.godot): the narrowly scoped owner of the
-# PLAYER'S LANGUAGE CHOICE (Package 11). It does not translate text itself;
+# PLAYER'S LANGUAGE CHOICE. It does not translate text itself;
 # Godot's TranslationServer does that with the catalogs registered under
 # Project Settings > Localization > Translations (localization/*.po).
 #
@@ -26,7 +26,7 @@ extends Node
 #   [meta]   version = 1
 #   [locale] choice  = "auto" | "<locale code>"
 # "auto" follows the operating-system language when a catalog for it exists,
-# otherwise English. Unknown codes in the file are ignored (default "auto").
+# otherwise English. Unknown codes in the file are ignored (default "en").
 #
 # DEBUG FIXTURE POLICY
 # begin_debug_lease()/end_debug_lease() mirror GameAudio's lease: while a
@@ -40,6 +40,7 @@ const SETTINGS_PATH := "user://locale_settings.cfg"
 const SETTINGS_VERSION := 1
 const SOURCE_LOCALE := "en"
 const AUTO := "auto"
+const LANGUAGE_REGISTRY_PATH := "res://localization/languages.json"
 # Android/Chromium convention for an accented, expanded English pseudo locale.
 const PSEUDO_LOCALE := "en_XA"
 const PSEUDO_ARG := "--pseudo-locale"
@@ -56,7 +57,9 @@ const PSEUDO_ACCENTS := {
 }
 
 # The saved preference ("auto" or a locale code) and the applied locale.
-var choice: String = AUTO
+# English is the default for a fresh installation. An existing explicit
+# preference (including Automatic) is preserved by _load_settings().
+var choice: String = SOURCE_LOCALE
 var current_locale: String = SOURCE_LOCALE
 var pseudo_enabled := false
 var save_count: int = 0
@@ -93,6 +96,42 @@ func get_supported_locales() -> PackedStringArray:
 
 func is_supported(locale: String) -> bool:
 	return get_supported_locales().has(locale) or (pseudo_enabled and locale == PSEUDO_LOCALE)
+
+
+func get_language_choices() -> Array[Dictionary]:
+	# Planning metadata is separate from loaded Translation resources. A row
+	# only becomes selectable when its real catalog is registered in Godot;
+	# naming a future language never enables a fake English translation.
+	# Adding/registering its PO automatically activates that registry row.
+	var result: Array[Dictionary] = [{"locale": AUTO,
+		"label": get_locale_display_name(AUTO), "enabled": true, "tooltip": ""}]
+	var supported := get_supported_locales()
+	var seen := PackedStringArray([AUTO])
+	var rows: Array = []
+	var file := FileAccess.open(LANGUAGE_REGISTRY_PATH, FileAccess.READ)
+	if file != null:
+		var parsed: Variant = JSON.parse_string(file.get_as_text())
+		if parsed is Dictionary and parsed.get("version", 0) == 1 and parsed.get("languages", []) is Array:
+			rows = parsed.get("languages", [])
+	for row: Variant in rows:
+		if not row is Dictionary:
+			continue
+		var code := String(row.get("locale", ""))
+		if code.is_empty() or code == PSEUDO_LOCALE or seen.has(code):
+			continue
+		seen.append(code)
+		var available := supported.has(code)
+		var label := get_locale_display_name(code) if available else LocText.tr_format(
+			"{language} — TODO", {"language": LocText.translate(String(row.get("name", code)))})
+		result.append({"locale": code, "label": label, "enabled": available,
+			"tooltip": "" if available else tr("Translation planned; not available yet.")})
+	# Registered translations not yet listed in the planning registry still
+	# work. No script change is required to add another real language.
+	for code in supported:
+		if not seen.has(code):
+			result.append({"locale": code, "label": get_locale_display_name(code),
+				"enabled": true, "tooltip": ""})
+	return result
 
 
 func resolve_choice(value: String) -> String:
@@ -233,11 +272,12 @@ static func pseudo_transform(text: String) -> String:
 
 # --------------------------------------------------------------- settings --
 
-func _load_settings() -> void:
+func _load_settings(path: String = SETTINGS_PATH) -> void:
 	# Missing/malformed files keep the default "auto"; types are checked before
 	# use so an edited file cannot break startup.
+	choice = SOURCE_LOCALE
 	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
+	if config.load(path) != OK:
 		return
 	var version: Variant = config.get_value("meta", "version", 0)
 	if not (version is int) or int(version) < 1 or int(version) > SETTINGS_VERSION:
@@ -275,7 +315,7 @@ func end_debug_lease() -> void:
 		return
 	_debug_leases -= 1
 	if _debug_leases == 0 and not _lease_snapshot.is_empty():
-		choice = String(_lease_snapshot.get("choice", AUTO))
+		choice = String(_lease_snapshot.get("choice", SOURCE_LOCALE))
 		var locale := String(_lease_snapshot.get("locale", SOURCE_LOCALE))
 		_lease_snapshot = {}
 		if locale != current_locale:

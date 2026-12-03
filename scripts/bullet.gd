@@ -5,7 +5,7 @@ extends Node3D
 # speed is measured in world units per second; lifetime is in seconds.
 # @export makes both values editable on the Bullet scene in the Inspector.
 #
-# PACKAGE 0: SNAPSHOTS, PIERCE AND RICOCHET
+# SNAPSHOTS, PIERCE AND RICOCHET
 # The arena calls configure() with the AttackPayload that Player built when
 # the trigger was pulled. Speed, lifetime, damage and the secondary-hit
 # budgets are copied from that snapshot, so an upgrade chosen while this

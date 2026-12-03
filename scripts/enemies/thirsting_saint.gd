@@ -1,7 +1,7 @@
 extends "res://scripts/enemies/dune_abomination.gd"
 
 # ---------------------------------------------------------------------------
-# THE THIRSTING SAINT (package 10): the OPTIONAL Insight boss that answers a
+# THE THIRSTING SAINT: the OPTIONAL Insight boss that answers a
 # summon at the Mirrored Oasis (rank-3 Dune Sight, surface only). A gaunt,
 # robed pilgrim with a cracked golden halo who drank from a poisoned mirror.
 #
@@ -106,8 +106,8 @@ func _ready() -> void:
 # --------------------------------------------------------------- queries --
 
 func get_phase_text() -> String:
-	# Short HUD hint under the boss bar (see THE TELL SUB-STATE). Package 11:
-	# marked English SOURCE messages, translated by the HUD when drawn.
+	# Short HUD hint under the boss bar (see THE TELL SUB-STATE): marked
+	# English SOURCE messages, translated by the HUD when drawn.
 	match state:
 		BossState.EMERGE:
 			return LocText.mark("RISING FROM THE MIRROR")

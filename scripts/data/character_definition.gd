@@ -42,7 +42,7 @@ extends Resource
 @export var weapon: WeaponDefinition
 
 # ---------------------------------------------------------------------------
-# PRESENTATION (Package 11; generalizes the merge-preflight sprite selector)
+# PRESENTATION (generalizes the earlier single-character sprite selector)
 # The shared scenes/player.tscn contains ONE AnimatedSprite3D with the
 # Gunslinger sheet. Each character decides here whether it uses sprite art:
 #   uses_scene_sprite      true: show the scene's AnimatedSprite3D (the

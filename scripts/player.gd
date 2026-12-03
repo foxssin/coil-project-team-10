@@ -7,7 +7,7 @@ extends CharacterBody3D
 # Signals request gameplay objects from the arena; they are not parented
 # to the moving player, so projectiles and slashes stay in world space.
 #
-# UPGRADES (package 0)
+# UPGRADES
 # The old three fixed upgrade slots are gone. Player owns one UpgradeState
 # (scripts/upgrades/upgrade_state.gd) holding this run's ranks; its
 # WeaponStats are the final, capped numbers every attack uses. Each attack
@@ -19,11 +19,11 @@ extends CharacterBody3D
 #   whirlwind_every > 0        every Nth swing becomes a 360-degree swing
 #   dash_cooldown > 0          Sand Step dash on the "dash" action (Space)
 #
-# Since package 1 the choices come from endless character LEVELS (kill XP,
+# The choices come from endless character LEVELS (kill XP,
 # owned by the arena's RunState), not from fixed kill milestones. Player
 # still owns only the weapon ranks; the character level is not stored here.
 #
-# CONTROLLER AIM AND INPUT (package 11)
+# CONTROLLER AIM AND INPUT
 # Movement, attack and dash are read through the GameInput autoload:
 #   - movement: GameInput.get_move_vector() (WASD/arrows unchanged, left
 #     stick with the player's radial move deadzone);
@@ -41,7 +41,7 @@ extends CharacterBody3D
 # Holding the aim stick never fires by itself: attacking needs the attack
 # action (right trigger by default), exactly like the mouse button.
 #
-# PRESENTATION (package 11)
+# PRESENTATION
 # CharacterDefinition decides whether the shared scene's sprite art is used
 # (uses_scene_sprite / sprite_frames). Without art the coloured capsule and
 # the weapon model stay visible. WeaponDefinition.model_kind chooses the
@@ -69,7 +69,7 @@ const DASH_TIME_MARGIN := 0.05
 const DASH_ACTION := &"dash"
 const DASH_COLOR := Color(1.0, 0.78, 0.42)
 
-# STATUS VISUALS (package 1)
+# STATUS VISUALS
 # The arena owns infection and hit immunity (RunState) and pushes them here
 # once per frame with set_status_visuals(). The body material (and optional
 # AnimatedSprite3D) then shows, in priority order:
@@ -96,7 +96,7 @@ const IMMUNITY_TRANSPARENCY := 0.55
 # movement; the dash cooldown is an independent timer for the same reason.
 enum MovePhase { NORMAL, DASHING, GRACE }
 
-# BLESSINGS (package 4)
+# BLESSINGS
 # A temporary oasis blessing (BlessingState, owned by the arena) reaches the
 # Player ONLY as two plain multipliers pushed through
 # set_blessing_modifiers(); Player never stores the blessing, never changes
@@ -191,7 +191,7 @@ var body_mesh: MeshInstance3D
 var body_sprite: AnimatedSprite3D
 var _last_facing := "down"
 
-# Package 11 controller aim state (see CONTROLLER AIM AND INPUT). The stick
+# Controller aim state (see CONTROLLER AIM AND INPUT). The stick
 # direction belongs to this Player, so every new run starts without one.
 var stick_aim_direction := Vector3.ZERO
 var aim_indicator: MeshInstance3D
@@ -221,7 +221,7 @@ func _ready() -> void:
 		body_material = StandardMaterial3D.new()
 		body_material.albedo_color = character.body_color
 		body_mesh.material_override = body_material
-	# Merge integration (preflight) generalized in Package 11: the shared
+	# Generalized sprite selection: the shared
 	# scene's sprite sheet is the Gunslinger's art, not a universal
 	# replacement. CharacterDefinition.uses_sprite_art() decides per character
 	# (see PRESENTATION); Jean-Luc's frames, import settings and the sprite/
@@ -386,7 +386,7 @@ func _build_aim_indicator() -> void:
 func _physics_process(delta: float) -> void:
 	# Input.get_vector() normalizes diagonal input. Map its Y axis to world
 	# Z because the arena is horizontal on X/Z, with world Y reserved for height.
-	# Package 11: GameInput applies the player's radial stick deadzone; keys
+	# GameInput applies the radial stick deadzone; keys
 	# still report full strength, so keyboard movement is unchanged.
 	var input_direction: Vector2 = GameInput.get_move_vector()
 	if debug_typing:
@@ -397,7 +397,7 @@ func _physics_process(delta: float) -> void:
 
 	# Aim even between attacks. A direction of zero means the mouse ray
 	# has no useful intersection, so skip aiming/firing safely in that case.
-	# Package 11: the stick aims instead when it was the last aiming input.
+	# The stick aims instead when it was the last aiming input.
 	var direction := _compute_aim_direction(delta)
 	current_aim_direction = direction
 	_update_aim_indicator(direction)
@@ -572,7 +572,7 @@ func _perform_attack(direction: Vector3) -> void:
 	# Exactly ONE attack sound per trigger, outside the pellet loop:
 	# a five-pellet shotgun blast must not play five overlapping blasts.
 	GameAudio.play_sfx(sound)
-	# Package 4: an attack-rate blessing shortens the cooldown from the live
+	# An attack-rate blessing shortens the cooldown from the live
 	# stats (see BLESSINGS); without one this is exactly stats.interval.
 	shot_cooldown = get_attack_interval(stats)
 	# Schedule the optional pump/reload cue inside the existing cooldown.
@@ -717,7 +717,7 @@ func request_dash(direction: Vector3) -> bool:
 
 
 func cancel_transient_actions() -> void:
-	# Package 5 (area travel): called by the arena the moment a travel is
+	# Area travel: called by the arena the moment a travel is
 	# committed. Things that would otherwise CONTINUE into the new area are
 	# cancelled; everything that belongs to the run is PRESERVED.
 	#   cancelled  the pending Double Blast volley (an old shot must never

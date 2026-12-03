@@ -1,30 +1,48 @@
 extends Control
 
 # ---------------------------------------------------------------------------
-# Controls menu (Package 11): input preferences and rebinding, opened from
-# Options (Title and Pause). Built in code, processes Always (works paused).
+# Controls menu: input preferences and rebinding, opened from Options (Title
+# and Pause). Built in code, processes Always (works while the run is paused
+# and never changes the pause state itself).
 #
 # CONTENTS
 #   Button prompts     Auto / Xbox / PlayStation / Nintendo / Steam / Generic
 #   Menu confirm       bottom face button (default) or right face button
-#   Movement deadzone, Aim deadzone, Aim smoothing, Rumble   (sliders)
+#   Rumble             Enabled / Disabled
+#   Rumble intensity   Low / Medium / High / Maximum; this row exists only
+#                      while Rumble is Enabled (see RUMBLE ROWS)
 #   Bindings           keyboard/mouse and controller slot per gameplay action,
 #                      plus read-only rows for the fixed inputs (sticks, pause)
 #   Reset to defaults, Back
 # All values are applied LIVE through GameInput; the file is written once
 # when the menu closes (GameInput.save_settings, blocked by debug leases).
+# Stick deadzones and aim smoothing are internal tuning values with safe
+# defaults and have no rows here (see InputSettings).
+#
+# RUMBLE ROWS
+# The switch and the intensity are independent settings: disabling keeps the
+# remembered intensity and enabling restores it. Whenever the settings change
+# (this menu, Reset, a debug lease ending, any other caller) the intensity
+# row is shown or hidden from GameInput.settings.rumble_enabled. A hidden row
+# is also made unfocusable, and the focus chain is relinked, so neither
+# keyboard nor controller navigation can reach it. If the hidden selector
+# owned the focus, the focus moves to the Rumble selector above it. Labels
+# show level NAMES only, never numeric strengths.
 #
 # CAPTURE STATE MACHINE (rebinding)
 #   IDLE      -> LISTENING  a binding button was pressed
 #   LISTENING -> IDLE       an acceptable press was bound (GameInput swaps
 #                           with any action that used it), OR the player
-#                           cancelled (Escape; Start for controller slots),
+#                           cancelled (Escape; the controller's pause button
+#                           - Menu, Options, +, Start - also cancels),
 #                           OR CAPTURE_TIMEOUT_MSEC passed without input
 # While LISTENING every input event is swallowed here, so the press cannot
 # also move focus, pause the game or reach gameplay. Presses during the first
 # CAPTURE_GRACE_MSEC are ignored (the press that opened the capture). Reserved
 # or wrong-device inputs leave it LISTENING with an explanation. The timeout
-# guarantees there is no focus trap even if no valid input exists.
+# guarantees there is no focus trap even if no valid input exists. While
+# LISTENING, the navigation prompt bar is replaced by cancel hints whose
+# glyphs show the real cancel buttons of the current prompt family.
 # ---------------------------------------------------------------------------
 
 signal closed
@@ -49,12 +67,21 @@ const FAMILY_NAMES := {
 	&"auto": "Automatic", &"xbox": "Xbox", &"playstation": "PlayStation",
 	&"nintendo": "Nintendo", &"steam": "Steam", &"generic": "Generic",
 }
+# Rumble item names: source messages in the "rumble" context, in item order.
+const RUMBLE_CONTEXT := "rumble"
+const RUMBLE_ENABLED_ITEM := 0
+const RUMBLE_DISABLED_ITEM := 1
+const RUMBLE_STATE_NAMES: Array[String] = ["Enabled", "Disabled"]
+# Indexed by InputSettings.RumbleLevel.
+const RUMBLE_LEVEL_NAMES: Array[String] = ["Low", "Medium", "High", "Maximum"]
 
 var capture_state: CaptureState = CaptureState.IDLE
 var capture_action: StringName = &""
 var capture_slot: StringName = &""
 var captures_completed: int = 0
 var captures_cancelled: int = 0
+# Diagnostics: focus moved off the intensity selector because it was hidden.
+var focus_repairs: int = 0
 var _capture_started_msec: int = 0
 var _capture_button: Button = null
 
@@ -64,17 +91,14 @@ var status_label: Label
 var scroll: ScrollContainer
 var family_selector: OptionButton
 var confirm_selector: OptionButton
-var move_slider: HSlider
-var aim_slider: HSlider
-var response_slider: HSlider
-var rumble_slider: HSlider
-var move_value: Label
-var aim_value: Label
-var response_value: Label
-var rumble_value: Label
+var rumble_selector: OptionButton
+var intensity_selector: OptionButton
+# Caption, selector and spacer cell of the dependent intensity row.
+var intensity_row: Array[Control] = []
 var reset_button: Button
 var back_button: Button
 var prompt_bar: PromptBar
+var capture_prompt_bar: PromptBar
 # action -> Button for each rebindable slot.
 var key_buttons: Dictionary = {}
 var pad_buttons: Dictionary = {}
@@ -91,10 +115,11 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_viewport)
 	_build()
 	hide()
-	GameInput.prompts_changed.connect(_refresh_device_label)
+	GameInput.prompts_changed.connect(_on_prompts_changed)
 	GameInput.settings_changed.connect(_sync_from_settings)
 	GameLocale.locale_changed.connect(_on_locale_changed)
 	GameAudio.connect_ui_sounds(self)
+	_sync_from_settings()
 
 
 func _fit_viewport() -> void:
@@ -104,8 +129,8 @@ func _fit_viewport() -> void:
 
 
 func _exit_tree() -> void:
-	if GameInput.prompts_changed.is_connected(_refresh_device_label):
-		GameInput.prompts_changed.disconnect(_refresh_device_label)
+	if GameInput.prompts_changed.is_connected(_on_prompts_changed):
+		GameInput.prompts_changed.disconnect(_on_prompts_changed)
 	if GameInput.settings_changed.is_connected(_sync_from_settings):
 		GameInput.settings_changed.disconnect(_sync_from_settings)
 	if GameLocale.locale_changed.is_connected(_on_locale_changed):
@@ -130,6 +155,10 @@ func close() -> void:
 	GameAudio.play_sfx(&"ui_back")
 	hide()
 	closed.emit()
+
+
+func is_intensity_row_visible() -> bool:
+	return intensity_selector != null and intensity_selector.visible
 
 
 # ------------------------------------------------------------------ input --
@@ -162,6 +191,7 @@ func _begin_capture(action: StringName, slot: StringName, button: Button) -> voi
 	_capture_started_msec = Time.get_ticks_msec()
 	GameAudio.play_sfx(&"ui_select")
 	_show_capture_prompt()
+	_update_prompt_bars()
 
 
 func _show_capture_prompt() -> void:
@@ -169,7 +199,14 @@ func _show_capture_prompt() -> void:
 	if capture_slot == InputSettings.SLOT_KEY:
 		status_label.text = LocText.tr_format("Press a key or mouse button for {action}. Escape cancels.", {"action": action_name})
 	else:
-		status_label.text = LocText.tr_format("Press a controller button or trigger for {action}. Start or Escape cancels.", {"action": action_name})
+		status_label.text = LocText.tr_format("Press a controller button or trigger for {action}. {cancel} or Escape cancels.",
+			{"action": action_name, "cancel": _pad_cancel_text()})
+
+
+func _pad_cancel_text() -> String:
+	# The controller's pause button in the current family: [Menu], [Options],
+	# [+], [Start]. It cancels a capture in every family.
+	return PromptCatalog.bracket_text(GameInput.get_action_prompt(GameInput.PAUSE_ACTION, 1))
 
 
 func _handle_capture(event: InputEvent) -> void:
@@ -195,10 +232,12 @@ func _handle_capture(event: InputEvent) -> void:
 		captures_completed += 1
 		GameAudio.play_sfx(&"ui_confirm")
 		var focus_target := _capture_button
+		var bound_action := capture_action
+		var bound_slot := capture_slot
 		_set_capture_idle()
 		status_label.text = LocText.tr_format("{action} is now bound to {input}.", {
-			"action": LocText.msg(String(ACTION_NAMES.get(capture_action, String(capture_action)))),
-			"input": PromptCatalog.bracket_text(GameInput.get_binding_prompt(capture_slot, capture_action))})
+			"action": LocText.msg(String(ACTION_NAMES.get(bound_action, String(bound_action)))),
+			"input": PromptCatalog.bracket_text(GameInput.get_binding_prompt(bound_slot, bound_action))})
 		_restore_focus.call_deferred(focus_target)
 	else:
 		status_label.text = LocText.tr_format("That input cannot be bound. {hint}", {"hint": _capture_hint()})
@@ -207,7 +246,7 @@ func _handle_capture(event: InputEvent) -> void:
 func _capture_hint() -> String:
 	if capture_slot == InputSettings.SLOT_KEY:
 		return LocText.translate("Escape cancels.")
-	return LocText.translate("Start or Escape cancels.")
+	return LocText.tr_format("{cancel} or Escape cancels.", {"cancel": _pad_cancel_text()})
 
 
 func _cancel_capture(reason: String) -> void:
@@ -226,6 +265,22 @@ func _set_capture_idle() -> void:
 	_capture_button = null
 	if status_label != null:
 		status_label.text = LocText.translate("Select a binding to change it.")
+	_update_prompt_bars()
+
+
+func _update_prompt_bars() -> void:
+	# Navigation hints while IDLE; the real cancel buttons while LISTENING.
+	if prompt_bar == null or capture_prompt_bar == null:
+		return
+	var listening := capture_state == CaptureState.LISTENING
+	if listening:
+		var entries: Array = []
+		if capture_slot == InputSettings.SLOT_PAD:
+			entries.append([GameInput.PAUSE_ACTION, LocText.mark("Cancel"), 1])
+		entries.append([GameInput.PAUSE_ACTION, LocText.mark("Cancel"), 0])
+		capture_prompt_bar.set_entries(entries)
+	prompt_bar.visible = not listening
+	capture_prompt_bar.visible = listening
 
 
 func _restore_focus(target: Button) -> void:
@@ -242,21 +297,27 @@ func _sync_from_settings() -> void:
 	var settings: InputSettings = GameInput.settings
 	family_selector.select(maxi(0, InputSettings.FAMILIES.find(settings.prompt_family)))
 	confirm_selector.select(1 if settings.confirm_button == InputSettings.CONFIRM_EAST else 0)
-	move_slider.set_value_no_signal(roundf(settings.move_deadzone * 100.0))
-	aim_slider.set_value_no_signal(roundf(settings.aim_deadzone * 100.0))
-	response_slider.set_value_no_signal(roundf(settings.aim_response * 100.0))
-	rumble_slider.set_value_no_signal(roundf(settings.rumble * 100.0))
-	_refresh_values()
+	rumble_selector.select(RUMBLE_ENABLED_ITEM if settings.rumble_enabled else RUMBLE_DISABLED_ITEM)
+	intensity_selector.select(clampi(settings.rumble_level, 0, RUMBLE_LEVEL_NAMES.size() - 1))
+	_apply_intensity_visibility(settings.rumble_enabled)
 	_refresh_device_label()
 
 
-func _refresh_values() -> void:
-	move_value.text = LocText.tr_format("{value}%", {"value": roundi(move_slider.value)})
-	aim_value.text = LocText.tr_format("{value}%", {"value": roundi(aim_slider.value)})
-	response_value.text = LocText.translate("Instant") if response_slider.value <= 0.0 \
-		else LocText.tr_format("{value}%", {"value": roundi(response_slider.value)})
-	rumble_value.text = LocText.translate("Off") if rumble_slider.value <= 0.0 \
-		else LocText.tr_format("{value}%", {"value": roundi(rumble_slider.value)})
+func _apply_intensity_visibility(show_row: bool) -> void:
+	# See RUMBLE ROWS. Focus ownership is read BEFORE hiding, because Godot
+	# drops the focus of a control that becomes invisible.
+	var owned_focus := intensity_selector.has_focus()
+	if not show_row and intensity_selector.get_popup().visible:
+		intensity_selector.get_popup().hide()
+	for cell in intensity_row:
+		cell.visible = show_row
+	intensity_selector.focus_mode = Control.FOCUS_ALL if show_row else Control.FOCUS_NONE
+	if not visible:
+		return
+	_link_focus()
+	if owned_focus and not show_row:
+		focus_repairs += 1
+		rumble_selector.grab_focus()
 
 
 func _refresh_device_label() -> void:
@@ -275,6 +336,13 @@ func _refresh_device_label() -> void:
 		device_label.text = LocText.translate("Active input: keyboard and mouse")
 
 
+func _on_prompts_changed() -> void:
+	_refresh_device_label()
+	# The cancel sentence names the family's pause button; keep it current.
+	if capture_state == CaptureState.LISTENING:
+		_show_capture_prompt()
+
+
 func _on_locale_changed(_locale: String) -> void:
 	_refresh_texts()
 
@@ -288,7 +356,10 @@ func _refresh_texts() -> void:
 		family_selector.set_item_text(index, LocText.translate(String(FAMILY_NAMES[InputSettings.FAMILIES[index]])))
 	confirm_selector.set_item_text(0, LocText.translate("Bottom face button"))
 	confirm_selector.set_item_text(1, LocText.translate("Right face button"))
-	_refresh_values()
+	for index in range(RUMBLE_STATE_NAMES.size()):
+		rumble_selector.set_item_text(index, LocText.translate(RUMBLE_STATE_NAMES[index], RUMBLE_CONTEXT))
+	for index in range(RUMBLE_LEVEL_NAMES.size()):
+		intensity_selector.set_item_text(index, LocText.translate(RUMBLE_LEVEL_NAMES[index], RUMBLE_CONTEXT))
 	_refresh_device_label()
 	if capture_state == CaptureState.LISTENING:
 		_show_capture_prompt()
@@ -306,18 +377,27 @@ func _on_confirm_selected(index: int) -> void:
 	GameAudio.play_sfx(&"ui_select")
 
 
-func _on_slider_changed(_value: float) -> void:
-	GameInput.set_move_deadzone(move_slider.value / 100.0)
-	GameInput.set_aim_deadzone(aim_slider.value / 100.0)
-	GameInput.set_aim_response(response_slider.value / 100.0)
-	GameInput.set_rumble(rumble_slider.value / 100.0)
-	_refresh_values()
+func _on_rumble_selected(index: int) -> void:
+	var enable := index != RUMBLE_DISABLED_ITEM
+	var changed: bool = enable != GameInput.settings.rumble_enabled
+	GameInput.set_rumble_enabled(enable)
+	GameAudio.play_sfx(&"ui_select")
+	if changed and enable:
+		_preview_rumble()
 
 
-func _on_rumble_released(changed: bool) -> void:
-	# A short preview so the strength can be felt (controller mode only).
+func _on_intensity_selected(index: int) -> void:
+	var changed: bool = index != GameInput.settings.rumble_level
+	GameInput.set_rumble_level(clampi(index, 0, RUMBLE_LEVEL_NAMES.size() - 1))
+	GameAudio.play_sfx(&"ui_select")
 	if changed:
-		GameInput.rumble(0.4, 0.6, 0.2)
+		_preview_rumble()
+
+
+func _preview_rumble() -> void:
+	# A short pulse at the new strength so it can be felt. GameInput sends it
+	# only in controller mode and only while rumble is enabled.
+	GameInput.rumble(0.4, 0.6, 0.2)
 
 
 func _on_reset() -> void:
@@ -394,35 +474,29 @@ func _build() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(grid)
 
-	family_selector = OptionButton.new()
+	family_selector = _option_selector("FamilySelector")
 	for family in InputSettings.FAMILIES:
 		family_selector.add_item(String(FAMILY_NAMES[family]))
-	family_selector.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	family_selector.item_selected.connect(_on_family_selected)
-	family_selector.gui_input.connect(_cycle_option.bind(family_selector))
 	_add_setting_row(grid, LocText.mark("Button prompts"), family_selector)
 
-	confirm_selector = OptionButton.new()
+	confirm_selector = _option_selector("ConfirmSelector")
 	confirm_selector.add_item(LocText.mark("Bottom face button"))
 	confirm_selector.add_item(LocText.mark("Right face button"))
-	confirm_selector.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	confirm_selector.item_selected.connect(_on_confirm_selected)
-	confirm_selector.gui_input.connect(_cycle_option.bind(confirm_selector))
 	_add_setting_row(grid, LocText.mark("Menu confirm button"), confirm_selector)
 
-	move_value = _dynamic_label(16, TEXT_COLOR)
-	move_slider = _make_slider(5.0, 90.0)
-	_add_slider_row(grid, LocText.mark("Movement deadzone"), move_slider, move_value)
-	aim_value = _dynamic_label(16, TEXT_COLOR)
-	aim_slider = _make_slider(5.0, 90.0)
-	_add_slider_row(grid, LocText.mark("Aim deadzone"), aim_slider, aim_value)
-	response_value = _dynamic_label(16, TEXT_COLOR)
-	response_slider = _make_slider(0.0, 100.0)
-	_add_slider_row(grid, LocText.mark("Aim smoothing"), response_slider, response_value)
-	rumble_value = _dynamic_label(16, TEXT_COLOR)
-	rumble_slider = _make_slider(0.0, 100.0)
-	rumble_slider.drag_ended.connect(_on_rumble_released)
-	_add_slider_row(grid, LocText.mark("Rumble"), rumble_slider, rumble_value)
+	rumble_selector = _option_selector("RumbleSelector")
+	for item_name in RUMBLE_STATE_NAMES:
+		rumble_selector.add_item(item_name)
+	rumble_selector.item_selected.connect(_on_rumble_selected)
+	_add_setting_row(grid, LocText.mark("Rumble"), rumble_selector)
+
+	intensity_selector = _option_selector("RumbleIntensitySelector")
+	for item_name in RUMBLE_LEVEL_NAMES:
+		intensity_selector.add_item(item_name)
+	intensity_selector.item_selected.connect(_on_intensity_selected)
+	intensity_row = _add_setting_row(grid, LocText.mark("Rumble intensity"), intensity_selector)
 
 	grid.add_child(_caption(LocText.mark("Action"), 15, HEADING_COLOR))
 	grid.add_child(_caption(LocText.mark("Keyboard / mouse"), 15, HEADING_COLOR))
@@ -471,32 +545,33 @@ func _build() -> void:
 	prompt_bar.set_entries([[GameInput.PROMPT_NAVIGATE, LocText.mark("Navigate")],
 		[GameInput.PROMPT_CONFIRM, LocText.mark("Select")], [GameInput.PROMPT_BACK, LocText.mark("Back")]])
 	column.add_child(prompt_bar)
+	capture_prompt_bar = PromptBar.new()
+	capture_prompt_bar.name = "CapturePromptBar"
+	capture_prompt_bar.visible = false
+	column.add_child(capture_prompt_bar)
 
 
-func _add_setting_row(grid: GridContainer, caption: String, control: Control) -> void:
-	grid.add_child(_caption(caption, 16, TEXT_COLOR))
+func _option_selector(node_name: String) -> OptionButton:
+	# Item texts are rendered by _refresh_texts(); no automatic translation.
+	var option := OptionButton.new()
+	option.name = node_name
+	option.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	option.gui_input.connect(_cycle_option.bind(option))
+	return option
+
+
+func _add_setting_row(grid: GridContainer, caption: String, control: Control) -> Array[Control]:
+	# Returns the row's three grid cells (caption, control, spacer).
+	var label := _caption(caption, 16, TEXT_COLOR)
+	grid.add_child(label)
 	control.custom_minimum_size = Vector2(240, 38)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(control)
-	grid.add_child(Control.new())
-
-
-func _add_slider_row(grid: GridContainer, caption: String, slider: HSlider, value_label: Label) -> void:
-	grid.add_child(_caption(caption, 16, TEXT_COLOR))
-	slider.custom_minimum_size = Vector2(240, 32)
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_child(slider)
-	value_label.custom_minimum_size = Vector2(90, 0)
-	grid.add_child(value_label)
-
-
-func _make_slider(low: float, high: float) -> HSlider:
-	var slider := HSlider.new()
-	slider.min_value = low
-	slider.max_value = high
-	slider.step = 5.0
-	slider.value_changed.connect(_on_slider_changed)
-	return slider
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_child(spacer)
+	var cells: Array[Control] = [label, control, spacer]
+	return cells
 
 
 func _binding_button(action: StringName, slot: StringName) -> Button:
@@ -551,25 +626,32 @@ func _dynamic_label(font_size: int, color: Color) -> Label:
 	return label
 
 
+func get_focus_chain() -> Array[Control]:
+	# The main column in navigation order; hidden/unfocusable rows skipped.
+	var chain: Array[Control] = []
+	var candidates: Array = [family_selector, confirm_selector, rumble_selector, intensity_selector]
+	for action: StringName in InputSettings.KEY_REBINDABLE:
+		candidates.append(key_buttons[action])
+	candidates.append(reset_button)
+	candidates.append(back_button)
+	for item: Variant in candidates:
+		if MenuFocus.can_focus(item as Control):
+			chain.append(item as Control)
+	return chain
+
+
 func _link_focus() -> void:
 	# Main column: settings, keyboard binding buttons, Reset, Back. The
 	# controller column has its own up/down chain; Left/Right moves between
 	# the two columns of the same row. Every chain wraps; nothing can focus
-	# the menu behind this overlay.
-	var main: Array = [family_selector, confirm_selector, move_slider, aim_slider, response_slider, rumble_slider]
-	for action: StringName in InputSettings.KEY_REBINDABLE:
-		main.append(key_buttons[action])
-	main.append(reset_button)
-	main.append(back_button)
-	MenuFocus.link_vertical(main, true, false)
-	for slider: Control in [move_slider, aim_slider, response_slider, rumble_slider]:
-		MenuFocus.link_pair(slider, SIDE_LEFT, slider)
-		MenuFocus.link_pair(slider, SIDE_RIGHT, slider)
-	MenuFocus.link_pair(family_selector, SIDE_LEFT, family_selector)
-	MenuFocus.link_pair(family_selector, SIDE_RIGHT, family_selector)
-	MenuFocus.link_pair(confirm_selector, SIDE_LEFT, confirm_selector)
-	MenuFocus.link_pair(confirm_selector, SIDE_RIGHT, confirm_selector)
+	# the menu behind this overlay. Called again whenever a row appears or
+	# disappears (see RUMBLE ROWS).
+	MenuFocus.link_vertical(get_focus_chain(), true, false)
+	for selector: Control in [family_selector, confirm_selector, rumble_selector, intensity_selector]:
+		MenuFocus.link_pair(selector, SIDE_LEFT, selector)
+		MenuFocus.link_pair(selector, SIDE_RIGHT, selector)
 	MenuFocus.link_row([reset_button, back_button])
+	var last_setting: Control = intensity_selector if MenuFocus.can_focus(intensity_selector) else rumble_selector
 	var pad_column: Array = []
 	for action: StringName in InputSettings.PAD_REBINDABLE:
 		pad_column.append(pad_buttons[action])
@@ -580,7 +662,7 @@ func _link_focus() -> void:
 		MenuFocus.link_pair(key_button, SIDE_RIGHT, pad_button)
 		MenuFocus.link_pair(pad_button, SIDE_LEFT, key_button)
 		MenuFocus.link_pair(pad_button, SIDE_RIGHT, pad_button)
-		var above: Control = rumble_slider
+		var above: Control = last_setting
 		if index > 0:
 			above = pad_column[index - 1]
 		var below: Control = reset_button

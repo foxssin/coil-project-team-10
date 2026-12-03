@@ -19,7 +19,7 @@ const TITLE_PATH := "res://scenes/title_screen.tscn"
 @onready var message: Label = $CenterContainer/PanelContainer/MarginContainer/VBoxContainer/Message
 @onready var summary: Label = $CenterContainer/PanelContainer/MarginContainer/VBoxContainer/Summary
 
-# Package 11: the frozen result is remembered so a language change can
+# The frozen result is remembered so a language change can
 # re-render the same text (the statistics are never recomputed here).
 var _result: Dictionary = {}
 var prompt_bar: PromptBar
@@ -30,7 +30,7 @@ func _ready() -> void:
 	# these methods immediately; a mouse or keyboard activation does.
 	restart_button.pressed.connect(_restart)
 	title_button.pressed.connect(_back_to_title)
-	# Package 11: these labels show script-rendered (already translated) text.
+	# These labels show script-rendered (already translated) text.
 	for label: Label in [heading, message, summary]:
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -55,7 +55,7 @@ func show_result(victory: bool, elapsed: float, kills: int, details: Dictionary 
 	# The arena passes frozen statistics after deciding the outcome.
 	# Change both text and heading color so success is easy to distinguish
 	# from defeat without altering the shared scene-change behavior.
-	# details (package 1, optional so older callers keep working):
+	# details (optional so older callers keep working):
 	#   "level" character level reached, "cures_used" cures consumed,
 	#   "infected" still infected at the end, "cause" &"infection" when the
 	#   countdown ran out or &"hit" when a hit penalty emptied it.
@@ -76,7 +76,7 @@ func _render() -> void:
 	var victory := bool(_result.get("victory", false))
 	var details: Dictionary = _result.get("details", {})
 	heading.text = LocText.translate("VICTORY") if victory else LocText.translate("GAME OVER")
-	# Whole sentences per case (Package 11): translators never receive a
+	# Whole sentences per case: translators never receive a
 	# fragment such as " and slew the Dune Abomination" to glue elsewhere.
 	if victory:
 		var slew := int(details.get("bosses_defeated", 0)) > 0
@@ -98,8 +98,8 @@ func _render() -> void:
 
 	# Use the same formatter as the HUD. Only complete elapsed seconds
 	# are displayed; the arena clamps a Survival victory to exactly 300
-	# when the boss fell earlier (package 3: a boss killed in overtime wins
-	# at the moment of the kill, so the time can be above 05:00).
+	# when the boss fell earlier (a boss killed in overtime wins at the
+	# moment of the kill, so the time can be above 05:00).
 	var lines := PackedStringArray()
 	lines.append(LocText.tr_format("Time survived: {time}",
 		{"time": RunSession.format_time(floori(float(_result.get("elapsed", 0.0))))}))
@@ -107,10 +107,10 @@ func _render() -> void:
 	if details.has("level"):
 		lines.append(LocText.tr_format("Level reached: {level}", {"level": int(details.get("level", 1))}))
 		lines.append(LocText.tr_format("Cures used: {count}", {"count": int(details.get("cures_used", 0))}))
-	# Package 3: bosses slain (only shown once one was fought down).
+	# Bosses slain (only shown once one was fought down).
 	if int(details.get("bosses_defeated", 0)) > 0:
 		lines.append(LocText.tr_format("Bosses slain: {count}", {"count": int(details.get("bosses_defeated", 0))}))
-	# Package 10: the optional Insight boss is listed separately; it never
+	# The optional Insight boss is listed separately; it never
 	# counts as the required boss in the lines above.
 	if int(details.get("optional_bosses_defeated", 0)) > 0:
 		lines.append(LocText.translate("The Thirsting Saint answered and fell"))

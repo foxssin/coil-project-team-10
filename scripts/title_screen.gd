@@ -24,7 +24,7 @@ var quitting := false
 # so menu order can change without changing the meaning of a saved choice.
 @onready var mode_selector: OptionButton = $MarginContainer/VBoxContainer/MenuButtons/ModeRow/ModeSelector
 
-# Package 11: device-aware hint row replacing the fixed "Arrow keys" text.
+# Device-aware hint row replacing the fixed "Arrow keys" text.
 var prompt_bar: PromptBar
 
 
@@ -38,11 +38,11 @@ func _ready() -> void:
 	# Build the mode choices once. Restore the previous selection when
 	# returning from the arena; a fresh game process defaults to Endless.
 	# select() expects an item index, while get_item_index() resolves an ID.
-	# Package 11: item texts are English SOURCE messages; Godot translates
+	# Item texts are English SOURCE messages; Godot translates
 	# them at display, so get_item_text() keeps returning the stable source.
 	mode_selector.clear()
 	mode_selector.add_item(LocText.mark("Endless"), RunSession.Mode.ENDLESS)
-	# Package 3: Survival is no longer "just survive". The finale boss
+	# Survival is not "just survive": the finale boss
 	# arrives at 4:00 and must be slain; the run is won once BOTH the five
 	# minutes are over and the boss is dead (it can go into overtime).
 	mode_selector.add_item(LocText.mark("Survive 5 Min"), RunSession.Mode.SURVIVAL)
@@ -58,7 +58,7 @@ func _ready() -> void:
 
 	options_button.pressed.connect(_open_options)
 	audio_options.closed.connect(_close_options)
-	# Package 11: Left/Right cycles the mode without opening the popup.
+	# Left/Right cycles the mode without opening the popup.
 	mode_selector.gui_input.connect(_cycle_mode)
 	_link_focus()
 	prompt_bar = PromptBar.new()
@@ -112,7 +112,7 @@ func _open_options() -> void:
 		return
 	# Disable the underlying menu for both keyboard and mouse interaction.
 	# The fullscreen overlay also blocks clicks outside its centered panel.
-	# Package 11: the menu behind also becomes unfocusable, so a controller
+	# The menu behind also becomes unfocusable, so a controller
 	# cannot navigate out of the modal into these disabled buttons.
 	for button in [start_button, options_button, quit_button, mode_selector]:
 		button.disabled = true

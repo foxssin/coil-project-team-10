@@ -2,11 +2,11 @@ class_name CureEconomyModel
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# CureEconomyModel: the pure MODEL behind cure drops (package 4).
+# CureEconomyModel: the pure MODEL behind cure drops.
 #
 # WHY A SEPARATE MODEL
-# The arena used to roll every kill's drop chance inline. Package 4 adds a
-# cooldown, a separate cap for ordinary ground cures, a full-pouch rule and
+# The arena used to roll every kill's drop chance inline. The cure economy
+# adds a cooldown, a separate cap for ordinary ground cures, a full-pouch rule and
 # balancing telemetry. Keeping those counters and decisions here keeps
 # arena.gd an orchestrator ("a kill happened -> ask the model -> spawn"),
 # and allows thousands of seeded kill opportunities to be checked without a scene.
@@ -63,7 +63,7 @@ const SOURCE_BOSS := &"boss"
 const SOURCE_RESCUE := &"rescue"
 # Challenge rewards are guaranteed but tracked separately from boss loot.
 const SOURCE_CHALLENGE := &"challenge"
-# Package 10: the optional Insight boss's one-time victory Cure (exempt from
+# The optional Insight boss's one-time victory Cure (exempt from
 # every ordinary gate like the challenge reward). APPENDED, so existing
 # telemetry keys and their order are unchanged.
 const SOURCE_INSIGHT := &"insight"

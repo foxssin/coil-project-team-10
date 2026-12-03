@@ -11,14 +11,14 @@ const MAX_RANK := 3
 const MAX_DISCOVERIES := 256
 const CAPABILITIES := {&"traces": 1, &"memories": 2, &"veiled_encounters": 3}
 const IDENTITIES := [&"any", &"human", &"mutated"]
-# Package 10: at most this many ledger slots can be held back at once (see
+# At most this many ledger slots can be held back at once (see
 # RESERVED SLOTS below). One optional encounter needs exactly one.
 const MAX_RESERVED := 4
 var _rank := 0
 # Stable content IDs, not node instance IDs or positions. One ledger lives
 # across area travel; a new RunState creates a fresh, empty ledger.
 var _discoveries: Dictionary = {}
-# RESERVED SLOTS (package 10). An optional encounter records its ACTIVATION
+# RESERVED SLOTS. An optional encounter records its ACTIVATION
 # when the player confirms the summon, but its COMPLETION only when the boss
 # genuinely dies, possibly minutes later. In between, ordinary discoveries
 # (rank-1 tracks auto-record on proximity) could fill the bounded ledger and
@@ -75,7 +75,7 @@ func has_capacity() -> bool:
 
 
 func has_capacity_for(count: int) -> bool:
-	# Package 10: room for `count` NEW records beyond every existing record
+	# Room for `count` NEW records beyond every existing record
 	# and reservation (a summon needs its activation plus one reservation).
 	return count >= 0 and _discoveries.size() + _reserved + count <= MAX_DISCOVERIES
 

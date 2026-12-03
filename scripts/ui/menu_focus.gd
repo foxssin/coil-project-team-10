@@ -2,7 +2,7 @@ class_name MenuFocus
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# MenuFocus: explicit controller/keyboard focus wiring for menus (Package 11).
+# MenuFocus: explicit controller/keyboard focus wiring for menus.
 #
 # Godot's automatic neighbour search picks the geometrically closest control,
 # which can jump UNDER a modal into the menu behind it, or land on a disabled

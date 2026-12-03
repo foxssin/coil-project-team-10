@@ -32,7 +32,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _update_tiles() -> void:
-	# Package 5: this ground now lives in scenes/areas/surface_area.tscn and
+	# This ground lives in scenes/areas/surface_area.tscn and
 	# receives the player from the area scene before entering the tree. If
 	# that scene is opened on its own (F6, editor preview) there is no player
 	# yet; keep the tiles where they are instead of failing every step.

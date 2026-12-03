@@ -118,7 +118,7 @@ aim_down={
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://localization/en.po")
+locale/translations=PackedStringArray("res://localization/en.po", "res://localization/de.po", "res://localization/pl.po")
 
 [physics]
 

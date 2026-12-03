@@ -3,7 +3,7 @@ extends Resource
 
 # ---------------------------------------------------------------------------
 # BossEventRules: WHEN boss events happen and how the rest of the run reacts
-# while one is under way (package 3). Read-only tuning, like DirectorRules;
+# while one is under way. Read-only tuning, like DirectorRules;
 # BossSchedule (scripts/boss/boss_schedule.gd) works on a sanitized COPY.
 #
 # SCHEDULE (all times are ACTIVE play seconds; pause/upgrade/result freeze)

@@ -1,0 +1,1386 @@
+# Undead Dunes – initial translation for native-language proofreading.
+# Keep msgid, msgctxt, stable IDs and named placeholders unchanged.
+# These translations are editable drafts, not a native proofreading claim.
+msgid ""
+msgstr "Project-Id-Version: Undead Dunes\nLanguage: de\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "language name"
+msgid "English"
+msgstr "Deutsch"
+
+msgid "Automatic (system language)"
+msgstr "Automatisch (Systemsprache)"
+
+msgid "COIL PROJECT  /  TEAM 10"
+msgstr "COIL-PROJEKT  /  TEAM 10"
+
+msgid "UNDEAD DUNES"
+msgstr "UNDEAD DUNES"
+
+msgid "The sands are restless. So are the dead."
+msgstr "Der Sand kommt nicht zur Ruhe. Die Toten auch nicht."
+
+msgid "Mode"
+msgstr "Modus"
+
+msgid "Start Game"
+msgstr "Spiel starten"
+
+msgid "Options"
+msgstr "Optionen"
+
+msgid "Quit"
+msgstr "Beenden"
+
+msgid "Endless"
+msgstr "Endlos"
+
+msgid "Survive 5 Min"
+msgstr "5 Minuten überleben"
+
+msgid "Navigate"
+msgstr "Navigieren"
+
+msgid "Select"
+msgstr "Auswählen"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Choose"
+msgstr "Wählen"
+
+msgid "Play"
+msgstr "Spielen"
+
+msgid "Continue"
+msgstr "Fortsetzen"
+
+msgid "Confirm"
+msgstr "Bestätigen"
+
+msgid "Leave"
+msgstr "Verlassen"
+
+msgid "Move"
+msgstr "Bewegen"
+
+msgid "Aim"
+msgstr "Zielen"
+
+msgid "Attack"
+msgstr "Angreifen"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "OPTIONS"
+msgstr "OPTIONEN"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "SFX"
+msgstr "Effekte"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "Controls"
+msgstr "Steuerung"
+
+msgid "{value}%"
+msgstr "{value}%"
+
+msgid "CONTROLS"
+msgstr "STEUERUNG"
+
+msgid "Button prompts"
+msgstr "Tastensymbole"
+
+msgid "Menu confirm button"
+msgstr "Bestätigungstaste im Menü"
+
+msgid "Rumble"
+msgstr "Vibration"
+
+msgid "Rumble intensity"
+msgstr "Vibrationsstärke"
+
+msgctxt "rumble"
+msgid "Enabled"
+msgstr "Aktiviert"
+
+msgctxt "rumble"
+msgid "Disabled"
+msgstr "Deaktiviert"
+
+msgctxt "rumble"
+msgid "Low"
+msgstr "Niedrig"
+
+msgctxt "rumble"
+msgid "Medium"
+msgstr "Mittel"
+
+msgctxt "rumble"
+msgid "High"
+msgstr "Hoch"
+
+msgctxt "rumble"
+msgid "Maximum"
+msgstr "Maximum"
+
+msgid "Action"
+msgstr "Aktion"
+
+msgid "Keyboard / mouse"
+msgstr "Tastatur / Maus"
+
+msgid "Controller"
+msgstr "Controller"
+
+msgid "Pause / back"
+msgstr "Pause / Zurück"
+
+msgid "Reset to defaults"
+msgstr "Standardwerte wiederherstellen"
+
+msgid "Move up"
+msgstr "Nach oben bewegen"
+
+msgid "Move down"
+msgstr "Nach unten bewegen"
+
+msgid "Move left"
+msgstr "Nach links bewegen"
+
+msgid "Move right"
+msgstr "Nach rechts bewegen"
+
+msgid "Sand Step (dash)"
+msgstr "Sandschritt (Sprint)"
+
+msgid "Interact / examine"
+msgstr "Interagieren / Untersuchen"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Xbox"
+msgstr "Xbox"
+
+msgid "PlayStation"
+msgstr "PlayStation"
+
+msgid "Nintendo"
+msgstr "Nintendo"
+
+msgid "Steam"
+msgstr "Steam"
+
+msgid "Generic"
+msgstr "Generisch"
+
+msgid "Bottom face button"
+msgstr "Untere Aktionstaste"
+
+msgid "Right face button"
+msgstr "Rechte Aktionstaste"
+
+msgid "Select a binding to change it."
+msgstr "Wähle eine Belegung aus, um sie zu ändern."
+
+msgid "Press a key or mouse button for {action}. Escape cancels."
+msgstr "Drücke eine Taste oder Maustaste für {action}. Escape bricht ab."
+
+msgid "Press a controller button or trigger for {action}. {cancel} or Escape cancels."
+msgstr "Drücke eine Controller-Taste oder einen Trigger für {action}. {cancel} oder Escape bricht ab."
+
+msgid "That input is reserved or belongs to the other column. {hint}"
+msgstr "Diese Eingabe ist reserviert oder gehört zur anderen Spalte. {hint}"
+
+msgid "That input cannot be bound. {hint}"
+msgstr "Diese Eingabe kann nicht zugewiesen werden. {hint}"
+
+msgid "{action} is now bound to {input}."
+msgstr "{action} ist jetzt {input} zugewiesen."
+
+msgid "Escape cancels."
+msgstr "Escape bricht ab."
+
+msgid "{cancel} or Escape cancels."
+msgstr "{cancel} oder Escape bricht ab."
+
+msgid "Binding unchanged."
+msgstr "Belegung unverändert."
+
+msgid "No input received. Binding unchanged."
+msgstr "Keine Eingabe empfangen. Belegung unverändert."
+
+msgid "All controls were reset to their defaults."
+msgstr "Die Steuerung wurde auf die Standardwerte zurückgesetzt."
+
+msgid "Active input: controller {name} (prompts: {family})"
+msgstr "Aktive Eingabe: Controller {name} (Symbole: {family})"
+
+msgid "Active input: keyboard and mouse"
+msgstr "Aktive Eingabe: Tastatur und Maus"
+
+msgid "Controller disconnected. Reconnect it, or keep using keyboard and mouse."
+msgstr "Controller getrennt. Verbinde ihn erneut oder nutze Tastatur und Maus."
+
+msgid "CHOOSE YOUR SURVIVOR"
+msgstr "WÄHLE DEINEN ÜBERLEBENDEN"
+
+msgid "Choose a weapon. Shape your run."
+msgstr "Wähle eine Waffe. Gestalte deinen Lauf."
+
+msgid "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
+msgstr "Wähle eine Waffe. Überlebe 5:00 UND besiege die Dünenabscheulichkeit (sie erscheint um 4:00)."
+
+msgid "Choose a weapon. Shape your run. A boss rises every five minutes."
+msgstr "Wähle eine Waffe. Gestalte deinen Lauf. Alle fünf Minuten erscheint ein Boss."
+
+msgid "Selected: {character} / {weapon}"
+msgstr "Ausgewählt: {character} / {weapon}"
+
+msgid "Gunslinger"
+msgstr "Revolverheld"
+
+msgid "Desert Reaper"
+msgstr "Wüstenschnitter"
+
+msgid "Scattergunner"
+msgstr "Schrotflintenschütze"
+
+msgid "Gunslinger\nPistol (Easy)"
+msgstr "Revolverheld\nPistole (Leicht)"
+
+msgid "Desert Reaper\nScythe (Hard)"
+msgstr "Wüstenschnitter\nSense (Schwer)"
+
+msgid "Scattergunner\nShotgun (Medium)"
+msgstr "Schrotflintenschütze\nSchrotflinte (Mittel)"
+
+msgid "Strength: Precision and range\nWeakness: One starting projectile"
+msgstr "Stärke: Präzision und Reichweite\nSchwäche: Anfangs nur ein Projektil"
+
+msgid "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
+msgstr "Stärke: Weite Sensenschwünge treffen Gruppen und stoßen zurück\nSchwäche: Nur Nahkampf"
+
+msgid "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
+msgstr "Stärke: Hoher Schaden auf kurze Distanz\nSchwäche: Langsame Schüsse mit kurzer Reichweite"
+
+msgid "Pistol"
+msgstr "Pistole"
+
+msgid "Scythe"
+msgstr "Sense"
+
+msgid "Shotgun"
+msgstr "Schrotflinte"
+
+msgid "PAUSED"
+msgstr "PAUSIERT"
+
+msgid "Restart"
+msgstr "Neu starten"
+
+msgid "Back to the Title Screen"
+msgstr "Zurück zum Titelbildschirm"
+
+msgid "Controller disconnected. The run is paused. Reconnect it, or continue with keyboard and mouse."
+msgstr "Controller getrennt. Der Lauf ist pausiert. Verbinde ihn erneut oder nutze Tastatur und Maus."
+
+msgid "Input is back. Press {input:menu_confirm} on Continue when you are ready."
+msgstr "Die Eingabe ist wieder verfügbar. Wähle Fortsetzen mit {input:menu_confirm}, sobald du bereit bist."
+
+msgid "VICTORY"
+msgstr "SIEG"
+
+msgid "GAME OVER"
+msgstr "SPIEL VORBEI"
+
+msgid "You survived the dunes!"
+msgstr "Du hast die Dünen überlebt!"
+
+msgid "You survived the dunes, still infected!"
+msgstr "Du hast die Dünen überlebt – noch immer infiziert!"
+
+msgid "You survived the dunes and slew the Dune Abomination!"
+msgstr "Du hast die Dünen überlebt und die Dünenabscheulichkeit besiegt!"
+
+msgid "You survived the dunes and slew the Dune Abomination, still infected!"
+msgstr "Du hast die Dünen überlebt und die Dünenabscheulichkeit besiegt – noch immer infiziert!"
+
+msgid "One bite too many. The infection took you. Try again?"
+msgstr "Ein Biss zu viel. Die Infektion hat dich überwältigt. Noch einmal?"
+
+msgid "The infection took you. Try again?"
+msgstr "Die Infektion hat dich überwältigt. Noch einmal?"
+
+msgid "The undead caught you. Try again?"
+msgstr "Die Untoten haben dich erwischt. Noch einmal?"
+
+msgid "Time survived: {time}"
+msgstr "Überlebenszeit: {time}"
+
+msgid "Zombies defeated: {count}"
+msgstr "Besiegte Zombies: {count}"
+
+msgid "Level reached: {level}"
+msgstr "Erreichte Stufe: {level}"
+
+msgid "Cures used: {count}"
+msgstr "Verbrauchte Heilmittel: {count}"
+
+msgid "Bosses slain: {count}"
+msgstr "Besiegte Bosse: {count}"
+
+msgid "The Thirsting Saint answered and fell"
+msgstr "Der dürstende Heilige folgte dem Ruf und fiel"
+
+msgid "WEAPON UPGRADE"
+msgstr "WAFFENVERBESSERUNG"
+
+msgid "Level {level} reached!"
+msgstr "Stufe {level} erreicht!"
+
+msgid "Choose one upgrade. The run is paused."
+msgstr "Wähle eine Verbesserung. Der Lauf ist pausiert."
+
+msgid "Level-up choices still waiting: {count}"
+msgstr "Ausstehende Stufenaufstiege: {count}"
+
+msgid "Upgrades left to offer: {count}"
+msgstr "Noch verfügbare Verbesserungen: {count}"
+
+msgid "{name}  {rank}"
+msgstr "{name}  {rank}"
+
+msgid "[rank {rank}]"
+msgstr "[Rang {rank}]"
+
+msgid "[{rank}/{max}]"
+msgstr "[{rank}/{max}]"
+
+msgid "{stat}: {before} -> {after}"
+msgstr "{stat}: {before} -> {after}"
+
+msgid "Insight stage"
+msgstr "Einsichtsstufe"
+
+msgid "Attack interval"
+msgstr "Angriffsintervall"
+
+msgid "Damage per hit"
+msgstr "Schaden pro Treffer"
+
+msgid "Projectiles"
+msgstr "Projektile"
+
+msgid "Spread"
+msgstr "Streuung"
+
+msgid "Bullet speed"
+msgstr "Projektilgeschwindigkeit"
+
+msgid "Range"
+msgstr "Reichweite"
+
+msgid "Critical chance"
+msgstr "Kritische Trefferchance"
+
+msgid "Extra targets pierced"
+msgstr "Zusätzlich durchschlagene Ziele"
+
+msgid "Damage kept per pierce"
+msgstr "Schaden nach Durchschlag"
+
+msgid "Ricochets"
+msgstr "Abpraller"
+
+msgid "Execute below health"
+msgstr "Hinrichtung unter Lebensanteil"
+
+msgid "Execute damage"
+msgstr "Hinrichtungsschaden"
+
+msgid "Knockback"
+msgstr "Rückstoß"
+
+msgid "Double Blast chance"
+msgstr "Chance auf Doppelschuss"
+
+msgid "Reach"
+msgstr "Nahkampfreichweite"
+
+msgid "Arc"
+msgstr "Schlagwinkel"
+
+msgid "Bleed stacks"
+msgstr "Blutungsstapel"
+
+msgid "Bleed per stack"
+msgstr "Blutung pro Stapel"
+
+msgid "Whirlwind"
+msgstr "Wirbelwind"
+
+msgid "Dash distance"
+msgstr "Sprintdistanz"
+
+msgid "Dash cooldown"
+msgstr "Sprintabklingzeit"
+
+msgid "off"
+msgstr "aus"
+
+msgid "{value}s"
+msgstr "{value}s"
+
+msgid "{value} deg"
+msgstr "{value} Grad"
+
+msgid "{value} m"
+msgstr "{value} m"
+
+msgid "{value}/s"
+msgstr "{value}/s"
+
+msgid "{value}% of hit"
+msgstr "{value}% des Treffers"
+
+msgid "x{value}"
+msgstr "x{value}"
+
+msgid "every {count} swings"
+msgstr "alle {count} Schwünge"
+
+msgid "BLEEDING EDGE"
+msgstr "BLUTENDE KLINGE"
+
+msgid "Survivors bleed over 2 seconds. Stacks are capped."
+msgstr "Überlebende Gegner bluten 2 Sekunden lang. Die Stapelzahl ist begrenzt."
+
+msgid "BREACH SHOT"
+msgstr "DURCHBRUCHSSCHUSS"
+
+msgid "Pellets punch through, losing damage each time."
+msgstr "Schrot durchschlägt Ziele und verliert dabei Schaden."
+
+msgid "BUCKSHOT"
+msgstr "GROBER SCHROT"
+
+msgid "Each pellet hits harder."
+msgstr "Jedes Schrotkorn verursacht mehr Schaden."
+
+msgid "DEADEYE"
+msgstr "SCHARFSCHÜTZE"
+
+msgid "Chance for a critical hit (double damage)."
+msgstr "Chance auf einen kritischen Treffer (doppelter Schaden)."
+
+msgid "DOUBLE BLAST"
+msgstr "DOPPELSCHUSS"
+
+msgid "Chance to fire one weaker follow-up volley."
+msgstr "Chance auf eine schwächere Folgesalve."
+
+msgid "DUNE MASTERY"
+msgstr "DÜNENMEISTERSCHAFT"
+
+msgid "Every other upgrade is maxed. Modest extra damage."
+msgstr "Alle anderen Verbesserungen sind ausgereizt. Etwas mehr Schaden."
+
+msgid "DUNE SIGHT"
+msgstr "DÜNENSICHT"
+
+msgid "Reveal fading tracks, hidden XP caches, then an Echo Shrine granting one bonus level per run."
+msgstr "Enthülle verblassende Spuren, versteckte EP-Vorräte und schließlich einen Echoschrein, der einmal pro Lauf eine Bonusstufe gewährt."
+
+msgid "EXECUTION"
+msgstr "HINRICHTUNG"
+
+msgid "Bonus damage to wounded enemies. Never an instant kill."
+msgstr "Mehr Schaden gegen verwundete Gegner. Niemals eine sofortige Tötung."
+
+msgid "EXTRA PELLETS"
+msgstr "MEHR SCHROT"
+
+msgid "More pellets inside the same spread."
+msgstr "Mehr Schrotkörner bei gleicher Streuung."
+
+msgid "FAST PUMP"
+msgstr "SCHNELLES REPETIEREN"
+
+msgid "Shorter pump cycle; the pump sound stays in time."
+msgstr "Kürzerer Repetiervorgang; das Geräusch bleibt synchron."
+
+msgid "HEAVY ROUNDS"
+msgstr "SCHWERE GESCHOSSE"
+
+msgid "Each bullet hits harder."
+msgstr "Jedes Geschoss verursacht mehr Schaden."
+
+msgid "HEAVY SLASH"
+msgstr "SCHWERER HIEB"
+
+msgid "Slashes push survivors further back."
+msgstr "Hiebe stoßen überlebende Gegner weiter zurück."
+
+msgid "LONG BARREL"
+msgstr "LANGER LAUF"
+
+msgid "Faster bullets that reach further."
+msgstr "Schnellere Geschosse mit höherer Reichweite."
+
+msgid "LONG REACH"
+msgstr "LANGE REICHWEITE"
+
+msgid "The scythe reaches further."
+msgstr "Die Sense reicht weiter."
+
+msgid "LONG SHELLS"
+msgstr "WEITREICHENDER SCHROT"
+
+msgid "Pellets fly further before fading."
+msgstr "Schrotkörner fliegen weiter, bevor sie verschwinden."
+
+msgid "PIERCING ROUNDS"
+msgstr "DURCHSCHLAGSGESCHOSSE"
+
+msgid "Bullets pass through enemies, losing some damage."
+msgstr "Geschosse durchdringen Gegner und verlieren dabei etwas Schaden."
+
+msgid "QUICKDRAW"
+msgstr "SCHNELLZIEHEN"
+
+msgid "Shorter pause between shots."
+msgstr "Kürzere Pause zwischen Schüssen."
+
+msgid "RICOCHET"
+msgstr "ABPRALLER"
+
+msgid "Spent bullets bounce to a new nearby enemy."
+msgstr "Abgefeuerte Geschosse springen auf einen neuen Gegner in der Nähe über."
+
+msgid "SAND STEP"
+msgstr "SANDSCHRITT"
+
+msgid "Dash with {input:dash}. Brief contact protection."
+msgstr "Sprinte mit {input:dash}. Kurzzeitiger Schutz vor Kontakt."
+
+msgid "SHARPENED EDGE"
+msgstr "GESCHÄRFTE KLINGE"
+
+msgid "Each slash hits harder."
+msgstr "Jeder Hieb verursacht mehr Schaden."
+
+msgid "SPLIT SHOT"
+msgstr "GETEILTER SCHUSS"
+
+msgid "Adds a symmetric pair of bullets."
+msgstr "Fügt ein symmetrisches Geschosspaar hinzu."
+
+msgid "STOPPING POWER"
+msgstr "STOPPWIRKUNG"
+
+msgid "Pellets shove survivors back."
+msgstr "Schrotkörner stoßen überlebende Gegner zurück."
+
+msgid "SWIFT CUTS"
+msgstr "FLINKE HIEBE"
+
+msgid "Shorter pause between swings."
+msgstr "Kürzere Pause zwischen Schwüngen."
+
+msgid "TIGHT CHOKE"
+msgstr "ENGE CHOKEBOHRUNG"
+
+msgid "Narrower spread puts more pellets on one target."
+msgstr "Engere Streuung bringt mehr Schrot auf ein Ziel."
+
+msgid "WHIRLWIND"
+msgstr "WIRBELWIND"
+
+msgid "Every Nth swing hits all around you."
+msgstr "Jeder N-te Schwung trifft rund um dich."
+
+msgid "WIDE SWEEP"
+msgstr "WEITER SCHWUNG"
+
+msgid "Wider frontal arc."
+msgstr "Größerer Schlagwinkel nach vorn."
+
+msgid "THE OASIS OFFERS A GIFT"
+msgstr "DIE OASE BIETET EIN GESCHENK"
+
+msgid "Choose ONE gift. The oasis dries up afterwards.\nThe run is paused."
+msgstr "Wähle EIN Geschenk. Danach versiegt die Oase.\nDer Lauf ist pausiert."
+
+msgid "DRINK DEEPLY"
+msgstr "TRINKE TIEF"
+
+msgid "Cleanse the infection now"
+msgstr "Heile die Infektion sofort"
+
+msgid "+{seconds}s hit immunity, like a cure"
+msgstr "+{seconds}s Trefferimmunität, wie bei einem Heilmittel"
+
+msgid "+1 cure flask (pouch {before} -> {after} of {capacity})"
+msgstr "+1 Heilmittelfläschchen (Beutel {before} -> {after} von {capacity})"
+
+msgid "Your cure pouch is full ({cures}/{capacity})"
+msgstr "Dein Heilmittelbeutel ist voll ({cures}/{capacity})"
+
+msgid "Choose another gift"
+msgstr "Wähle ein anderes Geschenk"
+
+msgid "SCAVENGE SUPPLIES"
+msgstr "VORRÄTE BERGEN"
+
+msgid "+{xp} XP ({percent}% of level {level}'s requirement)"
+msgstr "+{xp} EP ({percent}% des Bedarfs für Stufe {level})"
+
+msgid "Enough for a level-up!"
+msgstr "Genug für einen Stufenaufstieg!"
+
+msgid "DESERT BLESSING: {blessing}"
+msgstr "WÜSTENSEGEN: {blessing}"
+
+msgid "Refreshes your blessing to {seconds}s (no stacking)"
+msgstr "Erneuert deinen Segen auf {seconds}s (nicht stapelbar)"
+
+msgid "Replaces {blessing} ({seconds}s left)"
+msgstr "Ersetzt {blessing} (noch {seconds}s)"
+
+msgid "Walk speed {before} -> {after} (Sand Step unchanged)"
+msgstr "Laufgeschwindigkeit {before} -> {after} (Sandschritt unverändert)"
+
+msgid "Attack interval {interval}s (already at the weapon's limit)"
+msgstr "Angriffsintervall {interval}s (bereits am Waffenlimit)"
+
+msgid "Attack interval {before}s -> {after}s"
+msgstr "Angriffsintervall {before}s -> {after}s"
+
+msgid "+{percent}% walk speed for {seconds}s"
+msgstr "+{percent}% Laufgeschwindigkeit für {seconds}s"
+
+msgid "+{percent}% attack rate for {seconds}s"
+msgstr "+{percent}% Angriffstempo für {seconds}s"
+
+msgid "+{percent}% walk speed"
+msgstr "+{percent}% Laufgeschwindigkeit"
+
+msgid "+{percent}% attack rate"
+msgstr "+{percent}% Angriffstempo"
+
+msgid "{blessing}: {effect} ({seconds}s)"
+msgstr "{blessing}: {effect} ({seconds}s)"
+
+msgid "Swift Sands"
+msgstr "Flinker Sand"
+
+msgid "Sun's Fury"
+msgstr "Sonnenzorn"
+
+msgid "SWIFT SANDS"
+msgstr "FLINKER SAND"
+
+msgid "SUN'S FURY"
+msgstr "SONNENZORN"
+
+msgid "The dunes carry your feet."
+msgstr "Die Dünen tragen deine Füße."
+
+msgid "The noon heat quickens your hands."
+msgstr "Die Mittagshitze beschleunigt deine Hände."
+
+msgid "ADAPT OR REMAIN HUMAN"
+msgstr "PASSE DICH AN ODER BLEIBE MENSCHLICH"
+
+msgid "You survived the infection. Choose once for this run.\nCures heal infection, but do not remove a mutation."
+msgstr "Du hast die Infektion überlebt. Wähle einmal für diesen Lauf.\nHeilmittel heilen die Infektion, entfernen aber keine Mutation."
+
+msgid "Infected Arm"
+msgstr "Infizierter Arm"
+
+msgid "+25% weapon hit damage\n-10% walking speed"
+msgstr "+25% Waffentrefferschaden\n-10% Laufgeschwindigkeit"
+
+msgid "Mutated Legs"
+msgstr "Mutierte Beine"
+
+msgid "+20% walking speed\nFurther infected hits cost 7s instead of 5s"
+msgstr "+20% Laufgeschwindigkeit\nWeitere Treffer während der Infektion kosten 7s statt 5s"
+
+msgid "Fevered Body"
+msgstr "Fiebriger Körper"
+
+msgid "+20% attack rate (existing cap applies)\nNew infection timers are 20% shorter; minimum 5s"
+msgstr "+20% Angriffstempo (bestehendes Limit gilt)\nNeue Infektionstimer sind 20% kürzer; mindestens 5s"
+
+msgid "Unavailable: attack rate already capped"
+msgstr "Nicht verfügbar: Angriffstempo bereits am Limit"
+
+msgid "Remain Human"
+msgstr "Mensch bleiben"
+
+msgid "Keep your humanity. No bonus or penalty."
+msgstr "Bewahre deine Menschlichkeit. Kein Bonus und kein Nachteil."
+
+msgid "No further mutation offers this run."
+msgstr "In diesem Lauf werden keine weiteren Mutationen angeboten."
+
+msgid "Human"
+msgstr "Menschlich"
+
+msgid "The run is paused."
+msgstr "Der Lauf ist pausiert."
+
+msgid "Fading Tracks"
+msgstr "Verblassende Spuren"
+
+msgid "Footprints with no living owner. Sharper sight may reveal what remains."
+msgstr "Fußspuren ohne lebenden Besitzer. Schärfere Sicht könnte zeigen, was geblieben ist."
+
+msgid "The tracks turn toward you. Something recognises the change in your blood."
+msgstr "Die Spuren wenden sich dir zu. Etwas erkennt die Veränderung in deinem Blut."
+
+msgid "Memory Cache"
+msgstr "Erinnerungsversteck"
+
+msgid "A traveller's memory clings to these supplies. You can learn from what was left behind."
+msgstr "Die Erinnerung eines Reisenden haftet an diesen Vorräten. Du kannst aus dem Zurückgelassenen lernen."
+
+msgid "The memory recoils, then lets you near. It remembers being human too."
+msgstr "Die Erinnerung schreckt zurück und lässt dich dann näher. Auch sie erinnert sich daran, ein Mensch gewesen zu sein."
+
+msgid "Echo Shrine"
+msgstr "Echoschrein"
+
+msgid "The echo calls you a traveller. Accept its memory, or leave it undisturbed."
+msgstr "Das Echo nennt dich Reisender. Nimm seine Erinnerung an oder lasse sie ungestört."
+
+msgid "The echo calls you kin. Its memory is offered freely, even to what you have become."
+msgstr "Das Echo nennt dich seinesgleichen. Es bietet seine Erinnerung freiwillig an – selbst dem, was aus dir geworden ist."
+
+msgid "Mirrored Oasis"
+msgstr "Spiegeloase"
+
+msgid "Still water that reflects a sky you cannot see. Something kneels in the reflection, waiting to be called. Answering is optional."
+msgstr "Stilles Wasser spiegelt einen Himmel, den du nicht sehen kannst. Etwas kniet im Spiegelbild und wartet auf einen Ruf. Ob du antwortest, entscheidest du."
+
+msgid "The reflection shows you as you were. The kneeling shape beneath it thirsts for what you became. Answering is optional."
+msgstr "Das Spiegelbild zeigt dich, wie du einst warst. Die kniende Gestalt darunter dürstet nach dem, was aus dir geworden ist. Ob du antwortest, entscheidest du."
+
+msgid "An optional boss fight. A marked warning shows where it rises."
+msgstr "Ein optionaler Bosskampf. Eine Bodenmarkierung kündigt sein Erscheinen an."
+
+msgid "Victory: +1 level with a normal upgrade choice and a Cure on the ground."
+msgstr "Sieg: +1 Stufe mit normaler Verbesserungsauswahl und ein Heilmittel am Boden."
+
+msgid "Unavailable: already answered, out of reach, or the discovery ledger is full."
+msgstr "Nicht verfügbar: bereits gerufen, außer Reichweite oder Entdeckungsprotokoll voll."
+
+msgid "Unavailable right now."
+msgstr "Derzeit nicht verfügbar."
+
+msgid "Summon the Thirsting Saint"
+msgstr "Den dürstenden Heiligen beschwören"
+
+msgid "Leave the water still"
+msgstr "Das Wasser unberührt lassen"
+
+msgid "Nothing happens. You may return later."
+msgstr "Nichts geschieht. Du kannst später zurückkehren."
+
+msgid "+1 level with a normal upgrade choice (once per run)"
+msgstr "+1 Stufe mit normaler Verbesserungsauswahl (einmal pro Lauf)"
+
+msgid "+{xp} XP (once in this area)"
+msgstr "+{xp} EP (einmal in diesem Gebiet)"
+
+msgid "Unavailable: claimed, unreachable, or discovery ledger full."
+msgstr "Nicht verfügbar: bereits beansprucht, unerreichbar oder Entdeckungsprotokoll voll."
+
+msgid "Accept the memory"
+msgstr "Die Erinnerung annehmen"
+
+msgid "Leave undisturbed"
+msgstr "Ungestört lassen"
+
+msgid "No reward. You may examine it again later."
+msgstr "Keine Belohnung. Du kannst es später erneut untersuchen."
+
+msgid "{input:interact} Examine"
+msgstr "{input:interact} Untersuchen"
+
+msgid "Dune Sight reveals a {site}. Approach and press {input:interact}."
+msgstr "Dünensicht enthüllt: {site}. Nähere dich und drücke {input:interact}."
+
+msgid "Finish the boss first"
+msgstr "Beende zuerst den Bosskampf"
+
+msgid "Finish the cistern trial first"
+msgstr "Beende zuerst die Zisternenprüfung"
+
+msgid "Finish the cistern trial first."
+msgstr "Beende zuerst die Zisternenprüfung."
+
+msgid "The run is over."
+msgstr "Der Lauf ist vorbei."
+
+msgid "Victory is at hand."
+msgstr "Der Sieg ist zum Greifen nah."
+
+msgid "The reflection is broken."
+msgstr "Das Spiegelbild ist zerbrochen."
+
+msgid "The Saint already answered this run."
+msgstr "Der Heilige ist deinem Ruf in diesem Lauf bereits gefolgt."
+
+msgid "Another boss fight is underway."
+msgstr "Ein anderer Bosskampf läuft bereits."
+
+msgid "A scheduled boss is arriving first."
+msgstr "Ein geplanter Boss erscheint zuerst."
+
+msgid "The oasis cleansed the infection!"
+msgstr "Die Oase hat die Infektion geheilt!"
+
+msgid "The oasis filled a cure flask (+1 cure)"
+msgstr "Die Oase hat ein Heilmittelfläschchen gefüllt (+1 Heilmittel)"
+
+msgid "Supplies found: +{xp} XP"
+msgstr "Vorräte gefunden: +{xp} EP"
+
+msgid "{blessing}: {effect}"
+msgstr "{blessing}: {effect}"
+
+msgid "The desert blessing fades"
+msgstr "Der Wüstensegen verblasst"
+
+msgid "The reflection shattered."
+msgstr "Das Spiegelbild ist zersplittert."
+
+msgid "Something rises to answer the mirror..."
+msgstr "Etwas erhebt sich als Antwort auf den Spiegel …"
+
+msgid "The echo grants a level"
+msgstr "Das Echo gewährt eine Stufe"
+
+msgid "Memory recovered: +{xp} XP"
+msgstr "Erinnerung geborgen: +{xp} EP"
+
+msgid "The Saint's reflection fades away. No reward."
+msgstr "Das Spiegelbild des Heiligen verblasst. Keine Belohnung."
+
+msgid "The mirror cracked - the Saint cannot answer this run."
+msgstr "Der Spiegel ist gesprungen – der Heilige kann in diesem Lauf nicht erscheinen."
+
+msgid "{boss} has fallen!"
+msgstr "{boss} wurde besiegt!"
+
+msgid "{boss} has fallen."
+msgstr "{boss} wurde besiegt."
+
+msgid "{boss} has fallen! Bonus level + Cure."
+msgstr "{boss} wurde besiegt! Bonusstufe + Heilmittel."
+
+msgid "Quicksand is forming nearby... wait for it to settle"
+msgstr "In der Nähe bildet sich Treibsand … warte, bis er sich beruhigt"
+
+msgid "The quicksand is open: stand in it to sink below"
+msgstr "Der Treibsand ist bereit: Bleibe darin stehen, um hinabzusinken"
+
+msgid "The way is blocked - the sand collapsed"
+msgstr "Der Weg ist versperrt – der Sand ist eingestürzt"
+
+msgid "Sand Step {input:dash}: READY"
+msgstr "Sandschritt {input:dash}: BEREIT"
+
+msgid "Sand Step: {seconds}s"
+msgstr "Sandschritt: {seconds}s"
+
+msgid "Whirlwind: next swing"
+msgstr "Wirbelwind: nächster Schwung"
+
+msgid "Whirlwind in {count} swings"
+msgstr "Wirbelwind in {count} Schwüngen"
+
+msgid "The Desert Dunes"
+msgstr "Die Wüstendünen"
+
+msgid "The Sunken Cistern"
+msgstr "Die versunkene Zisterne"
+
+msgid "Desert Dunes"
+msgstr "Wüstendünen"
+
+msgid "Sunken Cistern"
+msgstr "Versunkene Zisterne"
+
+msgid "QUICKSAND"
+msgstr "TREIBSAND"
+
+msgid "RETURN"
+msgstr "RÜCKWEG"
+
+msgid "RETURN - SEALED"
+msgstr "RÜCKWEG – VERSIEGELT"
+
+msgid "THE DUNE ABOMINATION"
+msgstr "DIE DÜNENABSCHEULICHKEIT"
+
+msgid "THE THIRSTING SAINT"
+msgstr "DER DÜRSTENDE HEILIGE"
+
+msgid "Burrowing Charge"
+msgstr "Unterirdischer Ansturm"
+
+msgid "Plague Slam"
+msgstr "Seuchenschlag"
+
+msgid "Mirror Lunge"
+msgstr "Spiegelstoß"
+
+msgid "Weeping Pools"
+msgstr "Tränenlachen"
+
+msgid "BOSS"
+msgstr "BOSS"
+
+msgid "Walker"
+msgstr "Schlurfer"
+
+msgid "Runner"
+msgstr "Läufer"
+
+msgid "Tank"
+msgstr "Brecher"
+
+msgid "Infected Jackal"
+msgstr "Infizierter Schakal"
+
+msgid "Bloated Zombie"
+msgstr "Aufgeblähter Zombie"
+
+msgid "The Dune Abomination"
+msgstr "Die Dünenabscheulichkeit"
+
+msgid "The Thirsting Saint"
+msgstr "Der dürstende Heilige"
+
+msgid "EMERGING"
+msgstr "TAUCHT AUF"
+
+msgid "CHARGE INCOMING - leave the lane"
+msgstr "ANSTURM – verlasse die Bahn"
+
+msgid "SLAM INCOMING - leave the marked circles"
+msgstr "SCHLAG – verlasse die markierten Kreise"
+
+msgid "ATTACKING"
+msgstr "GREIFT AN"
+
+msgid "STAGGERED - strike now"
+msgstr "TAUMELT – schlag jetzt zu"
+
+msgid "BURROWING"
+msgstr "GRÄBT SICH EIN"
+
+msgid "RISING FROM THE MIRROR"
+msgstr "ERHEBT SICH AUS DEM SPIEGEL"
+
+msgid "REFLECTION - see where it will strike"
+msgstr "SPIEGELBILD – erkenne den Angriffsort"
+
+msgid "LUNGE INCOMING - leave the lane"
+msgstr "AUSFALL – verlasse die Bahn"
+
+msgid "POOLS FORMING - step back out of the circles"
+msgstr "LACHEN ENTSTEHEN – tritt aus den Kreisen zurück"
+
+msgid "STRIKING"
+msgstr "SCHLÄGT ZU"
+
+msgid "PARCHED - strike now"
+msgstr "VERDORRT – schlag jetzt zu"
+
+msgid "SINKING INTO THE SAND"
+msgstr "VERSINKT IM SAND"
+
+msgid "Cistern cleared! Bonus level + Cure."
+msgstr "Zisterne gesichert! Bonusstufe + Heilmittel."
+
+msgid "Cistern trial unavailable. Return unlocked."
+msgstr "Zisternenprüfung nicht verfügbar. Rückweg geöffnet."
+
+msgid "CISTERN TRIAL - {waves} waves - Return sealed\nBegins in {seconds}s"
+msgstr "ZISTERNENPRÜFUNG – {waves} Wellen – Rückweg versiegelt\nBeginn in {seconds}s"
+
+msgid "CISTERN TRIAL - Wave {wave}/{waves} cleared\nNext wave in {seconds}s"
+msgstr "ZISTERNENPRÜFUNG – Welle {wave}/{waves} geschafft\nNächste Welle in {seconds}s"
+
+msgid "CISTERN TRIAL - Wave {wave}/{waves} - {count} remaining"
+msgstr "ZISTERNENPRÜFUNG – Welle {wave}/{waves} – noch {count}"
+
+msgid "CISTERN CLEARED - Return unlocked"
+msgstr "ZISTERNE GESICHERT – Rückweg geöffnet"
+
+msgid "CISTERN TRIAL UNAVAILABLE - Return unlocked"
+msgstr "ZISTERNENPRÜFUNG NICHT VERFÜGBAR – Rückweg geöffnet"
+
+msgid "SURVIVE 5 MIN + SLAY THE BOSS"
+msgstr "ÜBERLEBE 5 MINUTEN + BESIEGE DEN BOSS"
+
+msgid "ENDLESS"
+msgstr "ENDLOS"
+
+msgid "OVERTIME +{time}"
+msgstr "VERLÄNGERUNG +{time}"
+
+msgid "Remaining: {time}"
+msgstr "Verbleibend: {time}"
+
+msgid "Time: {time}"
+msgstr "Zeit: {time}"
+
+msgid "Difficulty: {level}"
+msgstr "Schwierigkeit: {level}"
+
+msgid "Level {level}"
+msgstr "Stufe {level}"
+
+msgid "XP: {xp} / {required}"
+msgstr "EP: {xp} / {required}"
+
+msgid "Cures: {cures} / {capacity}"
+msgstr "Heilmittel: {cures} / {capacity}"
+
+msgid "INFECTED: {remaining}s / {total}s"
+msgstr "INFIZIERT: {remaining}s / {total}s"
+
+msgid "INFECTED: {remaining}s / {total}s  (immune {immune}s)"
+msgstr "INFIZIERT: {remaining}s / {total}s  (immun {immune}s)"
+
+msgid "Immune: {seconds}s"
+msgstr "Immun: {seconds}s"
+
+msgid "{character} / {weapon}"
+msgstr "{character} / {weapon}"
+
+msgid "Dune Sight: {rank} / {max}"
+msgstr "Dünensicht: {rank} / {max}"
+
+msgid "{boss}  -  STAGE {stage}"
+msgstr "{boss}  –  STUFE {stage}"
+
+msgid "{boss} BURROWS TOWARDS YOU  {seconds}s"
+msgstr "{boss} GRÄBT SICH ZU DIR  {seconds}s"
+
+msgid "{boss} ANSWERS THE MIRROR  {seconds}s\nIt rises at the marked sand"
+msgstr "{boss} FOLGT DEM SPIEGELRUF  {seconds}s\nErscheint am markierten Sand"
+
+msgid "{boss} AWAKENS  {seconds}s\nIt rises at the marked sand"
+msgstr "{boss} ERWACHT  {seconds}s\nErscheint am markierten Sand"
+
+msgid "OPTIONAL FIGHT - scheduled bosses wait for it"
+msgstr "OPTIONALER KAMPF – geplante Bosse warten darauf"
+
+msgid "OVERTIME: DEFEAT THE BOSS TO WIN"
+msgstr "VERLÄNGERUNG: BESIEGE DEN BOSS FÜR DEN SIEG"
+
+msgid "Defeat the boss AND survive to win"
+msgstr "Besiege den Boss UND überlebe, um zu gewinnen"
+
+msgid "Boss slain - hold out until the end!"
+msgstr "Boss besiegt – halte bis zum Ende durch!"
+
+msgid "Boss arrives in {time}"
+msgstr "Boss erscheint in {time}"
+
+msgid "BOSS FIGHT"
+msgstr "BOSSKAMPF"
+
+msgid "BOSS FIGHT - stage {stage}"
+msgstr "BOSSKAMPF – Stufe {stage}"
+
+msgid "A boss is coming!"
+msgstr "Ein Boss nähert sich!"
+
+msgid "Next boss in {time}"
+msgstr "Nächster Boss in {time}"
+
+msgid "Drinking from the oasis... {percent}%"
+msgstr "Du trinkst aus der Oase … {percent}%"
+
+msgid "Oasis: cure pouch full ({cures}/{capacity})"
+msgstr "Oase: Heilmittelbeutel voll ({cures}/{capacity})"
+
+msgid "OASIS {distance}m - stand in its ring for a gift (dries in {seconds}s)"
+msgstr "OASE {distance}m – bleibe für ein Geschenk im Ring (versiegt in {seconds}s)"
+
+msgid "{label} {distance}m"
+msgstr "{label} {distance}m"
+
+msgid "OASIS {distance}m"
+msgstr "OASE {distance}m"
+
+msgid "OASIS"
+msgstr "OASE"
+
+msgid "+ CURE"
+msgstr "+ HEILMITTEL"
+
+msgctxt "input"
+msgid "Cross"
+msgstr "Kreuz"
+
+msgctxt "input"
+msgid "Circle"
+msgstr "Kreis"
+
+msgctxt "input"
+msgid "Square"
+msgstr "Quadrat"
+
+msgctxt "input"
+msgid "Triangle"
+msgstr "Dreieck"
+
+msgctxt "input"
+msgid "Bottom button"
+msgstr "Untere Taste"
+
+msgctxt "input"
+msgid "Right button"
+msgstr "Rechte Taste"
+
+msgctxt "input"
+msgid "Left button"
+msgstr "Linke Taste"
+
+msgctxt "input"
+msgid "Top button"
+msgstr "Obere Taste"
+
+msgctxt "input"
+msgid "Left stick press"
+msgstr "Linken Stick drücken"
+
+msgctxt "input"
+msgid "Right stick press"
+msgstr "Rechten Stick drücken"
+
+msgctxt "input"
+msgid "Left bumper"
+msgstr "Linke Schultertaste"
+
+msgctxt "input"
+msgid "Right bumper"
+msgstr "Rechte Schultertaste"
+
+msgctxt "input"
+msgid "Minus"
+msgstr "Minus"
+
+msgctxt "input"
+msgid "Plus"
+msgstr "Plus"
+
+msgctxt "input"
+msgid "Touchpad"
+msgstr "Touchpad"
+
+msgctxt "input"
+msgid "Quick Access"
+msgstr "Schnellzugriff"
+
+msgctxt "input"
+msgid "Menu"
+msgstr "Menü"
+
+msgctxt "input"
+msgid "Options"
+msgstr "Options"
+
+msgctxt "input"
+msgid "Menu button"
+msgstr "Menütaste"
+
+msgctxt "input"
+msgid "Options button"
+msgstr "Options-Taste"
+
+msgctxt "input"
+msgid "D-pad"
+msgstr "Steuerkreuz"
+
+msgctxt "input"
+msgid "D-pad Up"
+msgstr "Steuerkreuz oben"
+
+msgctxt "input"
+msgid "D-pad Down"
+msgstr "Steuerkreuz unten"
+
+msgctxt "input"
+msgid "D-pad Left"
+msgstr "Steuerkreuz links"
+
+msgctxt "input"
+msgid "D-pad Right"
+msgstr "Steuerkreuz rechts"
+
+msgctxt "input"
+msgid "Left Stick"
+msgstr "Linker Stick"
+
+msgctxt "input"
+msgid "Right Stick"
+msgstr "Rechter Stick"
+
+msgctxt "input"
+msgid "Left Mouse"
+msgstr "Linke Maustaste"
+
+msgctxt "input"
+msgid "Right Mouse"
+msgstr "Rechte Maustaste"
+
+msgctxt "input"
+msgid "Middle Mouse"
+msgstr "Mittlere Maustaste"
+
+msgctxt "input"
+msgid "Mouse Button 4"
+msgstr "Maustaste 4"
+
+msgctxt "input"
+msgid "Mouse Button 5"
+msgstr "Maustaste 5"
+
+msgctxt "input"
+msgid "Mouse"
+msgstr "Maus"
+
+msgctxt "input"
+msgid "Arrows"
+msgstr "Pfeiltasten"
+
+msgctxt "input"
+msgid "Arrow keys"
+msgstr "Pfeiltasten"
+
+msgctxt "input"
+msgid "Unbound"
+msgstr "Nicht belegt"
+
+msgctxt "input"
+msgid "Space"
+msgstr "Leertaste"
+
+msgctxt "input"
+msgid "Enter"
+msgstr "Eingabe"
+
+msgctxt "input"
+msgid "Escape"
+msgstr "Escape"
+
+msgctxt "input"
+msgid "Tab"
+msgstr "Tab"
+
+msgctxt "input"
+msgid "Shift"
+msgstr "Umschalt"
+
+msgctxt "input"
+msgid "Ctrl"
+msgstr "Strg"
+
+msgctxt "input"
+msgid "Alt"
+msgstr "Alt"
+
+msgctxt "input"
+msgid "Backspace"
+msgstr "Rücktaste"
+
+msgctxt "input"
+msgid "Up"
+msgstr "Oben"
+
+msgctxt "input"
+msgid "Down"
+msgstr "Unten"
+
+msgctxt "input"
+msgid "Left"
+msgstr "Links"
+
+msgctxt "input"
+msgid "Right"
+msgstr "Rechts"
+
+msgid "French"
+msgstr "Französisch"
+
+msgid "Spanish (Spain)"
+msgstr "Spanisch (Spanien)"
+
+msgid "Spanish (Latin America)"
+msgstr "Spanisch (Lateinamerika)"
+
+msgid "Italian"
+msgstr "Italienisch"
+
+msgid "Portuguese (Brazil)"
+msgstr "Portugiesisch (Brasilien)"
+
+msgid "Portuguese (Portugal)"
+msgstr "Portugiesisch (Portugal)"
+
+msgid "Russian"
+msgstr "Russisch"
+
+msgid "Ukrainian"
+msgstr "Ukrainisch"
+
+msgid "Czech"
+msgstr "Tschechisch"
+
+msgid "Dutch"
+msgstr "Niederländisch"
+
+msgid "Turkish"
+msgstr "Türkisch"
+
+msgid "Chinese (Simplified)"
+msgstr "Chinesisch (vereinfacht)"
+
+msgid "Chinese (Traditional)"
+msgstr "Chinesisch (traditionell)"
+
+msgid "Japanese"
+msgstr "Japanisch"
+
+msgid "Korean"
+msgstr "Koreanisch"
+
+msgid "Arabic"
+msgstr "Arabisch"
+
+msgid "{language} — TODO"
+msgstr "{language} — TODO"
+
+msgid "Translation planned; not available yet."
+msgstr "Übersetzung geplant; noch nicht verfügbar."

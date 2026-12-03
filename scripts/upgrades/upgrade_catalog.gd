@@ -19,13 +19,13 @@ extends RefCounted
 # the repository does not currently include an automatic validation runner.
 #
 # SHARED UPGRADES
-# A definition tagged "*" is offered to every character. The only shared
-# entry in package 0 was Dune Mastery. Package 9 enables Dune Sight now that
-# actual tracks, caches and the Echo Shrine exist. Definitions may still be
-# disabled while preparing future content; explicit fixtures can opt in.
-# Infection and cures exist since package 1,
-# but cure-capacity and infection-resistance cards were not part of that
-# package's approved scope, so they are still absent too.
+# A definition tagged "*" is offered to every character. The shared entries
+# are Dune Mastery (the endless fallback) and Dune Sight, which is enabled
+# because actual tracks, caches and the Echo Shrine exist. Definitions may
+# still be disabled while preparing future content; explicit fixtures can
+# opt in. Infection and cures exist, but cure-capacity and
+# infection-resistance cards were not part of the approved infection/cure
+# design, so there are no such cards.
 # ---------------------------------------------------------------------------
 
 const WeaponStatsScript := preload("res://scripts/upgrades/weapon_stats.gd")
@@ -60,7 +60,7 @@ const DEFINITIONS := [
 	preload("res://data/upgrades/sand_step.tres"),
 	# Shared endless fallback
 	preload("res://data/upgrades/dune_mastery.tres"),
-	# Shared perception, with real discoveries since package 9.
+	# Shared perception, backed by real Insight discoveries.
 	preload("res://data/upgrades/dune_sight.tres"),
 ]
 

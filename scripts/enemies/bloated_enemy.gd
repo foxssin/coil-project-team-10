@@ -1,7 +1,7 @@
 extends "res://scripts/enemy.gd"
 
 # ---------------------------------------------------------------------------
-# Bloated Zombie (package 2): a slow, tough, visibly swollen chaser whose
+# Bloated Zombie: a slow, tough, visibly swollen chaser whose
 # REAL death leaves one temporary infectious puddle.
 #
 # WHAT THIS SCRIPT DOES (and what it deliberately does not)

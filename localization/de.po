@@ -512,8 +512,8 @@ msgstr "Mehr Schaden gegen verwundete Gegner. Niemals eine sofortige Tötung."
 msgid "EXTRA PELLETS"
 msgstr "MEHR SCHROT"
 
-msgid "More pellets inside the same spread."
-msgstr "Mehr Schrotkörner bei gleicher Streuung."
+msgid "More pellets inside the same spread. Total volley damage +20% per rank, shared across all pellets."
+msgstr "Mehr Pellets bei gleicher Streuung. Salvenschaden +20 % pro Rang, auf alle Pellets verteilt."
 
 msgid "FAST PUMP"
 msgstr "SCHNELLES REPETIEREN"
@@ -1605,3 +1605,6 @@ msgstr "Dünensicht enthüllt: {site}. Nähere dich zum Untersuchen."
 
 msgid "Scarab"
 msgstr "Skarabäus"
+
+msgid "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"
+msgstr "ZISTERNE GESCHAFFT - Rückweg offen\nNächster Schwarm: {count} in {seconds}s - Limit {cap}"

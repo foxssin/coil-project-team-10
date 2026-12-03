@@ -275,7 +275,7 @@ func _test_spawn_tables() -> void:
 	for wave in (load("res://scripts/challenges/cistern_challenge.gd") as GDScript).WAVES:
 		for recipe in wave:
 			trial_ids[String(recipe.id)] = true
-	check(trial_ids.keys().size() == 6 and trial_ids.has("scarab") and not trial_ids.has("carrion_vulture") and not trial_ids.has("burrowing_scorpion"),
+	check(trial_ids.keys().size() == 2 and trial_ids.has("runner") and trial_ids.has("scarab") and not trial_ids.has("carrion_vulture") and not trial_ids.has("burrowing_scorpion"),
 		"the scripted cistern trial includes Scarabs but no surface specialists")
 	var rules: DirectorRules = load("res://data/run/standard_director_rules.tres")
 	check(rules.max_live_enemies == 100 and is_equal_approx(rules.base_points_per_second, 1.0)

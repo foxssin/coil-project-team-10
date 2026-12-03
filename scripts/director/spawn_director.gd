@@ -110,7 +110,7 @@ const INTERIOR_RING_WIDTH := 16.0
 
 var model: SpawnBudget
 # Live-enemy hard cap. Set from the rules in configure(); validation may
-# lower it directly (arena.director.max_enemies). Always clamped to 1..120.
+# lower it directly (arena.director.max_enemies). Always clamped to 1..250.
 var max_enemies: int = 100:
 	set(value):
 		max_enemies = clampi(value, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
@@ -549,7 +549,12 @@ func _spawn_rescue_carrier() -> bool:
 	var found: Variant = _find_spawn_position()
 	if not (found is Vector3) or not _make_room_for_rescue():
 		return false
-	var enemy := _instantiate(RESCUE_CARRIER_DEFINITION)
+	var carrier_definition := RESCUE_CARRIER_DEFINITION
+	if model != null and model.map != null and model.map.rescue_enemy != null:
+		carrier_definition = model.map.rescue_enemy
+	if carrier_definition.is_boss_definition():
+		return false
+	var enemy := _instantiate(carrier_definition)
 	if enemy == null:
 		return false
 	enemy.configure_cure_carrier(_rescue_health_multiplier)

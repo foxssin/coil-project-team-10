@@ -36,6 +36,8 @@ extends Resource
 # apart from sound effects (the title theme fades out when a run begins).
 # Desert Dunes uses &"desert_combat", the looping arena theme.
 @export var music_cue: StringName = &""
+# Optional rescue carrier body. Null preserves the surface Tank.
+@export var rescue_enemy: EnemyDefinition
 
 
 func get_stage(elapsed: float) -> EnemySpawnStage:

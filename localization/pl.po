@@ -512,8 +512,8 @@ msgstr "Dodatkowe obrażenia rannym wrogom. Nigdy nie zabija natychmiast."
 msgid "EXTRA PELLETS"
 msgstr "WIĘCEJ ŚRUCIN"
 
-msgid "More pellets inside the same spread."
-msgstr "Więcej śrucin przy tym samym rozrzucie."
+msgid "More pellets inside the same spread. Total volley damage +20% per rank, shared across all pellets."
+msgstr "Więcej śrucin w tym samym rozrzucie. Obrażenia salwy +20% na rangę, dzielone między wszystkie śruciny."
 
 msgid "FAST PUMP"
 msgstr "SZYBKIE PRZEŁADOWANIE"
@@ -1605,3 +1605,6 @@ msgstr "Wzrok Wydm ujawnia: {site}. Podejdź, aby zbadać."
 
 msgid "Scarab"
 msgstr "Skarabeusz"
+
+msgid "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"
+msgstr "CYSTERNA UKOŃCZONA - Powrót odblokowany\nNastępny rój: {count} za {seconds}s - Limit {cap}"

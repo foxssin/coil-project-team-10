@@ -26,7 +26,7 @@ extends Resource
 # The income, the health multiplier and the elite chance keep rising for as
 # long as an Endless run lasts. Everything the player has to READ stays hard
 # bounded instead:
-#   max_live_enemies       live enemies (also the rescue carrier); <= 120
+#   max_live_enemies       live enemies (also the rescue carrier); <= 250
 #   max_spawns_per_tick    arrivals per director tick (no "wall" of spawns)
 #   max_reserve_points     points that can be banked while the cap is full,
 #                          so leaving the cap never releases a giant burst
@@ -99,7 +99,7 @@ extends Resource
 @export var max_frame_delta: float = 0.1
 
 @export_group("Limits")
-# Live enemy hard cap (the rescue carrier counts too). Clamped to 1..120.
+# Live enemy hard cap (the rescue carrier counts too). Clamped to 1..250.
 @export var max_live_enemies: int = 100
 
 @export_group("Difficulty level")
@@ -141,7 +141,7 @@ extends Resource
 @export var rescue_health_scale_cap: float = 3.0
 
 # Absolute live-enemy bound, independent of any data file.
-const HARD_MAX_LIVE_ENEMIES := 120
+const HARD_MAX_LIVE_ENEMIES := 250
 # Absolute bound on spawns per tick.
 const HARD_MAX_SPAWNS_PER_TICK := 6
 # Curve inputs are clamped to this many seconds (see NUMERIC SAFEGUARDS).

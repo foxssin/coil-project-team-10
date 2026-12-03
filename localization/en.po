@@ -560,8 +560,8 @@ msgstr "Bonus damage to wounded enemies. Never an instant kill."
 msgid "EXTRA PELLETS"
 msgstr "EXTRA PELLETS"
 
-msgid "More pellets inside the same spread."
-msgstr "More pellets inside the same spread."
+msgid "More pellets inside the same spread. Total volley damage +20% per rank, shared across all pellets."
+msgstr "More pellets inside the same spread. Total volley damage +20% per rank, shared across all pellets."
 
 msgid "FAST PUMP"
 msgstr "FAST PUMP"
@@ -1698,3 +1698,6 @@ msgstr "Dune Sight reveals a {site}. Approach to examine it."
 
 msgid "Scarab"
 msgstr "Scarab"
+
+msgid "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"
+msgstr "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"

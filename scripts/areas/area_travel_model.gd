@@ -22,8 +22,9 @@ extends RefCounted
 #   OPEN     usable; a channel may run while no blocker applies
 # A portal, once placed, never moves and is never created twice: its
 # position is remembered for the whole run, also while the player is in
-# another area. The surface portal is DISCOVERED (first_discovery_seconds of
-# active surface play, then placed by the controller); a fixed portal (the
+# another area. After a verified Cistern clear and return, the home portal
+# is retired for the rest of the run. Surface discovery rolls begin after
+# first_discovery_seconds of active surface play; a fixed portal (the
 # cistern stairs) is registered OPEN the first time its area is entered.
 #
 # CHANNEL AND COMMIT (advance_channel, from the arena's PHYSICS step, after
@@ -44,8 +45,9 @@ extends RefCounted
 # play in any area. Counters (travels, discovery) never reset on return.
 #
 # RANDOMNESS
-# Exactly two randf() per portal placement roll (angle, distance) and
-# nothing else, so a seed reproduces every placement. Seed 0 randomizes.
+# Placement uses exactly two randf() draws (angle, distance). Discovery odds
+# use a separate seeded RNG, one draw per interval, so failed discovery rolls
+# never disturb placement randomness. Seed 0 randomizes both streams.
 # ---------------------------------------------------------------------------
 
 enum PortalState { HIDDEN, FORMING, OPEN }
@@ -77,6 +79,12 @@ var current_area: StringName = &"surface"
 # Active seconds spent in the home area while the first portal is unknown.
 var discovery_elapsed: float = 0.0
 var discovered := false
+var home_portal_retired := false
+var discovery_attempts := 0
+var discovery_next_time := 90.0
+var discovery_rng := RandomNumberGenerator.new()
+var _discovery_won := false
+var _force_discovery := false
 # True after EVENT_DISCOVERED until place_portal() / decline_discovery().
 var discovery_pending := false
 var portals: Dictionary = {}
@@ -104,10 +112,13 @@ func _init(source_rules: QuicksandRules = null, home: StringName = &"surface", s
 	rules = (source_rules if source_rules != null else QuicksandRules.new()).sanitized()
 	home_area = home
 	current_area = home
+	discovery_next_time = rules.first_discovery_seconds
 	if seed_value != 0:
 		rng.seed = seed_value
+		discovery_rng.seed = seed_value ^ 0x43A17
 	else:
 		rng.randomize()
+		discovery_rng.randomize()
 
 
 # ------------------------------------------------------------------ queries --
@@ -147,7 +158,7 @@ func get_channel_ratio() -> float:
 func get_discovery_remaining() -> float:
 	if discovered:
 		return 0.0
-	return maxf(0.0, rules.first_discovery_seconds - discovery_elapsed)
+	return maxf(0.0, discovery_next_time - discovery_elapsed)
 
 
 func get_block_reason(area_id: StringName, external_reason: StringName = BLOCK_NONE) -> StringName:
@@ -192,9 +203,17 @@ func advance(delta: float, area_id: StringName) -> StringName:
 		if float(portal["forming_remaining"]) <= 0.0:
 			portal["state"] = PortalState.OPEN
 			event = EVENT_PORTAL_OPEN
-	if not discovered and not discovery_pending and area_id == home_area:
+	if not discovered and not home_portal_retired and not discovery_pending and area_id == home_area:
 		discovery_elapsed += delta
-		if discovery_elapsed + 0.000001 >= rules.first_discovery_seconds:
+		if _force_discovery:
+			_discovery_won = true
+			_force_discovery = false
+		if not _discovery_won and discovery_elapsed + 0.000001 >= discovery_next_time:
+			var chance := get_discovery_chance()
+			discovery_attempts = mini(discovery_attempts + 1, 1000000)
+			discovery_next_time = discovery_elapsed + rules.discovery_roll_seconds
+			_discovery_won = discovery_rng.randf() < chance
+		if _discovery_won:
 			discovery_pending = true
 			return EVENT_DISCOVERED
 	return event
@@ -212,7 +231,7 @@ func roll_portal_offset() -> Vector3:
 func place_portal(area_id: StringName, position_value: Vector3, target: StringName, forming: bool = true) -> bool:
 	# Places the ONE portal of area_id. Refused (false) if it already exists:
 	# a portal never moves and is never stacked.
-	if portals.has(area_id) or not position_value.is_finite():
+	if (area_id == home_area and home_portal_retired) or portals.has(area_id) or not position_value.is_finite():
 		return false
 	portals[area_id] = {
 		"state": PortalState.FORMING if forming else PortalState.OPEN,
@@ -247,8 +266,8 @@ func open_now(area_id: StringName) -> void:
 
 func force_discovery_due() -> void:
 	# Debug/preview hook: the next advance() in the home area discovers.
-	if not discovered:
-		discovery_elapsed = maxf(discovery_elapsed, rules.first_discovery_seconds)
+	if not discovered and not home_portal_retired:
+		_force_discovery = true
 
 
 func advance_channel(delta: float, area_id: StringName, inside: bool, external_reason: StringName = BLOCK_NONE) -> StringName:
@@ -343,6 +362,10 @@ func to_snapshot() -> Dictionary:
 		"current_area": current_area,
 		"discovery_elapsed": discovery_elapsed,
 		"discovered": discovered,
+		"home_portal_retired": home_portal_retired,
+		"discovery_attempts": discovery_attempts,
+		"discovery_next_time": discovery_next_time,
+		"discovery_rng_state": discovery_rng.state,
 		"cooldown_remaining": cooldown_remaining,
 		"channel_progress": channel_progress,
 		"commit_pending": commit_pending,
@@ -352,3 +375,19 @@ func to_snapshot() -> Dictionary:
 		"failed_destinations": failed_destinations.keys(),
 		"rng_state": rng.state,
 	}
+
+
+func get_discovery_chance() -> float:
+	return minf(rules.discovery_max_chance, rules.discovery_base_chance + rules.discovery_chance_step * discovery_attempts)
+
+
+func retire_home_portal() -> void:
+	# Only the verified challenge return calls this. Keep a tombstone so
+	# ordinary rolls, debug discovery and manual placement cannot recreate it.
+	home_portal_retired = true
+	discovered = true
+	discovery_pending = false
+	_force_discovery = false
+	portals.erase(home_area)
+	channel_progress = 0.0
+	commit_pending = false

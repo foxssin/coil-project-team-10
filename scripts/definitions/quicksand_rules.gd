@@ -40,6 +40,10 @@ extends Resource
 
 @export_group("Discovery")
 @export var first_discovery_seconds: float = 90.0
+@export var discovery_roll_seconds: float = 30.0
+@export_range(0.0, 1.0) var discovery_base_chance: float = 0.1
+@export_range(0.0, 1.0) var discovery_chance_step: float = 0.05
+@export_range(0.0, 1.0) var discovery_max_chance: float = 0.4
 @export var forming_seconds: float = 3.0
 @export var min_spawn_distance: float = 8.0
 @export var max_spawn_distance: float = 12.0
@@ -66,6 +70,10 @@ func sanitized() -> QuicksandRules:
 	# file can turn the quicksand into an instant trap.
 	var copy := QuicksandRules.new()
 	copy.first_discovery_seconds = _finite_clamp(first_discovery_seconds, 0.0, 100000.0, 90.0)
+	copy.discovery_roll_seconds = _finite_clamp(discovery_roll_seconds, 1.0, 300.0, 30.0)
+	copy.discovery_base_chance = _finite_clamp(discovery_base_chance, 0.0, 1.0, 0.1)
+	copy.discovery_chance_step = _finite_clamp(discovery_chance_step, 0.0, 1.0, 0.05)
+	copy.discovery_max_chance = _finite_clamp(discovery_max_chance, copy.discovery_base_chance, 1.0, 0.4)
 	copy.forming_seconds = _finite_clamp(forming_seconds, 1.0, 30.0, 3.0)
 	copy.min_spawn_distance = _finite_clamp(min_spawn_distance, 4.0, 30.0, 8.0)
 	copy.max_spawn_distance = _finite_clamp(max_spawn_distance, copy.min_spawn_distance, 40.0, 12.0)

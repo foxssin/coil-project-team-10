@@ -70,7 +70,7 @@ func run() -> void:
 	var shells := UpgradeState.new(shotgun)
 	for rank in range(3):
 		shells.apply(&"extra_pellets")
-	check(shells.stats.projectile_count == 11 and is_equal_approx(shells.stats.damage, 1.0), "shotgun pellets retain independent damage")
+	check(shells.stats.projectile_count == 11 and is_equal_approx(shells.stats.damage * 11.0, 8.0), "shotgun upgraded volley shares its eight-damage budget")
 	var reaper: CharacterDefinition = load("res://data/characters/desert_reaper.tres")
 	var scythe := UpgradeState.new(reaper)
 	check(is_equal_approx(scythe.stats.damage, 2.0) and is_equal_approx(scythe.stats.interval, 0.65), "scythe tuning unchanged")

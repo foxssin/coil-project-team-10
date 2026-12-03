@@ -803,19 +803,44 @@ The starting pistol fires every **0.45 s** (previously 0.20 s), with **18 m** st
 Split Shot changes coverage, not the primary volley damage budget: 1 damage is shared as 3 x 1/3, 5 x 1/5 or 7 x 1/7. Heavy Rounds and Mastery increase the budget before division; critical hits, Execution and existing chain rules operate on each fractional hit afterwards. A split bullet is never rounded up to 1 damage. Lower damage per target is intentional; a split fan can require multiple hits to defeat a basic zombie. Shotgun pellet damage and Scythe tuning are unchanged. These values are the first feedback-driven tuning pass and need player feedback before further adjustments.
 
 
-### Cistern Challenge Scarab
+### Cistern Challenge and escalating swarms
 
-The Scarab appears exclusively in the three authored Cistern Challenge waves
-(two per wave, replacing existing chasers; still 34 enemies overall).
-It is absent from both ordinary map spawn pools. Base stats: 3 HP, 3.2 m/s,
-0.5 m radius, 1.2 m height, 20% knockback resistance, 3 XP, 0.4% cure roll
-(subject to the existing cure-economy gates). Trial difficulty scales HP/XP normally.
-Its bounded zigzag pursuit is always vulnerable and infectious on contact.
-The paired green shell plates and square legs share hit/death feedback and the
-standard pixelated ground shadow. No invulnerable phase or death hazard.
+Only Fast Zombies (Runners) and Scarabs inhabit the Cistern. The trial has
+three waves: 20 Scarabs + 12 Runners; 20 Scarabs + 6 Runners; 22 Scarabs +
+2 Runners + 1 elite Runner. Total: 62 Scarabs / 21 Runners / 83 enemies.
+Ordinary pre-clear Cistern scheduling is suspended by the trial; the map's
+fallback spawn pool and even its rescue carrier use Runners only. Surface
+spawns retain their existing variety and normal 100 cap.
 
-Scattergunner emits a short 90 ms controller pulse for every shotgun volley,
-including Double Blast, rather than for every pellet or the pump sound.
-The active device, rumble on/off and intensity settings apply normally.
+Scarab base stats: 3 HP, 3.2 m/s, 20% knockback resistance, 3 XP, 0.4% cure
+roll under normal economy gates. It weaves laterally while pursuing, is
+always vulnerable and infectious on contact, and uses the common pixel shadow.
 
-Clearing the Cistern Challenge also unlocks a second carried-Cure slot for the current run. Existing stock is preserved; the bonus level and guaranteed ground Cure remain. The slot survives area travel and run snapshots, cannot stack, and resets on a new run/Restart.
+After clearing the trial, remaining underground queues a new Runner/Scarab
+group every 15 active seconds: 10, 20, 40, 80, 160, then 250 repeatedly.
+Groups alternate types equally and spawn at most eight actors per frame.
+The total live population (including a Runner rescue carrier) and pending
+queue each cap at 250. Existing boss events suspend pressure. Pause, upgrade
+modals and travel freeze it; returning to the surface restores the normal
+cap/schedule. After returning to the surface, the quicksand disappears for the rest of the
+run, preventing a second visit; travel clears pending spawns. No extra completion rewards.
+The technical ceiling is deliberately raised to 250; normal defaults stay 100.
+
+Trial completion grants a bonus level, a guaranteed ground Cure and a second
+carried-Cure slot for this run. The slot survives travel/snapshots and resets
+for a new run/Restart; it does not refill the pouch or modify base rules.
+
+Extra Pellets shares a growing Shotgun volley budget: ranks 0/1/2/3 have
+5/7/9/11 pellets and 5/6/7/8 total base damage respectively. Per-pellet damage
+is 1, 6/7, 7/9 and 8/11 before Mastery/mutations. Fractional hits are retained;
+individual upgraded pellets may require multiple hits against a 1-HP zombie.
+Double Blast keeps the snapshotted per-pellet damage with fewer pellets.
+Every Shotgun volley, including Double Blast, gets a settings-aware 90 ms
+controller pulse; pellets and pump sounds do not add pulses.
+
+Quicksand discovery uses active surface time: no chance before 90 seconds,
+then one roll every 30 seconds at 10%, 15%, 20%, ... capped at 40% per roll.
+There is no forced/pity spawn. Discovery RNG is separate from placement RNG.
+A successful roll retries unsafe placement without another probability roll.
+A retired entrance cannot be recreated, even by the deterministic debug hook;
+a fresh run gets a fresh discovery model. Failed travel does not retire it.

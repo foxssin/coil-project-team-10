@@ -41,7 +41,7 @@ enum Phase { IDLE, INTRO, WAVE, REST, COMPLETE, ABORTED }
 const INTRO_SECONDS := 3.0
 const REST_SECONDS := 3.0
 # Defensive authoring limits prevent malformed data from allocating an
-# unbounded queue. These do not change the shipped 3 waves / 34 enemies.
+# unbounded queue. These do not change the shipped 3 waves / 83 enemies.
 const MAX_WAVES := 12
 const MAX_WAVE_ENEMIES := 120
 const ENEMY_PATH := "res://data/enemies/%s.tres"
@@ -52,10 +52,25 @@ const REWARD_DROP_RADIUS := 2.0
 # Meta-progression milestone (ProgressMetrics.MILESTONE_CISTERN_TRIAL).
 const MILESTONE_ID := &"cistern_trial_cleared"
 const WAVES := [
-	[{"id": "walker", "count": 8}, {"id": "scarab", "count": 2}, {"id": "runner", "count": 4}],
-	[{"id": "scarab", "count": 2}, {"id": "runner", "count": 4}, {"id": "jackal", "count": 3}, {"id": "tank", "count": 2}],
-	[{"id": "scarab", "count": 2}, {"id": "runner", "count": 2}, {"id": "jackal", "count": 2}, {"id": "bloated", "count": 2}, {"id": "tank", "count": 1, "elite": true}],
+	[{"id": "scarab", "count": 20}, {"id": "runner", "count": 12}],
+	[{"id": "scarab", "count": 20}, {"id": "runner", "count": 6}],
+	[{"id": "scarab", "count": 22}, {"id": "runner", "count": 2}, {"id": "runner", "count": 1, "elite": true}],
 ]
+
+# Post-clear pressure belongs to this run encounter, not to the area visual.
+# Only active PLAYING time in the bound area advances it. Travel preserves
+# the reached tier; leaving restores the normal director cap/schedule.
+const PRESSURE_INTERVAL := 15.0
+const PRESSURE_CAP := 250
+const PRESSURE_BATCH := 8
+var pressure_remaining := PRESSURE_INTERVAL
+var pressure_next_group := 10
+var pressure_pending := 0
+var pressure_spawned := 0
+var pressure_rounds := 0
+var _pressure_alternate := false
+var _pressure_active := false
+var _pressure_saved_cap := 100
 
 var phase: Phase = Phase.IDLE
 var wave := 0
@@ -119,6 +134,10 @@ func _exit_tree() -> void:
 
 func on_area_entered(_area: StringName) -> void:
 	if not is_in_bound_area():
+		_release_pressure()
+		if phase == Phase.COMPLETE and context.current_area() == context.areas.model.home_area:
+			context.areas.model.retire_home_portal()
+			context.refresh_portal.call()
 		_banner.hide()
 		return
 	if phase == Phase.IDLE:
@@ -156,7 +175,7 @@ func summon_block_reason() -> String:
 
 
 func owns_spawning() -> bool:
-	return blocks_return()
+	return blocks_return() or (is_in_bound_area() and phase == Phase.COMPLETE)
 
 
 func allows_boss_advance() -> bool:
@@ -167,11 +186,17 @@ func advance(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0 or not context.flow.is_playing():
 		return
 	if not is_in_bound_area():
+		_release_pressure()
+		if phase == Phase.COMPLETE and context.current_area() == context.areas.model.home_area:
+			context.areas.model.retire_home_portal()
+			context.refresh_portal.call()
 		_banner.hide()
 		return
 	if phase == Phase.IDLE:
 		on_area_entered(context.current_area())
 	if phase in [Phase.COMPLETE, Phase.ABORTED]:
+		if phase == Phase.COMPLETE:
+			_advance_pressure(delta)
 		_complete_seconds = maxf(0.0, _complete_seconds - delta)
 		_refresh_banner()
 		return
@@ -292,7 +317,7 @@ func _complete() -> void:
 func _refresh_banner() -> void:
 	_banner.visible = is_in_bound_area() and not context.run_state.expired \
 		and not context.bosses.is_event_active() and phase != Phase.IDLE \
-		and (phase not in [Phase.COMPLETE, Phase.ABORTED] or _complete_seconds > 0.0)
+		and (phase != Phase.ABORTED or _complete_seconds > 0.0)
 	match phase:
 		Phase.INTRO:
 			_banner.text = LocText.tr_format("CISTERN TRIAL - {waves} waves - Return sealed\nBegins in {seconds}s",
@@ -304,7 +329,8 @@ func _refresh_banner() -> void:
 			_banner.text = LocText.tr_format("CISTERN TRIAL - Wave {wave}/{waves} - {count} remaining",
 				{"wave": wave, "waves": wave_plan.size(), "count": _pending.size() + _live.size()})
 		Phase.COMPLETE:
-			_banner.text = LocText.translate("CISTERN CLEARED - Return unlocked")
+			_banner.text = LocText.tr_format("CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}",
+				{"count": pressure_next_group, "seconds": ceili(pressure_remaining), "cap": PRESSURE_CAP})
 		Phase.ABORTED:
 			_banner.text = LocText.translate("CISTERN TRIAL UNAVAILABLE - Return unlocked")
 
@@ -313,7 +339,10 @@ func snapshot() -> Dictionary:
 	return {"phase": phase, "wave": wave, "remaining": remaining,
 		"pending": _pending.size(), "alive": _live.size(), "defeated": defeated,
 		"replacements": replacements, "reward_claims": reward_claims, "reward_xp": reward_xp,
-		"configuration_error": configuration_error, "area_id": area_id}
+		"configuration_error": configuration_error, "area_id": area_id,
+		"pressure_remaining": pressure_remaining, "pressure_next_group": pressure_next_group,
+		"pressure_pending": pressure_pending, "pressure_rounds": pressure_rounds,
+		"pressure_spawned": pressure_spawned}
 
 
 func _validate_plan() -> String:
@@ -409,3 +438,48 @@ func debug_defeat_wave() -> bool:
 		if is_instance_valid(enemy) and not bool(enemy.get("is_dead")):
 			enemy.call("take_hit", float(enemy.get("health")) + 1.0)
 	return true
+
+
+func _release_pressure() -> void:
+	if not _pressure_active:
+		return
+	context.director.max_enemies = _pressure_saved_cap
+	context.director.spawning_enabled = _saved_spawning
+	pressure_pending = 0
+	_pressure_active = false
+
+
+func _advance_pressure(delta: float) -> void:
+	var director := context.director
+	if not _pressure_active:
+		_pressure_saved_cap = director.max_enemies
+		_pressure_active = true
+	director.max_enemies = PRESSURE_CAP
+	director.spawning_enabled = false
+	# Existing boss warnings/fights retain priority. No pressure timer or
+	# spawns compete with a reserved boss event.
+	if context.bosses.is_event_active():
+		return
+	pressure_remaining -= delta
+	# At most one group is queued per advance; a long/debug frame never
+	# allocates an unbounded catch-up burst. Queue and live population are capped.
+	if pressure_remaining <= 0.0:
+		pressure_remaining = PRESSURE_INTERVAL
+		pressure_pending = mini(PRESSURE_CAP, pressure_pending + pressure_next_group)
+		pressure_next_group = mini(PRESSURE_CAP, pressure_next_group * 2)
+		pressure_rounds += 1
+	for attempt in range(PRESSURE_BATCH):
+		if pressure_pending <= 0 or director.live_enemy_count() >= PRESSURE_CAP:
+			break
+		var id := "scarab" if _pressure_alternate else "runner"
+		var definition: EnemyDefinition = load(ENEMY_PATH % id)
+		var budget: SpawnBudget = director.model
+		var elapsed := context.elapsed()
+		var modifiers := {"health_multiplier": budget.health_multiplier(elapsed),
+			"xp_reward": budget.xp_for(definition.xp_reward, elapsed, false)}
+		var enemy := director.spawn_definition(definition, modifiers)
+		if enemy == null:
+			break
+		_pressure_alternate = not _pressure_alternate
+		pressure_pending -= 1
+		pressure_spawned += 1

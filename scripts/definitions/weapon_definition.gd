@@ -105,7 +105,7 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 @export_range(0.1, 1.0) var ricochet_damage_keep: float = 0.75
 # Double Blast: a weaker follow-up volley that can never trigger itself.
 # "Weaker" means FEWER pellets (this fraction of the volley, rounded up) at
-# full damage, so every follow-up pellet can still kill a 1-health Walker.
+# the original per-pellet damage (including fractional shared damage).
 @export_range(0.0, 0.5) var max_double_blast_chance: float = 0.35
 @export_range(0.1, 1.0) var double_blast_pellet_fraction: float = 0.6
 # Seconds between the main volley and the follow-up volley.

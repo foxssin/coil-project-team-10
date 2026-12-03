@@ -6,11 +6,12 @@
 script = ExtResource("1_upgrade")
 id = &"extra_pellets"
 display_name = "EXTRA PELLETS"
-description = "More pellets inside the same spread."
+description = "More pellets inside the same spread. Total volley damage +20% per rank, shared across all pellets."
 category = 0
 character_tags = PackedStringArray("scattergunner")
 max_rank = 3
 weight = 0.8
 rank_values = {
-"extra_projectiles": PackedFloat32Array(2.0, 4.0, 6.0)
+"extra_projectiles": PackedFloat32Array(2.0, 4.0, 6.0),
+"damage_mult": PackedFloat32Array(1.2, 1.4, 1.6)
 }

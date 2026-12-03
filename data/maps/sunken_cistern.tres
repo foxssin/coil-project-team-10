@@ -1,52 +1,19 @@
 [gd_resource type="Resource" script_class="MapDefinition" format=3 uid="uid://buaquqt7ur5sy"]
 
-[ext_resource type="Script" uid="uid://dwjvleqii2gij" path="res://scripts/definitions/map_definition.gd" id="1_map"]
-[ext_resource type="Script" uid="uid://cdofi8f86toyk" path="res://scripts/definitions/enemy_spawn_stage.gd" id="2_stage"]
-[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/definitions/enemy_definition.gd" id="3_enemy_script"]
-[ext_resource type="Resource" path="res://data/enemies/walker.tres" id="4_walker"]
+[ext_resource type="Script" path="res://scripts/definitions/map_definition.gd" id="1_map"]
+[ext_resource type="Script" path="res://scripts/definitions/enemy_spawn_stage.gd" id="2_stage"]
+[ext_resource type="Script" path="res://scripts/definitions/enemy_definition.gd" id="3_enemy_script"]
 [ext_resource type="Resource" path="res://data/enemies/runner.tres" id="5_runner"]
-[ext_resource type="Resource" path="res://data/enemies/tank.tres" id="6_tank"]
-[ext_resource type="Resource" uid="uid://dwg7ks8l8axux" path="res://data/enemies/jackal.tres" id="7_jackal"]
-[ext_resource type="Resource" uid="uid://dmigrfn22mjrq" path="res://data/enemies/bloated.tres" id="8_bloated"]
 
-[sub_resource type="Resource" id="Stage_walkers_only"]
+[sub_resource type="Resource" id="Stage_fast_zombies"]
 script = ExtResource("2_stage")
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("4_walker")])
+enemies = Array[ExtResource("3_enemy_script")]([ExtResource("5_runner")])
 weights = PackedFloat32Array(1)
-
-[sub_resource type="Resource" id="Stage_runners_join"]
-script = ExtResource("2_stage")
-start_time = 60.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.35, 0.65)
-
-[sub_resource type="Resource" id="Stage_jackals_join"]
-script = ExtResource("2_stage")
-start_time = 90.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.2, 0.3, 0.5)
-
-[sub_resource type="Resource" id="Stage_tanks_join"]
-script = ExtResource("2_stage")
-start_time = 120.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.18, 0.2, 0.27, 0.35)
-
-[sub_resource type="Resource" id="Stage_bloated_join"]
-script = ExtResource("2_stage")
-start_time = 165.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("8_bloated"), ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.16, 0.17, 0.2, 0.22, 0.25)
-
-[sub_resource type="Resource" id="Stage_late_mix"]
-script = ExtResource("2_stage")
-start_time = 240.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("8_bloated"), ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.21, 0.2, 0.22, 0.17, 0.2)
 
 [resource]
 script = ExtResource("1_map")
 id = &"sunken_cistern"
 display_name = "Sunken Cistern"
-spawn_stages = Array[ExtResource("2_stage")]([SubResource("Stage_walkers_only"), SubResource("Stage_runners_join"), SubResource("Stage_jackals_join"), SubResource("Stage_tanks_join"), SubResource("Stage_bloated_join"), SubResource("Stage_late_mix")])
+spawn_stages = Array[ExtResource("2_stage")]([SubResource("Stage_fast_zombies")])
 music_cue = &"cistern_depths"
+rescue_enemy = ExtResource("5_runner")

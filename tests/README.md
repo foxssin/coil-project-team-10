@@ -203,3 +203,8 @@ Expected summary: `PIXEL SHADOWS checks=N failures=0`.
 Expected summary: `GUNSLINGER BALANCE checks=N failures=0`.
 
 `regression/scarab_challenge.gd`: exclusive wave authoring, real weapons/contact/XP, full three-wave completion, missing-actor replacement, modal freeze and once-only reward; shotgun volley and Double Blast rumble gating.
+
+The Scarab fixture also runs the current 83-actor Cistern trial, shared Shotgun
+volley damage, post-clear doubling groups, the real 250-actor cap and Runner
+rescue at capacity, surface-cap restoration, seeded discovery odds and once-only
+portal retirement. Physics load is a smoke check, not a frame-rate benchmark.

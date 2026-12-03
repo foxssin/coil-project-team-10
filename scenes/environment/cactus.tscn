@@ -2,18 +2,21 @@
 
 [ext_resource type="Texture2D" uid="uid://cdrguky56elap" path="res://assets/sprites/Cactus.png" id="1_olgra"]
 
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_2hf7o"]
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_olgra"]
+height = 1.9770508
+radius = 1.0
 
 [node name="Cactus" type="StaticBody3D" unique_id=1601429836]
 
 [node name="Sprite3D" type="Sprite3D" parent="." unique_id=51439223]
 transform = Transform3D(7, 0, 0, 0, 7, 0, 0, 0, 7, 0.075448275, 1.1889322, 0)
 billboard = 1
+alpha_cut = 2
 texture_filter = 0
 texture = ExtResource("1_olgra")
 hframes = 3
 vframes = 3
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=848373364]
-transform = Transform3D(0.96, 0, 0, 0, 0.96, 0, 0, 0, 0.96, -0.027000904, 0.87559134, 0)
-shape = SubResource("CylinderShape3D_2hf7o")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0114746, 0.37698936)
+shape = SubResource("CylinderShape3D_olgra")

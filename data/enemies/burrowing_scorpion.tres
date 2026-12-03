@@ -1,26 +1,16 @@
-[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3 uid="uid://bqopii1u71xu8"]
 
-[ext_resource type="Script" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
-[ext_resource type="Script" path="res://scripts/definitions/burrow_attack.gd" id="2_burrow"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" uid="uid://b6hm0vxe2pkcn" path="res://scripts/definitions/burrow_attack.gd" id="2_burrow"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/burrowing_scorpion.tscn" id="3_scene"]
 
 [sub_resource type="Resource" id="Burrow_scorpion"]
 script = ExtResource("2_burrow")
-burrow_min_distance = 3.5
-burrow_max_distance = 11.0
-burrow_seconds = 0.5
-tunnel_speed = 7.0
-max_tunnel_distance = 10.0
-emerge_seconds = 0.4
-windup_seconds = 0.45
-max_hidden_seconds = 4.5
 burrow_sound = &"scorpion_burrow"
 emerge_sound = &"scorpion_emerge"
 min_visible_seconds = 0.5
-screen_margin = 48.0
 warning_seconds = 1.0
 strike_radius = 1.7
-strike_seconds = 0.2
 recovery_seconds = 1.8
 cooldown_seconds = 4.0
 max_concurrent = 2

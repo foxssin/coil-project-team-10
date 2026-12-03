@@ -1,28 +1,13 @@
-[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3 uid="uid://bu6fj2rabx7b4"]
 
-[ext_resource type="Script" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
-[ext_resource type="Script" path="res://scripts/definitions/dive_attack.gd" id="2_dive"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" uid="uid://dk3w8rbn1tqye" path="res://scripts/definitions/dive_attack.gd" id="2_dive"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/carrion_vulture.tscn" id="3_scene"]
 
 [sub_resource type="Resource" id="Dive_vulture"]
 script = ExtResource("2_dive")
-orbit_radius = 7.0
-orbit_speed = 4.4
-circle_time_min = 1.4
-circle_time_max = 2.6
-trigger_distance = 11.0
-air_height = 3.0
-dive_speed = 12.0
-max_dive_distance = 9.0
-ascend_seconds = 0.5
-min_visible_seconds = 0.4
-screen_margin = 48.0
-warning_seconds = 1.1
-strike_radius = 1.6
 strike_seconds = 0.18
-recovery_seconds = 1.9
 cooldown_seconds = 3.2
-max_concurrent = 1
 strike_sound = &"vulture_impact"
 
 [resource]

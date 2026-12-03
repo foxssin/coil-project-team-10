@@ -1,11 +1,13 @@
-[gd_resource type="Resource" script_class="InsightDiscoveryDefinition" format=3]
-[ext_resource type="Script" path="res://scripts/definitions/insight_discovery_definition.gd" id="1"]
+[gd_resource type="Resource" script_class="InsightDiscoveryDefinition" format=3 uid="uid://ccr1rv0naxpl0"]
+
+[ext_resource type="Script" uid="uid://oivwxciutsgh" path="res://scripts/definitions/insight_discovery_definition.gd" id="1"]
+
 [resource]
 script = ExtResource("1")
 id = &"memory_cache"
 display_name = "Memory Cache"
-allowed_areas = PackedStringArray("surface")
 required_rank = 2
+allowed_areas = PackedStringArray("surface")
 visual_kind = "cache"
 reward_kind = "xp"
 human_text = "A traveller's memory clings to these supplies. You can learn from what was left behind."

@@ -1,12 +1,11 @@
-[gd_resource type="Resource" script_class="InsightDiscoveryDefinition" format=3]
-[ext_resource type="Script" path="res://scripts/definitions/insight_discovery_definition.gd" id="1"]
+[gd_resource type="Resource" script_class="InsightDiscoveryDefinition" format=3 uid="uid://cqxqdx0i6lc2q"]
+
+[ext_resource type="Script" uid="uid://oivwxciutsgh" path="res://scripts/definitions/insight_discovery_definition.gd" id="1"]
+
 [resource]
 script = ExtResource("1")
 id = &"traces"
 display_name = "Fading Tracks"
 allowed_areas = PackedStringArray("surface")
-required_rank = 1
-visual_kind = "traces"
-reward_kind = "none"
 human_text = "Footprints with no living owner. Sharper sight may reveal what remains."
 mutated_text = "The tracks turn toward you. Something recognises the change in your blood."

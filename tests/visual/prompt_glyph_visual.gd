@@ -87,6 +87,8 @@ func _run() -> void:
 	gi.call("begin_debug_lease")
 	gl.call("begin_debug_lease")
 	ga.debug_persistence_leases += 1
+	var gp := root.get_node("GameProgress")
+	gp.call("begin_debug_lease")
 	gi.call("reset_settings")
 	gl.call("set_choice", "en")
 	DisplayServer.window_set_size(Vector2i(1280, 720))
@@ -106,6 +108,7 @@ func _run() -> void:
 	await frames(6)
 	gi.call("reset_settings")
 	gl.call("set_choice", "en")
+	gp.call("end_debug_lease")
 	gl.call("end_debug_lease")
 	gi.call("end_debug_lease")
 	ga.debug_persistence_leases = maxi(0, int(ga.debug_persistence_leases) - 1)

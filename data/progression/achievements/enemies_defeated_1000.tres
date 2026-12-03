@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"enemies_defeated_1000"
+display_name = "Sand Sweeper"
+description = "Defeat 1000 zombies in total. Kills count when their run reaches its result screen."
+metric = &"enemies_defeated"
+goal = 1000
+platform_api_name = "ACH_SAND_SWEEPER"

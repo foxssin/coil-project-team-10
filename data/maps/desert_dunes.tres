@@ -46,6 +46,7 @@ weights = PackedFloat32Array(0.15, 0.14, 0.19, 0.22, 0.3)
 
 [resource]
 script = ExtResource("1_map")
+id = &"desert_dunes"
 display_name = "Desert Dunes"
 spawn_stages = Array[ExtResource("2_stage")]([SubResource("Stage_walkers_only"), SubResource("Stage_runners_join"), SubResource("Stage_jackals_join"), SubResource("Stage_tanks_join"), SubResource("Stage_bloated_join"), SubResource("Stage_late_mix")])
 music_cue = &"desert_combat"

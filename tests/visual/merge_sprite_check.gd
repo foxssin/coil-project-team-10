@@ -24,6 +24,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var session = root.get_node("RunSession")
+	# Gameplay scenes are created below: hold the progression lease first.
+	var progress: Node = root.get_node("GameProgress")
+	progress.begin_debug_lease()
 	var original_character: int = session.selected_character
 	var stage := Node3D.new()
 	root.add_child(stage)
@@ -95,6 +98,7 @@ func _run() -> void:
 	session.selected_character = original_character
 	root.remove_child(stage)
 	stage.queue_free()
+	progress.end_debug_lease()
 	root.get_node("GameAudio").stop_all_sfx()
 	root.get_node("GameAudio").stop_music(0.0)
 	await create_timer(0.25).timeout

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"survival_all_characters"
+display_name = "Full Roster"
+description = "Win Survive 5 Min runs with 3 different characters."
+metric = &"survival_victory_characters"
+goal = 3
+prerequisites = Array[StringName]([&"survival_two_characters"])
+platform_api_name = "ACH_FULL_ROSTER"

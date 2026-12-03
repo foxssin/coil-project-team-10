@@ -85,6 +85,20 @@ extends Node3D
 # Restart/Title replace the scene; every controller, model, tween, menu and
 # encounter is freed with it. _exit_tree() restores the cursor, stops rumble,
 # cancels the travel fade and disconnects the GameInput subscriptions.
+#
+# META PROGRESSION (GameProgress owns the policy; the Arena reports facts)
+#   _enter_tree   run-start gate, BEFORE the Player reads the session: a
+#                 locked character or starting map is replaced by the first
+#                 available one; only an explicit debug fixture may keep it
+#                 (that run is tainted)
+#   _ready        begin_run() freezes character id, mode, starting map id and
+#                 eligibility (a debug fixture run is tainted and commits
+#                 nothing). One ProgressRun per Arena.
+#   milestones    encounters' milestone_committed and the optional boss
+#                 controller's reward_committed are forwarded unchanged; the
+#                 Arena names no milestone content
+#   RESULT entry  the frozen result is committed exactly once
+#   _exit_tree    Restart/Title/Reset abandon the run: no run-end statistics
 # ---------------------------------------------------------------------------
 
 signal debug_navigation_requested(restart: bool)
@@ -167,6 +181,8 @@ var travel: TravelController
 var encounters: Array[RunEncounter] = []
 var encounter_context: EncounterContext
 var debug_hooks: RefCounted
+# This run's meta-progression record (see META PROGRESSION).
+var progress_run: ProgressRun
 
 # Run statistics. A reloaded Arena begins with zero time, zero kills, level 1.
 var is_survival := false
@@ -187,6 +203,23 @@ var _controller_pause_pending := false
 var _controller_pause_requested := false
 # Modal owners in registration order; entering one hides every other one.
 var _modals: Array[RunModal] = []
+# Run-start gate (see META PROGRESSION): evaluated once per Arena.
+var _start_gate_done := false
+var _start_bypass := false
+
+
+func _enter_tree() -> void:
+	# Children are not ready yet, so the Player still reads the gated choice.
+	if _start_gate_done:
+		return
+	_start_gate_done = true
+	var start: Dictionary = GameProgress.resolve_run_start(RunSession.selected_character,
+		map.id if map != null else &"", debug_fixture and OS.is_debug_build())
+	RunSession.selected_character = int(start.character_index)
+	_start_bypass = bool(start.bypass)
+	var fallback: Variant = start.get("fallback_map", null)
+	if not bool(start.map_available) and fallback is MapDefinition:
+		map = fallback
 
 
 func _ready() -> void:
@@ -197,6 +230,7 @@ func _ready() -> void:
 	# statistics, ranks and models are local and reset by a scene reload.
 	run_state = RunState.new(run_rules)
 	is_survival = RunSession.selected_mode == RunSession.Mode.SURVIVAL
+	_begin_progress_run()
 	player.upgrades.allow_disabled_upgrades = debug_hooks != null
 	player.upgrades.bind_mutations(run_state.mutations)
 	_compose_controllers()
@@ -276,6 +310,7 @@ func _compose_controllers() -> void:
 	optional_boss.name = "OptionalBoss"
 	root.add_child(optional_boss)
 	optional_boss.setup(flow, run_state, bosses, areas, cures, hud, get_elapsed_time, _summon_block_reason)
+	optional_boss.reward_committed.connect(_on_optional_boss_reward)
 
 	discovery = DiscoveryController.new()
 	discovery.name = "Discovery"
@@ -345,6 +380,7 @@ func _bind_encounters() -> void:
 			encounter.queue_free()
 			continue
 		encounters.append(encounter)
+		encounter.milestone_committed.connect(_on_encounter_milestone)
 		encounter.bind_context(encounter_context)
 
 
@@ -430,6 +466,8 @@ func _enter_result() -> void:
 	# owners at once (idempotent; repeated in _show_result). A pending travel
 	# fade and commit are dropped. The result screen opens deferred, outside
 	# the physics callback; only the first accepted outcome reaches this.
+	# The frozen run facts are committed first, before any owner shuts down.
+	_commit_progress_result()
 	player.combat_enabled = false
 	for modal in _modals:
 		modal.cancel_for_result()
@@ -793,6 +831,49 @@ func finish_run(victory: bool, cause: StringName = &"") -> void:
 	flow.request(RunFlow.State.RESULT)
 
 
+# ---------------------------------------------------- meta progression --
+
+func _begin_progress_run() -> void:
+	# Frozen facts of THIS run. Ordinary play counts in any engine build;
+	# only an explicit debug fixture (or its bypass) taints the run.
+	var taint_reason := ""
+	if debug_hooks != null:
+		taint_reason = "debug_fixture"
+	elif _start_bypass:
+		taint_reason = "debug_bypass"
+	progress_run = GameProgress.begin_run({
+		"character_id": player.character.id,
+		"mode": ProgressMetrics.MODE_SURVIVAL if is_survival else ProgressMetrics.MODE_ENDLESS,
+		"starting_map_id": map.id if map != null else &"",
+		"eligible": taint_reason.is_empty(),
+		"taint_reason": taint_reason,
+	})
+
+
+func _commit_progress_result() -> void:
+	# Called from the single RESULT entry. A Survival win counts only when
+	# the real requirement (time AND scheduled boss) is met.
+	if progress_run == null:
+		return
+	progress_run.finish({
+		"victory": _result_victory,
+		"survival_requirement_met": is_survival and bool(bosses.survival_requirement_met(elapsed_time)),
+		"elapsed": elapsed_time,
+		"kills": kill_count,
+		"bosses_defeated": boss_kills,
+	})
+
+
+func _on_encounter_milestone(milestone_id: StringName) -> void:
+	if progress_run != null:
+		progress_run.record_milestone(milestone_id)
+
+
+func _on_optional_boss_reward(boss_id: StringName) -> void:
+	if progress_run != null:
+		progress_run.record_milestone(ProgressMetrics.MILESTONE_OPTIONAL_BOSS, boss_id)
+
+
 func get_result_details() -> Dictionary:
 	# Frozen run facts for the result screen (and validation).
 	return {
@@ -982,6 +1063,10 @@ func _exit_tree() -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	GameInput.stop_rumble()
+	# Leaving without a result (Restart, Title, debug Reset, quitting) never
+	# commits run-end statistics; milestones already committed stay.
+	if progress_run != null:
+		progress_run.abandon()
 	if travel != null:
 		travel.cancel_fade()
 	if GameInput.active_controller_lost.is_connected(_on_active_controller_lost):

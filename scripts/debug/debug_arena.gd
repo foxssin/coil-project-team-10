@@ -14,7 +14,9 @@ const TITLE_SCENE := "res://scenes/ui/menus/title_screen.tscn"
 #
 # A lifetime lease blocks preference writes while this scene exists. The
 # original character/mode, audio levels and Engine.time_scale are restored on
-# _exit_tree, including external scene changes. Reset preserves the fixture
+# _exit_tree, including external scene changes. GameProgress is leased too:
+# fixture runs are tainted (they never count), and the lease additionally
+# keeps the real profile out of reach while the fixture is open. Reset preserves the fixture
 # settings but frees the WHOLE old arena (never partially resets live models).
 # A generation token cancels old startup/time-jump work after Reset or Exit.
 # ---------------------------------------------------------------------------
@@ -51,6 +53,7 @@ func _ready() -> void:
 	# the last lease ends (see their begin/end_debug_lease).
 	GameInput.begin_debug_lease()
 	GameLocale.begin_debug_lease()
+	GameProgress.begin_debug_lease()
 	if OS.get_cmdline_user_args().has("--debug-arena"):
 		RunSession.debug_cli_consumed = true
 	_leased = true
@@ -72,6 +75,7 @@ func _exit_tree() -> void:
 	GameAudio.debug_persistence_leases = maxi(0, GameAudio.debug_persistence_leases - 1)
 	GameInput.end_debug_lease()
 	GameLocale.end_debug_lease()
+	GameProgress.end_debug_lease()
 	GameAudio.stop_music(0.0)
 	GameAudio.stop_gameplay_sfx()
 	GameAudio.set_music_ducked(false)

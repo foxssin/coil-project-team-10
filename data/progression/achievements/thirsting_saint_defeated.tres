@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"thirsting_saint_defeated"
+display_name = "Mirror Breaker"
+description = "Summon the Thirsting Saint at the Mirrored Oasis and defeat it."
+metric = &"optional_bosses_defeated"
+subject = &"thirsting_saint"
+goal = 1
+platform_api_name = "ACH_MIRROR_BREAKER"

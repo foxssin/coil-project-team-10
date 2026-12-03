@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"endless_ten_minutes"
+display_name = "Long Night"
+description = "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
+metric = &"endless_best_seconds"
+goal = 600
+platform_api_name = "ACH_LONG_NIGHT"

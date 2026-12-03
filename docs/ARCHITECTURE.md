@@ -22,7 +22,7 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | `scenes/areas/` | area visuals (`surface_area.tscn`, `cistern_area.tscn`) and `desert_tile.tscn` |
 | `scenes/ui/menus/` | title, character select and card, pause, game over, upgrade, audio options |
 | `scenes/ui/hud/` | `run_hud.tscn` |
-| `scenes/ui/progression/` | *(extension skeleton, empty)* |
+| `scenes/ui/progression/` | `progress_screen.tscn` (read-only Progress screen, instanced by Title and Pause) |
 | `scenes/debug/` | `debug_arena.tscn` (debug-only fixture; never exported) |
 
 ### Scripts
@@ -48,12 +48,12 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | `scripts/ui/menus/` | every menu script, including Controls, mutation, oasis gift and Insight discovery |
 | `scripts/ui/hud/` | `run_hud.gd`, `cure_locator.gd` |
 | `scripts/ui/` | shared UI helpers: prompt glyph and bar, menu focus |
-| `scripts/ui/progression/` | *(extension skeleton, empty)* |
+| `scripts/ui/progression/` | `progress_screen.gd`, `achievement_banner.gd` (non-interactive notice owned by `GameProgress`) |
 | `scripts/input/` | `GameInput` autoload, input settings, prompt catalog |
 | `scripts/localization/` | `GameLocale` autoload, `LocText` |
 | `scripts/audio/` | `GameAudio` autoload, synthesizer, sound bank |
-| `scripts/progression/` | Extension skeleton: `profiles/`, `achievements/`, `unlocks/`; no gameplay implementation yet |
-| `scripts/platform/` | storefront seam: `PlatformProvider` contract and the offline `NullPlatformProvider` (scaffolding only) |
+| `scripts/progression/` | `GameProgress` autoload (`progression_service.gd`), `ProgressRun`, `ProgressionRules`, `ProgressionCatalog`; `profiles/` (owner, data, codec, stores), `achievements/` (definition, metrics), `unlocks/` (definition, policy) |
+| `scripts/platform/` | storefront seam: `PlatformProvider` contract and the offline `NullPlatformProvider`; `steam/` is an empty folder reserved for the future adapter |
 | `scripts/debug/` | debug fixture and hooks (debug builds only; never exported) |
 
 ### Data, tests and other folders
@@ -61,29 +61,24 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | Path | Responsibility |
 |---|---|
 | `data/` | shared read-only tuning resources (`.tres`) |
-| `data/progression/` | Extension skeleton: `achievements/` and `unlocks/` for authored definitions; user profiles belong in `user://` |
+| `data/progression/` | `progression_catalog.tres` (the registration point), `achievements/*.tres`, `unlocks/*.tres`. Player profiles live in `user://profiles/<id>/`, never in `res://` |
 | `tests/` | versioned headless and visual test suites; see [`tests/README.md`](../tests/README.md). Never exported |
-| `docs/` | Versioned: this file, `STEAM_INTEGRATION_PLAN.md`, `ENGINE_UPGRADE_DECISION.md`. All other reports are local only (git-ignored) |
+| `docs/` | Versioned: this file, `META_PROGRESSION.md`, `STEAM_INTEGRATION_PLAN.md`, `ENGINE_UPGRADE_DECISION.md`. All other reports are local only (git-ignored) |
 | `addons/` | third-party addons with their licenses (untouched) |
 
-### Extension skeletons
+### Meta progression folders
 
-These folders are reserved and contain only `.gitkeep`. Nothing loads them yet.
+Local meta progression is implemented; the storefront adapter is not. Details, the profile schema and the commit rules are in [`META_PROGRESSION.md`](META_PROGRESSION.md).
 
-Tracked subfolders distinguish profile persistence (`scripts/progression/profiles/`),
-achievement policy (`scripts/progression/achievements/`) and character/map unlock
-policy (`scripts/progression/unlocks/`). Authored definitions will live under
-`data/progression/achievements/` and `data/progression/unlocks/`. The future Steam
-adapter has its own `scripts/platform/steam/` folder; the existing offline contract
-stays in `scripts/platform/`. These are directory placeholders, not SDK integration.
-
-| Folder | Intended content | Rules |
+| Folder | Content | Rules |
 |---|---|---|
-| `scripts/progression/` | `ProgressionService` (future autoload): per-user local profiles, a meta-progression ledger, unlock policy, achievement records, the taint flag for debug runs | Gameplay reports **facts** (run won, trial cleared). Only this service decides unlocks. It is idempotent per stable ID |
-| `data/progression/` | Authored achievement and unlock definitions, and the local-ID → platform-API-name map | Stable IDs never change; API names are never renamed after publishing |
-| `scripts/ui/progression/` | Profile, achievement and unlock screens (logic) | Read-only views of `ProgressionService` |
-| `scenes/ui/progression/` | Their scenes | Same as above |
-| `scripts/platform/` | Exists: `PlatformProvider` contract, `NullPlatformProvider`. Later: a Steam provider loaded by path | A mirror only. It never grants local rewards (see [`STEAM_INTEGRATION_PLAN.md`](STEAM_INTEGRATION_PLAN.md)) |
+| `scripts/progression/` | `GameProgress` autoload: profile load/save, run facts, achievement and unlock policy, save batching, leases, taint handling, optional platform mirror. `ProgressRun` (one run's frozen facts and lifecycle), `ProgressionRules`, `ProgressionCatalog` | Gameplay reports **facts** (run result, trial cleared, optional boss reward). Only this service decides achievements and unlocks. Grants are idempotent per stable ID |
+| `scripts/progression/profiles/` | `ProfileOwner`, `ProfileData`, `ProfileCodec`, `ProfileStore`, `MemoryProfileStore` | Pure models; versioned, bounded, validated JSON; atomic temp/backup protocol |
+| `scripts/progression/achievements/` | `AchievementDefinition`, `ProgressMetrics` | Only supported metrics; no expressions or scripts in data |
+| `scripts/progression/unlocks/` | `UnlockDefinition`, `UnlockPolicy` | Locks are enforced at selection and run start |
+| `data/progression/` | Catalog, achievement and unlock resources, optional platform API names | Stable IDs never change; API names are never renamed after publishing |
+| `scripts/ui/progression/`, `scenes/ui/progression/` | Progress screen, achievement notice | Read-only views of `GameProgress` |
+| `scripts/platform/` | `PlatformProvider` contract, `NullPlatformProvider`; `steam/` reserved for a provider loaded by path | A mirror only. It never grants local rewards (see [`STEAM_INTEGRATION_PLAN.md`](STEAM_INTEGRATION_PLAN.md)) |
 
 ## 2. Ownership of one run
 
@@ -119,7 +114,19 @@ Each controller is a child of the `Controllers` node, created in `_compose_contr
 
 These keep their own contracts: `SpawnDirector`, `HazardField`, `BossDirector`, `OasisField`, `AreaController`.
 
-Autoloads (`RunSession`, `GameAudio`, `GameLocale`, `GameInput`) outlive scenes and hold **no** run state, apart from the session choices kept in `RunSession`.
+Autoloads (`RunSession`, `GameAudio`, `GameLocale`, `GameInput`, `GameProgress`) outlive scenes and hold **no** run state, apart from the session choices kept in `RunSession`. `GameProgress` holds the profile and only a reference to the currently active `ProgressRun`; the Arena owns that record.
+
+### Meta-progression facts
+
+| Fact | Reported by | Boundary |
+|---|---|---|
+| Run start (character id, mode, starting map id, eligibility) | Arena `_ready` → `GameProgress.begin_run()` | After the run-start gate in `_enter_tree` |
+| Verified encounter milestone | `RunEncounter.commit_milestone(id)` → Arena forwards (`milestone_committed`) | Right after the encounter's own once-only reward reservation |
+| Optional boss victory | `OptionalBossController.reward_committed(boss_id)` → Arena forwards | Only after `commit_optional_reward()` succeeded |
+| Run result | Arena `_enter_result()` → `ProgressRun.finish()` | The single RESULT entry; Survival wins only with the real requirement |
+| Run abandoned | Arena `_exit_tree()` → `ProgressRun.abandon()` | Restart, Title, debug Reset, exit |
+
+The Arena forwards milestone ids without naming them. A run is tainted (commits nothing) when it is an explicit debug fixture or used a debug lock bypass; a debug engine alone never taints a run.
 
 ## 3. Interfaces
 
@@ -183,19 +190,22 @@ The end of Sand Step protection replays the first three steps with zero added ti
 8. level-up check.
 
 **Result:** only the first accepted `finish_run` enters RESULT. The RESULT entry then:
-1. disarms the player;
-2. cancels every modal;
-3. hides event widgets;
-4. notifies the encounters;
-5. shuts the boss director down;
-6. cancels travel (kills the fade tween; no swap);
-7. shows the result screen deferred, exactly once.
+1. commits the frozen run facts to the run's `ProgressRun` (exactly once);
+2. disarms the player;
+3. cancels every modal;
+4. hides event widgets;
+5. notifies the encounters;
+6. shuts the boss director down;
+7. cancels travel (kills the fade tween; no swap);
+8. shows the result screen deferred, exactly once.
 
 ## 5. Initialization order and teardown
 
+**`Arena._enter_tree()`** (before any child is ready): the meta-progression run-start gate replaces a locked character or starting world (an explicit debug fixture may keep it and is tainted).
+
 **`Arena._ready()`:**
 
-1. Debug hooks (only `debug_fixture` in a debug engine), `RunFlow`, `RunState`, player upgrade bindings.
+1. Debug hooks (only `debug_fixture` in a debug engine), `RunFlow`, `RunState`, the run's `ProgressRun` (`GameProgress.begin_run`), player upgrade bindings.
 2. `_compose_controllers()` in this order: combat, cures, level-ups, mutation, optional boss, discovery, oasis, travel.
    - Every signal is connected **once** here.
    - Menu creation order is preserved (MutationMenu before the discovery card).
@@ -206,7 +216,7 @@ The end of Sand Step protection replays the first three steps with zero added ti
 
 **Teardown:**
 - Restart, Title and debug Reset replace the scene. Every controller, model, tween, menu and encounter is freed with it.
-- `Arena._exit_tree()` restores the cursor, stops rumble, cancels the travel fade and disconnects the `GameInput` subscriptions.
+- `Arena._exit_tree()` restores the cursor, stops rumble, abandons the run's `ProgressRun` (no run-end statistics), cancels the travel fade and disconnects the `GameInput` subscriptions.
 - Encounters free their own UI in `_exit_tree`.
 - `RunFlow` and the models are RefCounted and are released with the scene.
 - The SceneTree `paused` flag is cleared before every scene change (`leave_paused_run`).
@@ -237,17 +247,14 @@ The end of Sand Step protection replays the first three steps with zero added ti
 
   The Arena's generic modal branch handles the entry effects.
 - **New character, weapon, upgrade or enemy:** these are data-first; see the README sections. Resource classes are in `scripts/definitions/`.
-- **Meta progression and Steam**
-  1. Implement `ProgressionService` in `scripts/progression/`, with data in `data/progression/` and UI in `scripts/ui/progression/` and `scenes/ui/progression/`.
-  2. Have the Arena or controllers emit run **facts** to it.
-  3. Mirror confirmed local achievements through a `PlatformProvider`.
-
-  See [`STEAM_INTEGRATION_PLAN.md`](STEAM_INTEGRATION_PLAN.md).
+- **Achievements and unlock rules:** data-first; see the README section *Meta progression* (recipes) and [`META_PROGRESSION.md`](META_PROGRESSION.md). A new verified milestone is committed by its owning encounter or controller at its reward boundary and forwarded by the Arena, never from a debug command or status change.
+- **Steam (future):** implement a `PlatformProvider` in `scripts/platform/steam/`, loaded by path, and hand it to `GameProgress`. It mirrors local grants only. See [`STEAM_INTEGRATION_PLAN.md`](STEAM_INTEGRATION_PLAN.md).
 
 ## 7. Debug and tests
 
 - **Debug fixture:** `scenes/debug/debug_arena.tscn` builds a real arena with `debug_fixture = true`. In a debug engine the Arena allocates `DebugHooks`, which drive the game only through public controller APIs. `debug_skip_encounters` leaves authored encounters out. Release builds never construct hooks, and the export preset excludes `scenes/debug/*` and `scripts/debug/*`.
-- **Tests:** `tests/` (regression, validation, audio, visual, tools, fixtures, support). Fake providers and probe encounters live only in `tests/fixtures/`. Entry points and expected output are in [`tests/README.md`](../tests/README.md).
+- **Tests:** `tests/` (regression, validation, audio, visual, tools, fixtures, support). Fake providers, failure-injecting profile stores and probe encounters live only in `tests/fixtures/`. Every harness that creates gameplay scenes holds a `GameProgress` debug lease first, so no test writes a real profile. Entry points and expected output are in [`tests/README.md`](../tests/README.md).
+- **Debug fixture and progression:** fixture runs are tainted and the fixture also holds a `GameProgress` lease for its lifetime.
 
 ## 8. Deviations from a strict per-feature grouping
 
@@ -276,6 +283,7 @@ Completed folder transitions remain available in Git history.
 
 `.gitignore` ignores `docs/*` except these files:
 - `docs/ARCHITECTURE.md`
+- `docs/META_PROGRESSION.md`
 - `docs/STEAM_INTEGRATION_PLAN.md`
 - `docs/ENGINE_UPGRADE_DECISION.md`
 

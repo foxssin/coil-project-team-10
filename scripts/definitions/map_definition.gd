@@ -13,8 +13,16 @@ extends Resource
 # markers remain under Arena/SpawnPoints. Arena.map is the surface fallback.
 # To add an area, register an AreaDefinition with its visual scene/map and
 # portal metadata; do not duplicate the whole arena or reset its run state.
+#
+# STABLE ID (meta progression)
+# `id` names this spawn-rule/music resource for unlock rules and run facts
+# (&"desert_dunes", &"sunken_cistern"). It is NOT an AreaDefinition.id
+# (&"surface", &"cistern" name the areas of a live run) and it does not make
+# a map selectable. Only maps listed in ProgressionCatalog.starting_maps are
+# starting worlds; today that is the Desert Dunes, the Arena's home map.
 # ---------------------------------------------------------------------------
 
+@export var id: StringName = &""
 @export var display_name: String = "Map"
 # Stages may be listed in any order; the latest start_time <= elapsed wins.
 # The stages are read by the points-budget SpawnDirector

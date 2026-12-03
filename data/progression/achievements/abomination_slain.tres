@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"abomination_slain"
+display_name = "Abomination Slayer"
+description = "Slay the Dune Abomination in any mode. The kill counts when that run reaches its result screen."
+metric = &"scheduled_bosses_defeated"
+goal = 1
+platform_api_name = "ACH_ABOMINATION_SLAYER"

@@ -21,6 +21,7 @@ RunSession="*res://scripts/run/run_session.gd"
 GameAudio="*res://scripts/audio/audio_manager.gd"
 GameLocale="*res://scripts/localization/locale_service.gd"
 GameInput="*res://scripts/input/input_service.gd"
+GameProgress="*res://scripts/progression/progression_service.gd"
 
 [display]
 

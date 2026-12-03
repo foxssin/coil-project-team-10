@@ -14,6 +14,7 @@ var failures := 0
 var gi: Node
 var gl: Node
 var ga: Node
+var gp: Node
 var session: Node
 
 func check(value: bool, label: String) -> void:
@@ -54,9 +55,12 @@ func run() -> void:
 	gl = root.get_node("GameLocale")
 	ga = root.get_node("GameAudio")
 	session = root.get_node("RunSession")
+	gp = root.get_node("GameProgress")
 	gi.begin_debug_lease()
 	gl.begin_debug_lease()
 	ga.debug_persistence_leases += 1
+	# Real menus and arenas below report to a temporary progression profile.
+	gp.begin_debug_lease()
 	gi.reset_settings()
 	gl.set_locale_now("en")
 	# Recreate missing aim actions through the real defensive configuration
@@ -160,6 +164,7 @@ func run() -> void:
 	change_scene_to_file(TITLE_SCENE)
 	await frames(6)
 	gl.disable_pseudo_locale()
+	gp.end_debug_lease()
 	gl.end_debug_lease()
 	gi.end_debug_lease()
 	ga.debug_persistence_leases -= 1

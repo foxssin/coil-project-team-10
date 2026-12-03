@@ -31,9 +31,11 @@ func run() -> void:
 	var gl := root.get_node("GameLocale")
 	var ga := root.get_node("GameAudio")
 	var session := root.get_node("RunSession")
+	var gp := root.get_node("GameProgress")
 	gi.begin_debug_lease()
 	gl.begin_debug_lease()
 	ga.debug_persistence_leases += 1
+	gp.begin_debug_lease()
 	gi.reset_settings()
 	gi._on_pad_activity(5)
 	gi.set_prompt_family(&"xbox")
@@ -75,6 +77,7 @@ func run() -> void:
 	change_scene_to_file(TITLE_SCENE)
 	await settle()
 	gl.disable_pseudo_locale()
+	gp.end_debug_lease()
 	gl.end_debug_lease()
 	gi.end_debug_lease()
 	ga.debug_persistence_leases -= 1

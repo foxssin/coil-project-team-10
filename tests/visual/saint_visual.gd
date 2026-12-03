@@ -25,6 +25,10 @@ func capture(file_name: String):
 	root.get_texture().get_image().save_png(TestPaths.output_file("saint", file_name))
 
 func run():
+	# Hold the progression lease before the arena exists (the fixture run is
+	# tainted as well, so nothing could count anyway).
+	var progress: Node = root.get_node("GameProgress")
+	progress.begin_debug_lease()
 	var arena = load(ARENA_SCENE).instantiate()
 	arena.debug_fixture = true
 	root.add_child(arena)
@@ -57,6 +61,7 @@ func run():
 	paused = false
 	root.remove_child(arena)
 	arena.queue_free()
+	progress.end_debug_lease()
 	root.get_node("GameAudio").stop_all_sfx()
 	root.get_node("GameAudio").stop_music(0.0)
 	await settle()

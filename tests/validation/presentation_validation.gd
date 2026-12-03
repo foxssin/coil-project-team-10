@@ -59,6 +59,7 @@ var failed := 0
 var gi: Node
 var gl: Node
 var ga: Node
+var gp: Node
 var session: Node
 var catalog: Dictionary = {}
 var catalog_entries: Array = []
@@ -163,6 +164,11 @@ func _run() -> void:
 	gi.call("begin_debug_lease")
 	gl.call("begin_debug_lease")
 	ga.debug_persistence_leases += 1
+	# Real title/selection/arena scenes below report to a temporary profile.
+	gp = root.get_node_or_null("/root/GameProgress")
+	check(gp != null, "GameProgress autoload present")
+	if gp != null:
+		gp.call("begin_debug_lease")
 	var input_saves: int = gi.save_count
 	var locale_saves: int = gl.save_count
 	gi.call("reset_settings")
@@ -195,6 +201,8 @@ func _run() -> void:
 
 
 func _finish() -> void:
+	if gp != null and bool(gp.call("has_debug_lease")):
+		gp.call("end_debug_lease")
 	if gl != null:
 		gl.call("disable_pseudo_locale")
 		gl.call("end_debug_lease")

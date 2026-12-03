@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"cistern_trial_cleared"
+display_name = "Into the Depths"
+description = "Clear all waves of the cistern trial in the Sunken Cistern."
+metric = &"cistern_trials_cleared"
+goal = 1
+platform_api_name = "ACH_INTO_THE_DEPTHS"

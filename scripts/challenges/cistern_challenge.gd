@@ -30,6 +30,10 @@ extends RunEncounter
 # (the real three-card modal) plus one guaranteed, source-tagged ground Cure.
 # Hard pickup cap/replacement rules are retained and a full carried slot leaves
 # the pickup available on the ground. Re-entering never grants it again.
+#
+# Meta progression: the verified clear commits MILESTONE_ID once, right after
+# the reward reservation. ABORTED (invalid data), an unfinished trial, a
+# result or Restart never commits it.
 # ---------------------------------------------------------------------------
 
 enum Phase { IDLE, INTRO, WAVE, REST, COMPLETE, ABORTED }
@@ -44,6 +48,8 @@ const ENEMY_PATH := "res://data/enemies/%s.tres"
 const BLOCK_REASON := &"challenge"
 # The reward cure lands this close to the player.
 const REWARD_DROP_RADIUS := 2.0
+# Meta-progression milestone (ProgressMetrics.MILESTONE_CISTERN_TRIAL).
+const MILESTONE_ID := &"cistern_trial_cleared"
 const WAVES := [
 	[{"id": "walker", "count": 10}, {"id": "runner", "count": 4}],
 	[{"id": "runner", "count": 6}, {"id": "jackal", "count": 3}, {"id": "tank", "count": 2}],
@@ -263,6 +269,8 @@ func _complete() -> void:
 	if reward_claims != 0:
 		return
 	reward_claims = 1
+	# The reward is reserved: report the verified clear exactly once.
+	commit_milestone(MILESTONE_ID)
 	# Clearing the encounter is the meaningful first-exit gate. Do not make
 	# a fast clear wait out an obsolete arrival cooldown after its reward.
 	# This happens once only; later ordinary trips retain their reuse timer.

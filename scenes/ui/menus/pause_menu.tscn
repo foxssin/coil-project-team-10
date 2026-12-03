@@ -1,6 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 [ext_resource type="Script" uid="uid://cjfk7hpuh5ymr" path="res://scripts/ui/menus/pause_menu.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/ui/menus/audio_options.tscn" id="2_options"]
+[ext_resource type="PackedScene" path="res://scenes/ui/progression/progress_screen.tscn" id="3_progress"]
 [sub_resource type="StyleBoxFlat" id="Panel"]
 bg_color = Color(0.09, 0.055, 0.04, 1)
 border_width_left = 2
@@ -81,6 +82,12 @@ layout_mode = 2
 custom_minimum_size = Vector2(0, 52)
 text = "Options"
 
+[node name="ProgressButton" type="Button" parent="Center/Panel/Margin/Items"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 52)
+text = "Progress"
+
 [node name="RestartButton" type="Button" parent="Center/Panel/Margin/Items"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -100,5 +107,9 @@ text = "Esc to continue"
 horizontal_alignment = 1
 
 [node name="AudioOptions" parent="." instance=ExtResource("2_options")]
+visible = false
+layout_mode = 1
+
+[node name="ProgressScreen" parent="." instance=ExtResource("3_progress")]
 visible = false
 layout_mode = 1

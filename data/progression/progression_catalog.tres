@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ProgressionCatalog" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/progression_catalog.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="2_achievement"]
+[ext_resource type="Script" path="res://scripts/progression/unlocks/unlock_definition.gd" id="3_unlock"]
+[ext_resource type="Script" uid="uid://dwjvleqii2gij" path="res://scripts/definitions/map_definition.gd" id="4_map"]
+[ext_resource type="Resource" path="res://data/progression/achievements/first_run_completed.tres" id="5_first_run"]
+[ext_resource type="Resource" path="res://data/progression/achievements/survival_victory.tres" id="6_survival"]
+[ext_resource type="Resource" path="res://data/progression/achievements/abomination_slain.tres" id="7_abomination"]
+[ext_resource type="Resource" path="res://data/progression/achievements/cistern_trial_cleared.tres" id="8_cistern"]
+[ext_resource type="Resource" path="res://data/progression/achievements/thirsting_saint_defeated.tres" id="9_mirror"]
+[ext_resource type="Resource" path="res://data/progression/achievements/survival_two_characters.tres" id="10_two"]
+[ext_resource type="Resource" path="res://data/progression/achievements/survival_all_characters.tres" id="11_roster"]
+[ext_resource type="Resource" path="res://data/progression/achievements/enemies_defeated_1000.tres" id="12_kills"]
+[ext_resource type="Resource" path="res://data/progression/achievements/runs_completed_10.tres" id="13_runs"]
+[ext_resource type="Resource" path="res://data/progression/achievements/endless_ten_minutes.tres" id="14_endless"]
+[ext_resource type="Resource" path="res://data/progression/unlocks/character_gunslinger.tres" id="15_gunslinger"]
+[ext_resource type="Resource" path="res://data/progression/unlocks/character_scattergunner.tres" id="16_scattergunner"]
+[ext_resource type="Resource" path="res://data/progression/unlocks/character_desert_reaper.tres" id="17_reaper"]
+[ext_resource type="Resource" path="res://data/progression/unlocks/starting_map_desert_dunes.tres" id="18_dunes_rule"]
+[ext_resource type="Resource" uid="uid://dx8jabgsi87v2" path="res://data/maps/desert_dunes.tres" id="19_dunes_map"]
+
+[resource]
+script = ExtResource("1_catalog")
+achievements = Array[ExtResource("2_achievement")]([ExtResource("5_first_run"), ExtResource("6_survival"), ExtResource("7_abomination"), ExtResource("8_cistern"), ExtResource("9_mirror"), ExtResource("10_two"), ExtResource("11_roster"), ExtResource("12_kills"), ExtResource("13_runs"), ExtResource("14_endless")])
+unlocks = Array[ExtResource("3_unlock")]([ExtResource("15_gunslinger"), ExtResource("16_scattergunner"), ExtResource("17_reaper"), ExtResource("18_dunes_rule")])
+starting_maps = Array[ExtResource("4_map")]([ExtResource("19_dunes_map")])

@@ -107,6 +107,9 @@ func _run() -> void:
 	gi.call("begin_debug_lease")
 	gl.call("begin_debug_lease")
 	ga.debug_persistence_leases += 1
+	# Real arenas below report to a temporary progression profile only.
+	var gp := root.get_node("/root/GameProgress")
+	gp.call("begin_debug_lease")
 	var real_saves: int = gi.save_count
 	gi.call("reset_settings")
 	gl.call("set_choice", "en")
@@ -128,6 +131,7 @@ func _run() -> void:
 	await frames(6)
 	gi.call("reset_settings")
 	gl.call("set_choice", "en")
+	gp.call("end_debug_lease")
 	gl.call("end_debug_lease")
 	gi.call("end_debug_lease")
 	ga.debug_persistence_leases = maxi(0, int(ga.debug_persistence_leases) - 1)

@@ -18,6 +18,7 @@ var failures := 0
 var gi: Node
 var gl: Node
 var ga: Node
+var gp: Node
 
 func check(value: bool, label: String) -> void:
 	checks += 1
@@ -48,9 +49,11 @@ func run() -> void:
 	gi = root.get_node("GameInput")
 	gl = root.get_node("GameLocale")
 	ga = root.get_node("GameAudio")
+	gp = root.get_node("GameProgress")
 	gi.begin_debug_lease()
 	gl.begin_debug_lease()
 	ga.debug_persistence_leases += 1
+	gp.begin_debug_lease()
 	gi.reset_settings()
 	var instance: Node = load("res://scripts/localization/locale_service.gd").new()
 	check(instance.choice == "en", "new settings default to English")
@@ -187,6 +190,7 @@ func run() -> void:
 	paused = false
 	change_scene_to_file(TITLE_SCENE)
 	await frames(6)
+	gp.end_debug_lease()
 	gl.end_debug_lease()
 	gi.end_debug_lease()
 	ga.debug_persistence_leases -= 1

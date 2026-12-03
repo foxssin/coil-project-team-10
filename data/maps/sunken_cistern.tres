@@ -46,6 +46,7 @@ weights = PackedFloat32Array(0.21, 0.2, 0.22, 0.17, 0.2)
 
 [resource]
 script = ExtResource("1_map")
+id = &"sunken_cistern"
 display_name = "Sunken Cistern"
 spawn_stages = Array[ExtResource("2_stage")]([SubResource("Stage_walkers_only"), SubResource("Stage_runners_join"), SubResource("Stage_jackals_join"), SubResource("Stage_tanks_join"), SubResource("Stage_bloated_join"), SubResource("Stage_late_mix")])
 music_cue = &"cistern_depths"

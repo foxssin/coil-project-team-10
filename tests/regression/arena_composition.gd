@@ -22,12 +22,17 @@ extends SceneTree
 #                 the base Arena source names no concrete area or encounter
 #   travel        a result during the travel fade kills the tween, performs
 #                 no swap and shows the result once
+#   progression   one ProgressRun per arena, milestone signals wired once,
+#                 Restart/Title abandon without committing, the debug
+#                 fixture run is tainted
 #
 # Run (from the project root, after a fresh import):
 #   <godot_console.exe> --headless --path . --audio-driver Dummy \
 #       --script res://tests/regression/arena_composition.gd
 # Prints "ARENA COMPOSITION checks=N failures=M"; exits 1 on failure.
-# Preference writes are blocked by the GameInput/GameLocale/GameAudio leases.
+# Preference writes are blocked by the GameInput/GameLocale/GameAudio leases;
+# the GameProgress lease (taken before any scene) keeps every run fact in a
+# temporary in-memory profile.
 # ---------------------------------------------------------------------------
 
 const ARENA_SCENE := "res://scenes/run/arena.tscn"
@@ -49,6 +54,7 @@ var failures := 0
 var gi: Node
 var gl: Node
 var ga: Node
+var gp: Node
 var session: Node
 var baseline_lost := 0
 var baseline_aim := 0
@@ -74,10 +80,12 @@ func run() -> void:
 	gi = root.get_node("GameInput")
 	gl = root.get_node("GameLocale")
 	ga = root.get_node("GameAudio")
+	gp = root.get_node("GameProgress")
 	session = root.get_node("RunSession")
 	gi.begin_debug_lease()
 	gl.begin_debug_lease()
 	ga.debug_persistence_leases += 1
+	gp.begin_debug_lease()
 	session.selected_mode = 0
 	session.selected_character = 0
 	baseline_lost = gi.active_controller_lost.get_connections().size()
@@ -94,6 +102,7 @@ func run() -> void:
 	paused = false
 	change_scene_to_file(TITLE_SCENE)
 	await frames(6)
+	gp.end_debug_lease()
 	gl.end_debug_lease()
 	gi.end_debug_lease()
 	ga.debug_persistence_leases = maxi(0, int(ga.debug_persistence_leases) - 1)
@@ -159,6 +168,13 @@ func _test_composition() -> void:
 	var ui_children: Array = arena.game_ui.get_children()
 	check(ui_children.find(arena.mutation.menu) > ui_children.find(arena.pause_menu) \
 		and ui_children.find(arena.discovery.menu) > ui_children.find(arena.mutation.menu), "menu order preserved (later menus get Escape first)")
+	# Meta progression: one eligible run record, generic milestone wiring.
+	check(arena.progress_run != null and arena.progress_run.is_active() and not arena.progress_run.is_tainted() \
+		and gp.get_active_run() == arena.progress_run, "a normal run owns the one active, eligible progression record")
+	check(arena.progress_run.character_id == &"gunslinger" and arena.progress_run.mode == &"endless" \
+		and arena.progress_run.starting_map_id == &"desert_dunes", "the run freezes character, mode and starting map ids")
+	check(arena.encounters[0].milestone_committed.get_connections().size() == 1 \
+		and arena.optional_boss.reward_committed.get_connections().size() == 1, "milestone signals wired once")
 
 
 # --------------------------------------------------------------- two runs --
@@ -174,6 +190,8 @@ func _test_two_runs() -> void:
 	var state_ref: WeakRef = weakref(first.run_state)
 	var flow_ref: WeakRef = weakref(first.flow)
 	var context_ref: WeakRef = weakref(first.encounter_context)
+	var first_record: RefCounted = first.progress_run
+	var committed_before: int = gp.results_committed
 	first.toggle_pause()
 	check(paused and first.flow_state == FLOW_PAUSED, "first run paused")
 	first.leave_paused_run(true)
@@ -191,6 +209,12 @@ func _test_two_runs() -> void:
 	check(second.kill_count == 0 and second.flow_state == FLOW_PLAYING and second.flow.history.size() == 1 \
 		and second.results_shown == 0 and second.controller_pauses == 0, "the second run starts clean")
 	check(not second.travel.is_fade_running() and second.hud.get_travel_fade() == 0.0, "no travel fade carried over")
+	check(first_record.state == ProgressRun.State.ABANDONED and gp.results_committed == committed_before,
+		"Restart abandons the old progression record without committing a result")
+	check(second.progress_run != first_record and second.progress_run.generation > first_record.generation \
+		and gp.get_active_run() == second.progress_run, "the new run gets a fresh, newer progression record")
+	check(not first_record.finish({"victory": true}) and gp.results_committed == committed_before,
+		"a stale result from the replaced arena is rejected")
 	check(gi.active_controller_lost.get_connections().size() == baseline_lost + 1 \
 		and gi.aim_source_changed.get_connections().size() == baseline_aim + 1, "exactly one live subscription after Restart")
 	second.toggle_pause()
@@ -310,6 +334,8 @@ func _test_debug_skip_configuration() -> void:
 		"an explicit debug fixture may skip every authored encounter")
 	check(arena.combat.debug_guard == arena.debug_hooks and arena.discovery.debug_enabled and arena.travel.debug_enabled \
 		and arena.encounter_context.debug_enabled, "debug wiring exists only in the explicit fixture")
+	check(arena.progress_run != null and arena.progress_run.is_tainted() \
+		and arena.progress_run.taint_reasons.has("debug_fixture"), "an explicit debug fixture run is tainted")
 	check(arena.travel_block_reason() == &"" and arena.interaction_block_reason() == "", "the base arena works without encounters")
 	paused = true
 	var clock: float = arena.elapsed_time

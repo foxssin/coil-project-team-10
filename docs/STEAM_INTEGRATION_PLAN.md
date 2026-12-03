@@ -1,25 +1,26 @@
 # Steam integration plan
 
-Status: **plan and scaffolding only. There is no working Steam integration.**
+Status: **local meta progression is implemented; the Steam adapter is not. There is no working Steam integration.**
 Research as of **3 Dec 2026**. Engine: Godot **4.7.2** standard (GDScript, Jolt, Forward+/D3D12 by default, Compatibility also supported).
 
-The project contains a platform-neutral seam and nothing else:
-- [`scripts/platform/platform_provider.gd`](../scripts/platform/platform_provider.gd) defines the contract and the readiness state machine;
-- [`scripts/platform/null_platform_provider.gd`](../scripts/platform/null_platform_provider.gd) is the offline default;
-- [`tests/regression/platform_seam.gd`](../tests/regression/platform_seam.gd) is the regression test.
+What exists:
+- **Local, offline meta progression** (see [`META_PROGRESSION.md`](META_PROGRESSION.md)): the `GameProgress` autoload, a versioned local profile per owner, declarative achievements with optional platform API names, unlock rules, the Progress screen, run-fact wiring, taint rules and test leases. It works without any storefront.
+- **The platform-neutral seam**: [`scripts/platform/platform_provider.gd`](../scripts/platform/platform_provider.gd) (contract and readiness state machine), [`scripts/platform/null_platform_provider.gd`](../scripts/platform/null_platform_provider.gd) (the offline default that `GameProgress` uses), and [`tests/regression/platform_seam.gd`](../tests/regression/platform_seam.gd).
 
 The project does **not** contain:
 - an SDK, a GDExtension or `steam_appid.txt`;
-- an AppID, an autoload, achievements, a profile system or a Cloud configuration.
+- an AppID, a storefront autoload, a Steam provider, a published achievement schema, an upload/retry queue or a Cloud configuration.
 
 No part of this document has been tested against Steam, the Steamworks partner site, a Steam client, Linux or a Steam Deck.
 
-| Exists now (scaffolding) | Needed for a working integration |
+| Exists now | Still needed for a working Steam integration |
 |---|---|
-| `PlatformProvider` contract and its readiness states | `SteamPlatformProvider` built on GodotSteam, loaded by path |
-| `NullPlatformProvider` (always offline) | A `ProgressionService` that owns local profiles and unlocks |
-| Seam test with a test-only fake provider | Real AppID, published schema, Steam-enabled export preset, depots |
-| Tracked progression subfolders for profiles, achievements and unlocks; empty progression UI and Steam-adapter directories | Authored ID map, achievement data, profile persistence, progression UI and a real SDK adapter |
+| `PlatformProvider` contract and its readiness states | `SteamPlatformProvider` built on GodotSteam, loaded by path from `scripts/platform/steam/` |
+| `NullPlatformProvider` (always offline), used by `GameProgress` | Selecting the Steam provider in Steam builds and pumping `poll()` |
+| `GameProgress`: local profiles, achievements, unlocks, taint, leases; mirrors a grant only to a `READY` provider | The batched flush, bounded retries and reconciliation policy described below |
+| `AchievementDefinition.platform_api_name` (local ID to API name, metadata) | A published partner-site schema whose names match those fields |
+| `ProfileOwner` seam (`user://profiles/<id>/`, owner check) | Reading the SteamID and passing it to `ProfileOwner.for_account` |
+| Seam test with a test-only fake provider; progression suites | Real AppID, Steam-enabled export preset, depots |
 
 ## 1. Verified version matrix
 
@@ -51,15 +52,15 @@ No part of this document has been tested against Steam, the Steamworks partner s
 
 ```mermaid
 flowchart TD
-    Gameplay["Arena and controllers"] -->|Facts| Progression["Progression service: future"]
-    Progression -->|Owns unlocks and records| Profile["Local user profile"]
-    Progression -->|Mirrors achievements| Provider["Platform provider"]
-    Provider --> Offline["Offline provider"]
+    Gameplay["Arena and controllers"] -->|Facts| Progression["GameProgress: implemented"]
+    Progression -->|Owns unlocks and records| Profile["Local user profile: implemented"]
+    Progression -->|Mirrors achievements when READY| Provider["Platform provider"]
+    Provider --> Offline["Offline provider: default"]
     Provider --> Steam["Steam provider: future"]
 ```
 
 **Rules:**
-- **Gameplay never calls a provider.** Run controllers report facts such as "run won", "cistern trial cleared" or "Saint defeated". `ProgressionService` turns facts into local records.
+- **Gameplay never calls a provider.** Run controllers report facts such as "run result", "cistern trial cleared" or "optional boss reward committed". `GameProgress` turns facts into local records (implemented; see [`META_PROGRESSION.md`](META_PROGRESSION.md)).
 - **Achievement confirmation stays separate from the gameplay unlock policy.** Unlocks (characters, modes and so on) depend only on the local profile. A Steam confirmation never grants, revokes or delays a local unlock, and a Steam failure never erases local progress.
 - **The provider is a mirror.** It receives Steam API names, queues them, flushes in batches and reports confirmations. It holds no gameplay state.
 - **Loading is guarded.** The concrete Steam provider script is loaded **by path** only after `ClassDB.class_exists("Steam")` / `Engine.has_singleton("Steam")` returns true. Builds without the extension never parse a `Steam.` reference. The seam test fails if any script under `scripts/` names a Steam SDK symbol, so the concrete provider must live in its own clearly scoped folder, and that test rule must then be relaxed for that folder in the same reviewed change.
@@ -79,14 +80,14 @@ flowchart TD
 **Failure while running:** callbacks reporting errors and a Steam client exit both move the provider to `FAILED`. Local play and local progress continue. A later `start()` is allowed (`FAILED → STARTING`).
 
 **Shutdown:**
-- `steamShutdown()` runs exactly once, when the application exits: on `NOTIFICATION_WM_CLOSE_REQUEST` or the `ProgressionService` `_exit_tree`, **after** a final best-effort flush.
+- `steamShutdown()` runs exactly once, when the application exits: on `NOTIFICATION_WM_CLOSE_REQUEST` or the `GameProgress` `_exit_tree` (which already flushes the local profile and calls `provider.shutdown()`), **after** a final best-effort platform flush.
 - GodotSteam disconnects its callbacks and calls `SteamAPI_Shutdown`.
 - `SHUT_DOWN` is terminal: stale callbacks cannot revive the provider. The seam test checks this.
 - Scene changes (Restart, Title, debug Reset) never shut the provider down.
 
 ## 4. Callback pump ownership (including pause)
 
-- **One owner:** the future `ProgressionService` autoload. Its `process_mode` is `PROCESS_MODE_ALWAYS`. It calls `provider.poll(delta)` every frame, and `poll()` calls `Steam.run_callbacks()`.
+- **One owner:** the `GameProgress` autoload. Its `process_mode` is already `PROCESS_MODE_ALWAYS`; the Steam change adds a `_process` that calls `provider.poll(delta)` every frame, and `poll()` calls `Steam.run_callbacks()`. The offline provider needs no pump today.
   - Valve requires callbacks at least once per second. Every frame is the normal approach.
   - The run pauses the SceneTree for menus, modals and the pause menu, so a pausable pump would starve. That is why the owner is `ALWAYS`.
 - **Alternative:** `embed_callbacks = true` connects GodotSteam to `SceneTree.process_frame`, which keeps pumping during pause.
@@ -122,11 +123,11 @@ UNAVAILABLE -> STARTING -> READY | FAILED;  FAILED -> STARTING;  any -> SHUT_DOW
 
 ## 6. Local IDs versus Steam API names
 
-- **Local stable IDs** follow the existing stable-ID style (for example `achievement.cistern_trial_cleared`). They are the keys of the local ledger and never change.
-- **Steam API names** are the schema names on the partner site (for example `ACH_CISTERN_TRIAL`). After publishing they are never renamed: existing unlocks are attached to them.
-- **The mapping is authored data**, for example a future `data/progression/platform_achievements.tres` that holds local ID → API name, with optional stat bindings.
+- **Local stable IDs** are the `AchievementDefinition.id` values (for example `cistern_trial_cleared`). They are the keys of the local profile and never change.
+- **Steam API names** are the schema names on the partner site (for example `ACH_INTO_THE_DEPTHS`). After publishing they are never renamed: existing unlocks are attached to them.
+- **The mapping is authored data (implemented):** each achievement resource has an optional `platform_api_name` (UPPER_SNAKE_CASE, unique, validated by `ProgressionCatalog.validate()`). The shipped names are listed in [`META_PROGRESSION.md`](META_PROGRESSION.md). Stat bindings do not exist yet.
   - It is never hard-coded in gameplay.
-  - A missing mapping means "local only", never an error that blocks play.
+  - An empty name means "local only", never an error that blocks play.
 - **Player-facing text:** achievement names and descriptions that Steam shows come from the Steamworks schema localization, not from `localization/*.po`. In-game progression UI uses the local catalog. Keep both sets of wording aligned in review.
 
 ## 7. Schema publishing (partner site)
@@ -171,26 +172,24 @@ UNAVAILABLE -> STARTING -> READY | FAILED;  FAILED -> STARTING;  any -> SHUT_DOW
 
 ## 11. Per-user identity and profile isolation
 
-- Each Steam account gets its own profile root: `user://profiles/steam_<SteamID64>/` (`getSteamID()`; confirm the exact binding name in the 4.24 header). Builds without Steam use `user://profiles/local/`. The two are never merged automatically.
-- **Owner check:**
-  - The profile file stores its owner ID.
-  - The mirror refuses to push a profile whose owner differs from the signed-in Steam user, for example a different account on the same PC.
+- Each Steam account gets its own profile root: `user://profiles/steam_<SteamID64>/` (`getSteamID()`; confirm the exact binding name in the 4.24 header). The seam exists: the adapter passes the id it read to `ProfileOwner.for_account("steam", <SteamID64>)`, which validates it and derives the folder. Builds without Steam use `user://profiles/local/` (implemented). The two are never merged automatically.
+- **Owner check (implemented locally):**
+  - The profile file stores its owner kind and account; `ProfileStore` treats a mismatching file as `FOREIGN_OWNER`, never uses it and never overwrites it.
+  - The future mirror must also refuse to push a profile whose owner differs from the signed-in Steam user, for example a different account on the same PC.
   - Family Sharing borrowers have their own SteamID and therefore their own profile.
 - **Shared settings:** input, audio and language settings stay machine-level (the existing `user://*.cfg` files) and are never part of a profile.
 
 ## 12. Debug and test runs never grant achievements
 
-- **Taint flag:** `ProgressionService` marks a run as tainted if any of these is true:
-  - it started from the debug arena (`RunSession` debug-entry flag or the fixture);
-  - a debug command was used;
-  - the build is a debug/editor build without an explicit opt-in.
-- **Effect:** tainted runs record no local achievements or unlocks and never call the provider.
-- **Tests:** test suites use the fake provider from `tests/fixtures/`, never a real one.
+- **Taint flag (implemented):** a run is tainted when it is an explicit debug fixture (`Arena.debug_fixture` in a debug engine, which is also the only way debug commands exist) or when it used a debug bypass of a locked character or starting world.
+  - **Decision:** a debug/editor build alone does **not** taint a run. Ordinary F5/F6 play counts locally, so the earlier idea of an opt-in for debug builds is superseded. A future Steam provider may still stay `UNAVAILABLE` in non-Steam or developer builds, which skips the mirror without touching local progress.
+- **Effect:** tainted runs record no statistics, achievements or unlocks and never call the provider.
+- **Tests:** test suites hold a `GameProgress` debug lease (temporary profile) and use the fake provider from `tests/fixtures/`, never a real one.
 - **Export:** the shipped Steam export preset excludes `scenes/debug/*` and `scripts/debug/*`, as the current preset does.
 
 ## 13. No duplicate local rewards
 
-- Local rewards come from the local ledger only. A grant is keyed by a stable ID and is idempotent, following the run-level `RunState.insight` ledger pattern.
+- Local rewards come from the local profile only (implemented: `ProfileData` records each achievement and unlock id once; grants survive reloads and are never revoked).
 - Steam confirmations, reconciliation and Cloud downloads never call reward code.
 - A second Steam confirmation of the same achievement is a no-op. The fake-provider test covers "already confirmed → not queued again".
 
@@ -201,20 +200,20 @@ UNAVAILABLE -> STARTING -> READY | FAILED;  FAILED -> STARTING;  any -> SHUT_DOW
   - The Windows root must match where Godot's `user://` resolves for this project (an AppData root). Linux uses `LinuxXdgDataHome`. Configure root overrides per OS.
 - **Excluded from Cloud:** settings files (device-specific: controllers, audio devices) and logs.
 - **File rules:**
-  - Keep profile files small and split by concern.
-  - Write atomically (temporary file, then rename).
+  - Keep profile files small and split by concern (implemented: one bounded JSON file of at most 256 KiB per owner).
+  - Write atomically (implemented: verified temporary file, backup rotation, rename; see [`META_PROGRESSION.md`](META_PROGRESSION.md)). Auto-Cloud must sync `profile.json` and may ignore the temp and unreadable files.
   - Respect the per-user quota and Valve's write limits.
   - Users can disable Cloud, so the game must work without it.
-- **Versioning:**
-  - The profile has a format version and is migrated on load, following the `input_settings.cfg` version 1 → 2 pattern.
-  - A file from a **newer** version is never overwritten: it is opened read-only, a notice is shown and a backup is kept.
+- **Versioning (implemented locally):**
+  - The profile has `schema_version` and a migration chain in `ProfileCodec._migrate()`.
+  - A file from a **newer** version is never overwritten: the service enters `READ_ONLY`, the Progress screen shows a notice and the file is kept.
 - **Conflicts:**
   - Auto-Cloud asks the player at launch when the local and cloud copies have diverged.
   - The profile is also designed to merge safely: union of earned achievements and unlocks, maximum for monotonic stats, and a revision counter for diagnostics. Picking either copy therefore never loses an earned unlock that the other copy had once the next merge-capable launch sees both.
 
 ## 15. Overlay without auto-resume
 
-- **Overlay opens:** the provider forwards the GodotSteam signal for `GameOverlayActivated_t` (confirm the exact signal name in the 4.24 header). If the run is in `RunFlow.PLAYING`, `ProgressionService` emits a platform-neutral "overlay opened" event. The Arena handles it like a controller loss: it requests `PAUSED` and shows the normal pause menu.
+- **Overlay opens:** the provider forwards the GodotSteam signal for `GameOverlayActivated_t` (confirm the exact signal name in the 4.24 header). If the run is in `RunFlow.PLAYING`, `GameProgress` emits a platform-neutral "overlay opened" event (future signal). The Arena handles it like a controller loss: it requests `PAUSED` and shows the normal pause menu.
 - **Overlay closes:** **nothing resumes automatically.** The player chooses *Continue*, the same policy as controller reconnection.
 - **Modals:** an open modal, a result or a travel transition is never replaced. The pending pause applies when play would resume, which reuses the existing controller-loss path.
 - **Unverified:**
@@ -277,7 +276,7 @@ UNAVAILABLE -> STARTING -> READY | FAILED;  FAILED -> STARTING;  any -> SHUT_DOW
 2. The ID map and a schema published on the partner site.
 3. A decision on adopting GodotSteam: select an exact reviewed release (v4.24-gde is the researched candidate), record binary hashes and keep the license.
 4. A native 4.7.2 load test of the GDExtension, in the editor and in an exported build, on Windows (Forward+/D3D12 and Compatibility).
-5. `ProgressionService` and the local profile format, designed and tested before any Steam code.
+5. ~~A local progression service and profile format~~: done (`GameProgress`, see [`META_PROGRESSION.md`](META_PROGRESSION.md)); native results are recorded per reviewed change.
 6. A Steam-enabled export preset with installed 4.7.2 templates.
 7. A SteamPipe build script and a private beta branch.
 8. Linux/Proton and Steam Deck test passes, with physical controllers.

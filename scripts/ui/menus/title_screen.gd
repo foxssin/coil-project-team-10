@@ -19,6 +19,9 @@ var quitting := false
 @onready var options_button: Button = $MarginContainer/VBoxContainer/MenuButtons/OptionsButton
 @onready var quit_button: Button = $MarginContainer/VBoxContainer/MenuButtons/QuitButton
 @onready var audio_options: Control = $AudioOptions
+# Read-only meta-progression view (achievements and content availability).
+@onready var progress_button: Button = $MarginContainer/VBoxContainer/MenuButtons/ProgressButton
+@onready var progress_screen: Control = $ProgressScreen
 @onready var menu_root: Control = $MarginContainer
 @onready var navigation_hint: Label = $MarginContainer/VBoxContainer/NavigationHint
 
@@ -60,6 +63,8 @@ func _ready() -> void:
 
 	options_button.pressed.connect(_open_options)
 	audio_options.closed.connect(_close_options)
+	progress_button.pressed.connect(_open_progress)
+	progress_screen.connect(&"closed", _close_progress)
 	# Left/Right cycles the mode without opening the popup.
 	mode_selector.gui_input.connect(_cycle_mode)
 	_link_focus()
@@ -89,9 +94,9 @@ func _ready() -> void:
 
 
 func _link_focus() -> void:
-	# Explicit wrap-around order (mode -> start -> options -> quit), so the
-	# D-pad and arrows never depend on geometric guesses.
-	MenuFocus.link_vertical([mode_selector, start_button, options_button, quit_button])
+	# Explicit wrap-around order (mode -> start -> progress -> options ->
+	# quit), so the D-pad and arrows never depend on geometric guesses.
+	MenuFocus.link_vertical([mode_selector, start_button, progress_button, options_button, quit_button])
 
 
 func _cycle_mode(event: InputEvent) -> void:
@@ -116,19 +121,37 @@ func _open_options() -> void:
 	# The fullscreen overlay also blocks clicks outside its centered panel.
 	# The menu behind also becomes unfocusable, so a controller
 	# cannot navigate out of the modal into these disabled buttons.
-	for button in [start_button, options_button, quit_button, mode_selector]:
-		button.disabled = true
-	MenuFocus.set_branch_focus(menu_root, false)
+	_set_menu_enabled(false)
 	GameAudio.play_sfx(&"ui_select")
 	audio_options.present()
 
 
 func _close_options() -> void:
-	for button in [start_button, options_button, quit_button, mode_selector]:
-		button.disabled = false
-	MenuFocus.set_branch_focus(menu_root, true)
-	_link_focus()
+	_set_menu_enabled(true)
 	options_button.grab_focus()
+
+
+func _open_progress() -> void:
+	# Same modal rules as Options: the menu behind is disabled and cannot
+	# take focus; Back closes only the Progress screen.
+	if quitting:
+		return
+	_set_menu_enabled(false)
+	GameAudio.play_sfx(&"ui_select")
+	progress_screen.call(&"present")
+
+
+func _close_progress() -> void:
+	_set_menu_enabled(true)
+	progress_button.grab_focus()
+
+
+func _set_menu_enabled(enabled: bool) -> void:
+	for button in [start_button, progress_button, options_button, quit_button, mode_selector]:
+		button.disabled = not enabled
+	MenuFocus.set_branch_focus(menu_root, enabled)
+	if enabled:
+		_link_focus()
 
 
 func _on_mode_selected(_index: int) -> void:
@@ -172,6 +195,7 @@ func _quit_game() -> void:
 	start_button.disabled = true
 	quit_button.disabled = true
 	options_button.disabled = true
+	progress_button.disabled = true
 	mode_selector.disabled = true
 	# Stop old effects, play a short closing cue and fade the loop. Give
 	# the audio mixer time to release playback references before shutdown;

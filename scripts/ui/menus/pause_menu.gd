@@ -10,6 +10,8 @@ extends Control
 #     default) also continues. Pad B no longer pauses gameplay by accident.
 #   - Options (audio, language, controls) opens the shared Options modal on
 #     top; its own Back closes only that layer and focus returns here.
+#   - Progress opens the read-only meta-progression screen the same way.
+#     The run stays paused underneath and nothing is awarded by viewing it.
 #   - A controller-disconnect notice explains why the run paused and how to
 #     resume. Reconnecting never resumes on its own: the player chooses
 #     Continue explicitly (Arena "CONTROLLER DISCONNECT").
@@ -24,6 +26,8 @@ signal title_requested
 @onready var notice_label: Label = %Notice
 @onready var hint_label: Label = $Center/Panel/Margin/Items/Hint
 @onready var options: Control = $AudioOptions
+@onready var progress_button: Button = %ProgressButton
+@onready var progress_screen: Control = $ProgressScreen
 var busy := false
 # True while this pause was caused by a lost controller (notice text).
 var controller_pause := false
@@ -36,6 +40,8 @@ func _ready() -> void:
 	restart_button.pressed.connect(func(): restart_requested.emit())
 	title_button.pressed.connect(func(): title_requested.emit())
 	options.connect(&"closed", _on_options_closed)
+	progress_button.pressed.connect(_open_progress)
+	progress_screen.connect(&"closed", _on_progress_closed)
 	prompt_bar = PromptBar.new()
 	prompt_bar.set_entries([[GameInput.PAUSE_ACTION, LocText.mark("Continue")],
 		[GameInput.PROMPT_CONFIRM, LocText.mark("Select")]])
@@ -58,7 +64,7 @@ func _input(event: InputEvent) -> void:
 	# node must also hear the first pause press while gameplay is running.
 	# The arena rejects requests during upgrades/results; neither key ever
 	# dismisses those mandatory screens. Key repeats are ignored.
-	if busy or event.is_echo() or options.visible:
+	if busy or event.is_echo() or options.visible or progress_screen.visible:
 		return
 	var pause_pressed := event.is_action_pressed(GameInput.PAUSE_ACTION)
 	var back_pressed := visible and event.is_action_pressed(&"ui_cancel")
@@ -78,6 +84,7 @@ func present(from_controller_loss: bool = false) -> void:
 	set_busy(false)
 	controller_pause = from_controller_loss
 	options.hide()
+	progress_screen.hide()
 	MenuFocus.set_branch_focus($Center, true)
 	_render_notice()
 	show()
@@ -89,6 +96,8 @@ func hide_menu() -> void:
 	# Arena calls this when leaving PAUSED; also closes a nested Options.
 	if options.visible:
 		options.call(&"close")
+	if progress_screen.visible:
+		progress_screen.call(&"close")
 	controller_pause = false
 	hide()
 
@@ -97,12 +106,12 @@ func set_busy(value: bool) -> void:
 	# Scene replacement can be deferred by Godot. Lock all actions immediately
 	# to prevent two reloads or a Continue arriving during the same transition.
 	busy = value
-	for button in [continue_button, options_button, restart_button, title_button]:
+	for button in [continue_button, options_button, progress_button, restart_button, title_button]:
 		button.disabled = value
 
 
 func _link_focus() -> void:
-	MenuFocus.link_vertical([continue_button, options_button, restart_button, title_button])
+	MenuFocus.link_vertical([continue_button, options_button, progress_button, restart_button, title_button])
 
 
 func _open_options() -> void:
@@ -118,6 +127,21 @@ func _on_options_closed() -> void:
 	if visible:
 		_link_focus()
 		options_button.grab_focus()
+
+
+func _open_progress() -> void:
+	if busy or not visible:
+		return
+	GameAudio.play_sfx(&"ui_select")
+	MenuFocus.set_branch_focus($Center, false)
+	progress_screen.call(&"present")
+
+
+func _on_progress_closed() -> void:
+	MenuFocus.set_branch_focus($Center, true)
+	if visible:
+		_link_focus()
+		progress_button.grab_focus()
 
 
 func _on_device_mode_changed(_mode: int) -> void:

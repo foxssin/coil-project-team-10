@@ -1384,3 +1384,132 @@ msgstr "{language} — TODO"
 
 msgid "Translation planned; not available yet."
 msgstr "Übersetzung geplant; noch nicht verfügbar."
+
+msgid "Progress"
+msgstr "Fortschritt"
+
+msgid "PROGRESS"
+msgstr "FORTSCHRITT"
+
+msgid "Achievements"
+msgstr "Erfolge"
+
+msgid "Content"
+msgstr "Inhalte"
+
+msgid "Achievements earned: {earned} / {total}"
+msgstr "Erreichte Erfolge: {earned} / {total}"
+
+msgid "Available content: {available} / {total}"
+msgstr "Verfügbare Inhalte: {available} / {total}"
+
+msgid "Nothing to show yet."
+msgstr "Noch nichts anzuzeigen."
+
+msgid "Earned"
+msgstr "Erreicht"
+
+msgid "Progress: {value} / {goal}"
+msgstr "Fortschritt: {value} / {goal}"
+
+msgid "Requires: {requirements}"
+msgstr "Benötigt: {requirements}"
+
+msgid "Character: {name}"
+msgstr "Figur: {name}"
+
+msgid "Starting world: {name}"
+msgstr "Startwelt: {name}"
+
+msgid "Available from the start"
+msgstr "Von Anfang an verfügbar"
+
+msgid "Unlocked"
+msgstr "Freigeschaltet"
+
+msgid "Locked. Requires: {requirements}"
+msgstr "Gesperrt. Benötigt: {requirements}"
+
+msgid "Achievement earned: {name}"
+msgstr "Erfolg erreicht: {name}"
+
+msgid "Progress is saved on this computer."
+msgstr "Der Fortschritt wird auf diesem Computer gespeichert."
+
+msgid "Progress was restored from a backup copy."
+msgstr "Der Fortschritt wurde aus einer Sicherungskopie wiederhergestellt."
+
+msgid "The progress file could not be read. A new profile was started and the old file was kept."
+msgstr "Die Fortschrittsdatei konnte nicht gelesen werden. Ein neues Profil wurde begonnen, die alte Datei bleibt erhalten."
+
+msgid "This progress file is from a newer version of the game. It is shown read-only and will not be changed."
+msgstr "Diese Fortschrittsdatei stammt aus einer neueren Spielversion. Sie wird nur angezeigt und nicht verändert."
+
+msgid "This progress file belongs to a different profile. It will not be changed."
+msgstr "Diese Fortschrittsdatei gehört zu einem anderen Profil. Sie wird nicht verändert."
+
+msgid "Progress could not be saved. The game will try again later."
+msgstr "Der Fortschritt konnte nicht gespeichert werden. Das Spiel versucht es später erneut."
+
+msgid "Developer session: progress is not saved to your profile."
+msgstr "Entwicklersitzung: Der Fortschritt wird nicht in deinem Profil gespeichert."
+
+msgid "First Steps"
+msgstr "Erste Schritte"
+
+msgid "Reach the result screen of any run, win or lose. Leaving through Restart or the title screen does not count."
+msgstr "Erreiche den Ergebnisbildschirm eines beliebigen Laufs, ob Sieg oder Niederlage. Ein Abbruch über Neustart oder den Titelbildschirm zählt nicht."
+
+msgid "Dune Survivor"
+msgstr "Dünenüberlebender"
+
+msgid "Win a Survive 5 Min run: survive 5:00 and slay the Dune Abomination."
+msgstr "Gewinne einen Lauf im Modus 5 Minuten überleben: Überlebe 5:00 und besiege die Dünenabscheulichkeit."
+
+msgid "Abomination Slayer"
+msgstr "Bezwinger der Abscheulichkeit"
+
+msgid "Slay the Dune Abomination in any mode. The kill counts when that run reaches its result screen."
+msgstr "Besiege die Dünenabscheulichkeit in einem beliebigen Modus. Der Sieg zählt, sobald dieser Lauf seinen Ergebnisbildschirm erreicht."
+
+msgid "Into the Depths"
+msgstr "In die Tiefe"
+
+msgid "Clear all waves of the cistern trial in the Sunken Cistern."
+msgstr "Schließe alle Wellen der Zisternenprüfung in der versunkenen Zisterne ab."
+
+msgid "Mirror Breaker"
+msgstr "Spiegelbrecher"
+
+msgid "Summon the Thirsting Saint at the Mirrored Oasis and defeat it."
+msgstr "Beschwöre den dürstenden Heiligen an der Spiegeloase und besiege ihn."
+
+msgid "Seasoned Survivors"
+msgstr "Erfahrene Überlebende"
+
+msgid "Win Survive 5 Min runs with 2 different characters."
+msgstr "Gewinne Läufe im Modus 5 Minuten überleben mit 2 verschiedenen Figuren."
+
+msgid "Full Roster"
+msgstr "Volle Besetzung"
+
+msgid "Win Survive 5 Min runs with 3 different characters."
+msgstr "Gewinne Läufe im Modus 5 Minuten überleben mit 3 verschiedenen Figuren."
+
+msgid "Sand Sweeper"
+msgstr "Sandfeger"
+
+msgid "Defeat 1000 zombies in total. Kills count when their run reaches its result screen."
+msgstr "Besiege insgesamt 1000 Zombies. Besiegte Zombies zählen, sobald ihr Lauf den Ergebnisbildschirm erreicht."
+
+msgid "Restless Dead"
+msgstr "Ruhelose Tote"
+
+msgid "Reach the result screen of 10 runs, win or lose."
+msgstr "Erreiche den Ergebnisbildschirm von 10 Läufen, ob Sieg oder Niederlage."
+
+msgid "Long Night"
+msgstr "Lange Nacht"
+
+msgid "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
+msgstr "Überlebe 10:00 in einem einzigen Endlos-Lauf. Die Zeit zählt, sobald der Lauf seinen Ergebnisbildschirm erreicht."

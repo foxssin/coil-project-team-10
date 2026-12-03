@@ -1,5 +1,11 @@
 # Tests
 
+Persistence recovery edge cases are covered by
+`tests/regression/progression_recovery_edges.gd`: after an interrupted save,
+a second failed or altered write must retain the latest verified temporary
+copy. Run it with the same headless arguments as the other regression suites.
+It prints `PROGRESSION RECOVERY EDGES checks=N failures=M`.
+
 These are versioned test suites for Undead Dunes (Godot **4.7.2**, standard GDScript). They are plain `SceneTree` scripts with no third-party test framework.
 
 `tests/*` is excluded from every export (`export_presets.cfg`), so nothing here ships.
@@ -8,12 +14,12 @@ These are versioned test suites for Undead Dunes (Godot **4.7.2**, standard GDSc
 
 | Folder | Contents |
 |---|---|
-| `regression/` | Headless gameplay and architecture regressions: core rules, the optional boss, presentation, **arena composition**, **platform seam**, **resource paths and script UIDs** |
+| `regression/` | Headless gameplay and architecture regressions: core rules, the optional boss, presentation, **arena composition**, **platform seam**, **resource paths and script UIDs**, **meta progression** (profiles/store/rules and scene wiring) |
 | `validation/` | Headless validation of presentation, controls and rumble, and languages |
 | `audio/` | Headless PCM checks of synthesized music and SFX recipes |
 | `visual/` | Screenshot captures. They need a rendering device (not `--headless`), except where noted |
 | `tools/` | Developer tools: parse scan, strict-warning setup, input-map dump |
-| `fixtures/` | Test-only doubles: `probe_encounter.gd` (alternative `RunEncounter`), `fake_platform_provider.gd`. Never referenced by production code |
+| `fixtures/` | Test-only doubles: `probe_encounter.gd` (alternative `RunEncounter`), `fake_platform_provider.gd`, `faulty_profile_store.gd` (disk-backed, failure injection inside `tests/output/`), `faulty_memory_profile_store.gd` (in-memory, failure injection). Never referenced by production code |
 | `support/` | `test_paths.gd`: output folder resolution (`--out=` or `res://tests/output/<suite>/`) |
 | `output/` | Generated files (git-ignored, created on demand) |
 
@@ -39,6 +45,8 @@ All of these use `--headless --audio-driver Dummy`:
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/resource_paths.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/saint_independent.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/presentation_independent.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/progression_profiles.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/progression_wiring.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/presentation_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/controls_rumble_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/language_validation.gd
@@ -57,6 +65,8 @@ All of these use `--headless --audio-driver Dummy`:
 | `regression/resource_paths.gd` | `RESOURCE PATHS checks=N failures=M` |
 | `regression/saint_independent.gd` | `INDEPENDENT SAINT checks=N failures=M` |
 | `regression/presentation_independent.gd` | `PRESENTATION INDEPENDENT checks=N failures=M` |
+| `regression/progression_profiles.gd` | `PROGRESSION PROFILES checks=N failures=M` |
+| `regression/progression_wiring.gd` | `PROGRESSION WIRING checks=N failures=M` |
 | `validation/presentation_validation.gd` | `PRESENTATION VALIDATION passed=N failed=M` |
 | `validation/controls_rumble_validation.gd` | `CONTROLS RUMBLE VALIDATION passed=N failed=M` |
 | `validation/language_validation.gd` | `LANGUAGE VALIDATION checks=N failures=M` |
@@ -88,10 +98,22 @@ Record the summary and any failures for the exact checkout being reviewed.
   - Stale deferred openings after a same-frame result, and resume order (mutation before queued level-up, without an unpaused frame).
   - Configurations: an alternative arena bound to the `probe_encounter` fixture; the debug fixture with `debug_skip_encounters`; a source scan proving that the base Arena names no concrete area or encounter.
   - A result during the travel fade: the tween is killed, nothing is swapped, and the result is shown once.
+  - Meta progression wiring: one eligible `ProgressRun` per arena with frozen character, mode and starting map, milestone signals wired once, Restart abandons the old record without a result, a stale result is rejected, the explicit debug fixture is tainted.
 - **`platform_seam.gd`**
   - The readiness state machine of `PlatformProvider` with `NullPlatformProvider` and the test-only fake: refusal before READY, duplicate collapse, confirmation only after flush, terminal SHUT_DOWN, retry from FAILED.
   - No storefront autoload, no Steam SDK symbol in production scripts, no `steam_appid.txt`.
   - It says nothing about Steam itself.
+- **`progression_profiles.gd`** (no gameplay scenes)
+  - Owner ids and safe profile folders; codec round trip, deterministic output, preserved unknown ids; empty, truncated, oversized, wrong-type, non-integral and infinite input; future schema and foreign owner.
+  - Disk store in isolated `tests/output/progression_profiles/` folders: loading creates nothing, backup rotation, recovery from backup and temp, quarantine of unreadable files (bounded), protected newer and foreign files, interrupted rotation and promotion, truncated and failed writes. The folders are deleted at the end.
+  - Metrics from run facts and milestones (Survival only with the real requirement, Endless without victory, optional and scheduled bosses separate), deterministic evaluation with prerequisite chains, idempotence across reloads.
+  - Catalog validation of every authoring mistake, the shipped catalog (default access for every character and the Desert Dunes, no Cistern lock), test-only future character and starting-world locks, random selection of available content only.
+  - `ProgressRun` lifecycle and taint; `GameProgress` under a lease: one batched save per frame, mirror only to a READY fake provider, stale and tainted runs ignored, save failure kept in memory and retried, read-only newer profile, unreadable profile, lease restore.
+- **`progression_wiring.gd`** (real scenes, synthetic controller and keyboard input)
+  - Title and Pause Progress screen: focus order, D-pad/stick, Confirm, Back/Escape close only the screen, mouse, a paused run stays paused, the pause button is ignored behind it.
+  - A finished run commits once (duplicates, stale commits, Restart, Title and reload add nothing); a genuine Survival win and a forged one; a real cistern trial clear and an aborted trial; a real Thirsting Saint victory, replays, a late status and a lost Saint.
+  - Debug fixture taint and its nested lease; a locked shipped character in a TEST catalog: disabled card, fallback, refused Play, run-start gate, starting-world fallback, debug bypass taint, unlock by the real rule.
+  - Live German and Polish re-rendering without awards; the non-focus, deduplicated notice; layout budget at 1280x720 in pseudo, German and Polish.
 
 ## Visual entry points (rendering device required)
 
@@ -103,13 +125,17 @@ Run these without `--headless`. Captures go to `res://tests/output/<suite>/` (gi
 <godot_console.exe> --path . --script res://tests/visual/language_visual.gd [-- --out=<folder>]
 <godot_console.exe> --path . --script res://tests/visual/prompt_glyph_visual.gd [-- --out=<folder>]
 <godot_console.exe> --path . --script res://tests/visual/merge_sprite_check.gd [-- --out=<folder>]
+<godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/progression_visual.gd [-- --out=<folder>]
 ```
+
+`progression_visual.gd` captures the Progress screen (achievements and content, earned, in-progress, default-access and locked states) in English, German, Polish and the pseudo locale at 1280x720 and 640x480, a locked test-only character card, Progress nested over a paused run, and the achievement notice over a result screen. It prints `PROGRESSION VISUAL captures=N`.
 
 Add `--rendering-method gl_compatibility` to check the Compatibility renderer as well as the default Forward+ (D3D12) path.
 
 ## Isolation rules
 
 - **Real preferences are never written.** Suites that open menus or change settings take the `GameInput`, `GameLocale` and `GameAudio` leases, which block writes to `user://input_settings.cfg`, `locale_settings.cfg` and `audio_settings.cfg`.
+- **The real progress profile is never touched.** Every suite that creates a gameplay scene (title, character select, arena, player, debug fixture) calls `root.get_node("GameProgress").begin_debug_lease()` **before** the first scene and `end_debug_lease()` at the end. The lease swaps in a temporary in-memory profile (or a test store/catalog/provider passed in its options) and restores the previous state untouched, so no fake progress remains in the autoload. Notices stay off unless a lease passes `{"notifications": true}`. The progression suites also compare the existence and modification time of `user://profiles/local/profile.json` before and after.
 - **Temporary settings files** used to test migration and parsing are explicit fixtures under `res://tests/output/`. The suite deletes them before it exits.
 - **Seeds are fixed** wherever a suite compares offers, drops or arrivals, so those results are reproducible.
 - **Fakes stay here.** Fake providers and probe encounters live only in `tests/fixtures/`.

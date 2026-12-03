@@ -22,7 +22,16 @@ extends Node
 #   the Survival requirement and BossSchedule are untouched). Lost actor,
 #   failed spawn, Leave, a refused summon, Restart/Title and a result grant
 #   nothing. A verified defeat grants once; a refused commit grants nothing.
+#
+# META PROGRESSION
+#   reward_committed(boss_id) is emitted ONLY after commit_optional_reward()
+#   succeeded, i.e. once per run for a genuine kill. A lost actor, aborted
+#   summon, late status change, refused commit or replayed defeat never
+#   emits it. The Arena forwards it to the run's progression record; the
+#   scheduled boss is reported separately through the run result.
 # ---------------------------------------------------------------------------
+
+signal reward_committed(boss_id: StringName)
 
 const BOSS_DIRECTOR := preload("res://scripts/boss/boss_director.gd")
 # The reward cure is placed this close to where the boss fell.
@@ -122,6 +131,14 @@ func _grant_reward(origin: Vector3, fallen_name: String) -> void:
 	cures.spawn_cure(point, false, true, CureEconomyModel.SOURCE_INSIGHT)
 	GameAudio.play_sfx(&"insight_claim")
 	hud.show_toast(LocText.msg("{boss} has fallen! Bonus level + Cure.", {"boss": LocText.msg(fallen_name)}))
+	reward_committed.emit(_optional_boss_id())
+
+
+func _optional_boss_id() -> StringName:
+	# Stable BossDefinition.id of the optional encounter (for example
+	# &"thirsting_saint"), read from the director's sanitized copy.
+	var definition: Variant = bosses.get(&"optional_boss")
+	return (definition as BossDefinition).id if definition is BossDefinition else &""
 
 
 func _on_status_changed(status: int) -> void:

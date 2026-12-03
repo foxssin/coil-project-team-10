@@ -8,9 +8,12 @@ extends SceneTree
 #   <godot_console.exe> --headless --path . --audio-driver Dummy \
 #       --script res://tests/regression/saint_independent.gd
 # Prints "INDEPENDENT SAINT checks=N failures=M"; exits 1 on failure.
+# A GameProgress lease is held for the whole suite (before any scene); the
+# fixture runs are tainted, so a fixture victory must change no profile.
 const DEBUG_ARENA_SCENE := "res://scenes/debug/debug_arena.tscn"
 var checks := 0
 var failures := 0
+var progress: Node
 
 func check(value: bool, label: String) -> void:
 	checks += 1
@@ -47,6 +50,8 @@ func summon(a):
 	return actor
 
 func run():
+	progress = root.get_node("GameProgress")
+	progress.begin_debug_lease()
 	var definition: InsightDiscoveryDefinition = load("res://data/insight/thirsting_saint.tres")
 	check(definition.required_rank == 3 and definition.global_claim, "rank 3 global encounter")
 	check(definition.allows(&"surface") and not definition.allows(&"cistern"), "surface only")
@@ -116,6 +121,9 @@ func run():
 		check(a.kill_count == kills and a.optional_boss.rewards_granted == 1, "replayed defeat no score/reward")
 		check(a.optional_boss.rewards_granted == 1, "duplicate no payout")
 		check(a.bosses.schedule.is_due(301.0), "due regular event still due")
+		check(a.progress_run.is_tainted() and int(progress.milestones_committed) == 0 \
+			and not progress.is_achievement_earned(&"thirsting_saint_defeated"),
+			"a debug-fixture victory is tainted and never reaches the profile")
 	await frames(3)
 	a = await fresh()
 	actor = await summon(a)
@@ -144,6 +152,7 @@ func run():
 	check(not paused and current_scene.arena.bosses.get_optional_snapshot().status == "DORMANT", "reset clears encounter")
 	current_scene.exit_fixture()
 	await frames(5)
+	progress.end_debug_lease()
 	root.get_node("GameAudio").stop_all_sfx()
 	root.get_node("GameAudio").stop_music(0.0)
 	await frames(8)

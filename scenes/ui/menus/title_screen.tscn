@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://duu1aukjqmibm" path="res://scripts/ui/menus/title_screen.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://csxafcdrqns5l" path="res://assets/tiles/desert_floor_01.png" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/ui/menus/audio_options.tscn" id="options_modal"]
+[ext_resource type="PackedScene" path="res://scenes/ui/progression/progress_screen.tscn" id="progress_modal"]
 
 [sub_resource type="StyleBoxFlat" id="Style_hover"]
 bg_color = Color(0.32, 0.2, 0.12, 1)
@@ -159,6 +160,11 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 text = "Start Game"
 
+[node name="ProgressButton" type="Button" parent="MarginContainer/VBoxContainer/MenuButtons"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "Progress"
+
 [node name="OptionsButton" type="Button" parent="MarginContainer/VBoxContainer/MenuButtons" unique_id=1408586495]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
@@ -177,5 +183,9 @@ text = "Arrow keys to navigate  |  Enter to select"
 horizontal_alignment = 1
 
 [node name="AudioOptions" parent="." unique_id=1374802424 instance=ExtResource("options_modal")]
+visible = false
+layout_mode = 1
+
+[node name="ProgressScreen" parent="." instance=ExtResource("progress_modal")]
 visible = false
 layout_mode = 1

@@ -2,19 +2,21 @@ class_name PlatformProvider
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# PlatformProvider: the platform-neutral contract between future meta
-# progression (profiles, achievements, unlocks) and a storefront backend (for
-# example Steam). PREPARATORY SCAFFOLDING ONLY: nothing in the shipped game creates
-# or calls a provider yet, no autoload exists, and no SDK is linked. See
-# docs/STEAM_INTEGRATION_PLAN.md for the full design and its prerequisites.
+# PlatformProvider: the platform-neutral contract between local meta
+# progression (the GameProgress autoload: profiles, achievements, unlocks) and
+# a storefront backend (for example a future Steam adapter). The shipped game
+# only ever creates the offline NullPlatformProvider; no storefront autoload
+# exists and no SDK is linked. See docs/STEAM_INTEGRATION_PLAN.md for the
+# adapter design and docs/META_PROGRESSION.md for the local side.
 #
 # RULES OF THE SEAM
-#   - Gameplay never talks to a provider. A future ProgressionService owns
-#     local profiles and decides unlocks; it MIRRORS confirmed local
-#     achievements to the provider. A provider failure can never erase local
+#   - Gameplay never talks to a provider. GameProgress owns local profiles
+#     and decides unlocks; it MIRRORS local achievement grants to a provider
+#     only while it is READY. A provider failure can never erase local
 #     progress or grant a local reward.
 #   - Achievement and stat names passed here are the PLATFORM API names; the
-#     mapping from stable local IDs lives in authored data, not in code.
+#     mapping from stable local IDs lives in authored data
+#     (AchievementDefinition.platform_api_name), not in code.
 #   - Implementations must not block, must not throw, and must report every
 #     request as accepted/refused synchronously; confirmations arrive later
 #     through poll().

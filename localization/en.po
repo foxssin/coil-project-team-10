@@ -1465,3 +1465,138 @@ msgstr "{language} — TODO"
 msgid "Translation planned; not available yet."
 msgstr "Translation planned; not available yet."
 
+# ------------------------------------------------------ meta progression --
+# Progress screen (Title and Pause), character locks, achievement notice
+# and profile status lines. Achievement names and descriptions come from
+# data/progression/achievements/*.tres; each description states the exact
+# rule. Keep {placeholders} unchanged.
+
+msgid "Progress"
+msgstr "Progress"
+
+msgid "PROGRESS"
+msgstr "PROGRESS"
+
+msgid "Achievements"
+msgstr "Achievements"
+
+msgid "Content"
+msgstr "Content"
+
+msgid "Achievements earned: {earned} / {total}"
+msgstr "Achievements earned: {earned} / {total}"
+
+msgid "Available content: {available} / {total}"
+msgstr "Available content: {available} / {total}"
+
+msgid "Nothing to show yet."
+msgstr "Nothing to show yet."
+
+msgid "Earned"
+msgstr "Earned"
+
+msgid "Progress: {value} / {goal}"
+msgstr "Progress: {value} / {goal}"
+
+msgid "Requires: {requirements}"
+msgstr "Requires: {requirements}"
+
+msgid "Character: {name}"
+msgstr "Character: {name}"
+
+msgid "Starting world: {name}"
+msgstr "Starting world: {name}"
+
+msgid "Available from the start"
+msgstr "Available from the start"
+
+msgid "Unlocked"
+msgstr "Unlocked"
+
+msgid "Locked. Requires: {requirements}"
+msgstr "Locked. Requires: {requirements}"
+
+msgid "Achievement earned: {name}"
+msgstr "Achievement earned: {name}"
+
+msgid "Progress is saved on this computer."
+msgstr "Progress is saved on this computer."
+
+msgid "Progress was restored from a backup copy."
+msgstr "Progress was restored from a backup copy."
+
+msgid "The progress file could not be read. A new profile was started and the old file was kept."
+msgstr "The progress file could not be read. A new profile was started and the old file was kept."
+
+msgid "This progress file is from a newer version of the game. It is shown read-only and will not be changed."
+msgstr "This progress file is from a newer version of the game. It is shown read-only and will not be changed."
+
+msgid "This progress file belongs to a different profile. It will not be changed."
+msgstr "This progress file belongs to a different profile. It will not be changed."
+
+msgid "Progress could not be saved. The game will try again later."
+msgstr "Progress could not be saved. The game will try again later."
+
+msgid "Developer session: progress is not saved to your profile."
+msgstr "Developer session: progress is not saved to your profile."
+
+msgid "First Steps"
+msgstr "First Steps"
+
+msgid "Reach the result screen of any run, win or lose. Leaving through Restart or the title screen does not count."
+msgstr "Reach the result screen of any run, win or lose. Leaving through Restart or the title screen does not count."
+
+msgid "Dune Survivor"
+msgstr "Dune Survivor"
+
+msgid "Win a Survive 5 Min run: survive 5:00 and slay the Dune Abomination."
+msgstr "Win a Survive 5 Min run: survive 5:00 and slay the Dune Abomination."
+
+msgid "Abomination Slayer"
+msgstr "Abomination Slayer"
+
+msgid "Slay the Dune Abomination in any mode. The kill counts when that run reaches its result screen."
+msgstr "Slay the Dune Abomination in any mode. The kill counts when that run reaches its result screen."
+
+msgid "Into the Depths"
+msgstr "Into the Depths"
+
+msgid "Clear all waves of the cistern trial in the Sunken Cistern."
+msgstr "Clear all waves of the cistern trial in the Sunken Cistern."
+
+msgid "Mirror Breaker"
+msgstr "Mirror Breaker"
+
+msgid "Summon the Thirsting Saint at the Mirrored Oasis and defeat it."
+msgstr "Summon the Thirsting Saint at the Mirrored Oasis and defeat it."
+
+msgid "Seasoned Survivors"
+msgstr "Seasoned Survivors"
+
+msgid "Win Survive 5 Min runs with 2 different characters."
+msgstr "Win Survive 5 Min runs with 2 different characters."
+
+msgid "Full Roster"
+msgstr "Full Roster"
+
+msgid "Win Survive 5 Min runs with 3 different characters."
+msgstr "Win Survive 5 Min runs with 3 different characters."
+
+msgid "Sand Sweeper"
+msgstr "Sand Sweeper"
+
+msgid "Defeat 1000 zombies in total. Kills count when their run reaches its result screen."
+msgstr "Defeat 1000 zombies in total. Kills count when their run reaches its result screen."
+
+msgid "Restless Dead"
+msgstr "Restless Dead"
+
+msgid "Reach the result screen of 10 runs, win or lose."
+msgstr "Reach the result screen of 10 runs, win or lose."
+
+msgid "Long Night"
+msgstr "Long Night"
+
+msgid "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
+msgstr "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
+

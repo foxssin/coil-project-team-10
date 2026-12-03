@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+[resource]
+script = ExtResource("1_achievement")
+id = &"survival_two_characters"
+display_name = "Seasoned Survivors"
+description = "Win Survive 5 Min runs with 2 different characters."
+metric = &"survival_victory_characters"
+goal = 2
+platform_api_name = "ACH_SEASONED_SURVIVORS"

@@ -20,6 +20,13 @@ const TITLE_PATH := "res://scenes/ui/menus/title_screen.tscn"
 #   - Confirm selects the focused card, Start (the pause button) plays,
 #     Back/Escape returns to the title. Focus neighbours are rebuilt whenever
 #     the grid switches between three columns and the narrow one-column list.
+#
+# LOCKED CHARACTERS (meta progression; none of the shipped characters is
+# locked). GameProgress answers availability by CharacterDefinition.id. A
+# locked card is DISABLED, cannot take focus, is skipped by the focus links
+# and shows the achievements it still needs. Selecting it and Play are
+# refused, and a remembered locked choice falls back to the first available
+# character in menu order. The Arena re-checks the same rule at run start.
 
 # Optional card artwork, indexed by gameplay ID (0=Pistol, 1=Scythe,
 # 2=Shotgun). Empty entries fall back to CharacterDefinition.portrait, and
@@ -41,6 +48,9 @@ var card_by_id: Array[Button] = []
 var selected_id: int = 0
 var leaving := false
 var prompt_bar: PromptBar
+# Gameplay ID -> its lock label, only for locked characters.
+var lock_labels: Dictionary = {}
+var refused_plays: int = 0
 
 
 func _ready() -> void:
@@ -69,6 +79,8 @@ func _ready() -> void:
 		card.focus_entered.connect(_reveal_card.bind(card))
 		cards.append(card)
 		card_by_id[character] = card
+		if not GameProgress.is_character_available(definition.id):
+			_lock_card(card, contents, character)
 	# State the run goal of the chosen mode under the heading.
 	var instructions := get_node_or_null("MarginContainer/VBoxContainer/Instructions") as Label
 	if instructions != null:
@@ -79,6 +91,10 @@ func _ready() -> void:
 			instructions.text = LocText.mark("Choose a weapon. Shape your run. A boss rises every five minutes.")
 	selected_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	selected_id = clampi(RunSession.selected_character, 0, CHARACTERS.count() - 1)
+	if is_locked(selected_id):
+		# A remembered choice that is locked on this profile falls back safely.
+		var fallback: int = GameProgress.first_available_character_index()
+		selected_id = fallback if fallback >= 0 else selected_id
 	_select_character(selected_id)
 	_card_for_id(selected_id).grab_focus()
 	play_button.pressed.connect(_play)
@@ -140,16 +156,22 @@ func _update_columns() -> void:
 func _link_focus() -> void:
 	# Grid neighbours follow the CURRENT column count: Left/Right inside a row,
 	# Up/Down inside a column, the last row leads down to Play, and Play/Back
-	# lead back up to the selected card. Nothing wraps into empty space.
+	# lead back up to the selected card. Nothing wraps into empty space, and
+	# locked (disabled) cards are skipped so they can never trap focus.
 	var columns := maxi(1, cards_grid.columns)
 	var count := cards.size()
 	for index in range(count):
 		var card := cards[index]
 		var row_start := index - index % columns
-		var left: Control = cards[index - 1] if index > row_start else card
-		var right: Control = cards[index + 1] if index + 1 < count and index + 1 < row_start + columns else card
-		var up: Control = cards[index - columns] if index - columns >= 0 else card
-		var down: Control = cards[index + columns] if index + columns < count else play_button
+		var row_end := mini(count, row_start + columns)
+		var left_index := _open_step(index, -1, row_start, row_end)
+		var right_index := _open_step(index, 1, row_start, row_end)
+		var up_index := _open_step(index, -columns, 0, count)
+		var down_index := _open_step(index, columns, 0, count)
+		var left: Control = cards[left_index] if left_index >= 0 else card
+		var right: Control = cards[right_index] if right_index >= 0 else card
+		var up: Control = cards[up_index] if up_index >= 0 else card
+		var down: Control = cards[down_index] if down_index >= 0 else play_button
 		MenuFocus.link_pair(card, SIDE_LEFT, left)
 		MenuFocus.link_pair(card, SIDE_RIGHT, right)
 		MenuFocus.link_pair(card, SIDE_TOP, up)
@@ -161,6 +183,54 @@ func _link_focus() -> void:
 	for button: Button in [back_button, play_button]:
 		MenuFocus.link_pair(button, SIDE_TOP, selected_card if selected_card != null else button)
 		MenuFocus.link_pair(button, SIDE_BOTTOM, button)
+
+
+func _open_step(index: int, delta: int, low: int, high: int) -> int:
+	# The next card from `index` in steps of `delta` inside [low, high) that
+	# is not locked, or -1.
+	var next := index + delta
+	while delta != 0 and next >= low and next < high:
+		if not lock_labels.has(_id_at(next)):
+			return next
+		next += delta
+	return -1
+
+
+func _id_at(display_index: int) -> int:
+	# Gameplay ID of the card at a display position.
+	return card_by_id.find(cards[display_index])
+
+
+func is_locked(character: int) -> bool:
+	return lock_labels.has(clampi(character, 0, CHARACTERS.count() - 1))
+
+
+func _lock_card(card: Button, contents: Node, character: int) -> void:
+	# Enforced, not only dimmed: disabled, unfocusable, refused by Play.
+	card.disabled = true
+	card.focus_mode = Control.FOCUS_NONE
+	var label := Label.new()
+	label.name = "LockLabel"
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", Color(1.0, 0.62, 0.42))
+	contents.add_child(label)
+	lock_labels[character] = label
+	_render_lock(character)
+
+
+func _render_lock(character: int) -> void:
+	var label: Label = lock_labels.get(character, null)
+	if label == null:
+		return
+	var definition := CHARACTERS.get_definition(character)
+	var names := PackedStringArray()
+	for source: String in GameProgress.get_missing_requirement_names(UnlockDefinition.TargetKind.CHARACTER, definition.id):
+		names.append(LocText.translate(source))
+	label.text = LocText.tr_format("Locked. Requires: {requirements}", {"requirements": ", ".join(names)})
 
 
 func _reveal_card(card: Control) -> void:
@@ -175,11 +245,15 @@ func _reveal_card(card: Control) -> void:
 func _on_card_pressed(character: int) -> void:
 	# Player-initiated selection only. _ready() calls _select_character()
 	# directly, so restoring the remembered choice stays silent.
+	if is_locked(character):
+		return
 	GameAudio.play_sfx(&"ui_select")
 	_select_character(character)
 
 
 func _select_character(character: int) -> void:
+	if is_locked(character):
+		return
 	selected_id = character
 	RunSession.selected_character = character
 	_card_for_id(character).button_pressed = true
@@ -202,6 +276,8 @@ func _render_selected_label() -> void:
 
 func _on_locale_changed(_locale: String) -> void:
 	_render_selected_label()
+	for character: int in lock_labels:
+		_render_lock(character)
 
 
 func _card_for_id(character: int) -> Button:
@@ -212,6 +288,11 @@ func _card_for_id(character: int) -> Button:
 
 func _play() -> void:
 	if leaving:
+		return
+	# Selection boundary: a locked character can never start a run here.
+	if is_locked(selected_id) or not GameProgress.is_character_available(CHARACTERS.get_definition(selected_id).id):
+		refused_plays += 1
+		GameAudio.play_sfx(&"ui_back")
 		return
 	GameAudio.play_sfx(&"ui_start")
 	_change_scene(ARENA_PATH)
@@ -237,7 +318,7 @@ func _change_scene(path: String) -> void:
 		leaving = false
 		play_button.disabled = false
 		back_button.disabled = false
-		for card in cards:
-			card.disabled = false
+		for index in range(cards.size()):
+			cards[index].disabled = lock_labels.has(_id_at(index))
 		play_button.grab_focus()
 		push_error("Could not change selection scene. Error: %s" % error)

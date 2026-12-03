@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="UnlockDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/unlocks/unlock_definition.gd" id="1_unlock"]
+
+[resource]
+script = ExtResource("1_unlock")
+id = &"character.scattergunner"
+target_kind = 0
+target_id = &"scattergunner"
+default_available = true

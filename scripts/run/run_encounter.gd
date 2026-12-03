@@ -13,8 +13,16 @@ extends Node
 #   3. asks every encounter for blockers (travel, interaction, optional
 #      summon, scheduled boss advance) and combines the first non-empty one,
 #   4. tells every encounter about a completed area swap (on_area_entered),
-#   5. calls on_run_result() when a result is decided.
+#   5. calls on_run_result() when a result is decided,
+#   6. forwards milestone_committed to the run's meta-progression record.
 # Teardown is the node's own lifetime: the encounter is freed with the arena.
+#
+# MILESTONES (meta progression)
+# An encounter that completes a VERIFIED, once-per-run objective calls
+# commit_milestone(id) right after it reserved its own reward, never for an
+# aborted, failed or debug-skipped outcome. The id must be listed in
+# ProgressMetrics.MILESTONES; the Arena forwards it without naming it, and
+# GameProgress decides what it counts toward.
 #
 # area_id binds the encounter to an area id from the AreaDefinitions. The
 # base class answers "not here" for every other area, so encounters never
@@ -25,6 +33,8 @@ extends Node
 # why area swaps cannot reset progress or repeat rewards.
 # ---------------------------------------------------------------------------
 
+signal milestone_committed(milestone_id: StringName)
+
 @export var area_id: StringName = &""
 
 var context: EncounterContext
@@ -33,6 +43,11 @@ var context: EncounterContext
 func bind_context(value: EncounterContext) -> void:
 	context = value
 	_on_bound()
+
+
+# Report a verified once-per-run objective (see MILESTONES above).
+func commit_milestone(milestone_id: StringName) -> void:
+	milestone_committed.emit(milestone_id)
 
 
 func is_in_bound_area() -> bool:

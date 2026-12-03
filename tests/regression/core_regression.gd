@@ -8,6 +8,8 @@ extends SceneTree
 #   <godot_console.exe> --headless --path . --audio-driver Dummy \
 #       --script res://tests/regression/core_regression.gd
 # Prints "COORDINATOR REGRESSION PASS checks=N"; exits 1 on the first failure.
+# The GameProgress lease is taken before any scene is created, so the real
+# runs below report to a temporary in-memory profile only.
 const Characters := preload("res://scripts/characters/character_catalog.gd")
 const Catalog := preload("res://scripts/upgrades/upgrade_catalog.gd")
 var checks := 0
@@ -27,6 +29,8 @@ func _initialize():
 	call_deferred("run")
 
 func run():
+	var progress: Node = root.get_node("GameProgress")
+	progress.begin_debug_lease()
 	var state := RunState.new()
 	check(state.get_capacity() == 1, "Cure capacity")
 	state.collect_cure()
@@ -118,6 +122,8 @@ func run():
 	fixture.exit_fixture()
 	await frames(5)
 	check(not paused, "fixture exit")
+	check(int(progress.results_committed) == 0 and progress.has_debug_lease(), "left runs commit no result; lease still held")
+	progress.end_debug_lease()
 	root.get_node("GameAudio").stop_all_sfx()
 	root.get_node("GameAudio").stop_music(0.0)
 	await frames(8)

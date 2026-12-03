@@ -9,10 +9,11 @@ A **Bullet Heaven** (survivor-like) game made as a university team project in Go
 - **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards.
 - **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run grants one bonus level (a real upgrade choice) and a guaranteed Cure.
 - **Also in the game:** rescue carriers (a marked Tank that always drops a Cure if you are infected with none in hand), rare oases with a gift choice, elites, and the Bloated Zombie's infectious death puddles.
+- **Meta progression (local, offline):** achievements and a Progress screen (Title and Pause) backed by one versioned local profile. Unlock rules for characters and starting worlds exist; every shipped character and the current world stay available. No permanent stat boosts and no currency. See [Meta progression](#meta-progression).
 
 ## Contents
 
-[Setup](#setup) · [Controls](#controls) · [Controllers and input](#controllers-and-input) · [Localization](#localization) · [Project layout](#project-layout) · [Add or edit a character](#add-or-edit-a-character) · [Weapons and abilities](#weapons-and-abilities) · [Upgrades](#upgrades) · [Enemies](#enemies) · [Debug arena](#debug-arena) · [Audio](#audio) · [Windows export](#windows-export) · [Git and team practice](#git-and-team-practice) · [Current limitations](#current-limitations)
+[Setup](#setup) · [Controls](#controls) · [Controllers and input](#controllers-and-input) · [Localization](#localization) · [Project layout](#project-layout) · [Add or edit a character](#add-or-edit-a-character) · [Weapons and abilities](#weapons-and-abilities) · [Upgrades](#upgrades) · [Enemies](#enemies) · [Meta progression](#meta-progression) · [Debug arena](#debug-arena) · [Audio](#audio) · [Windows export](#windows-export) · [Git and team practice](#git-and-team-practice) · [Current limitations](#current-limitations)
 
 ## Setup
 
@@ -38,10 +39,10 @@ Default bindings. Labels on the controller follow the active prompt family (the 
 | Attack | **Hold** left mouse button (rebindable) | **Hold** right trigger RT / R2 (rebindable) |
 | Sand Step dash | Space (rebindable). Desert Reaper with *Sand Step* only | Left trigger LT / L2 (rebindable) |
 | Examine Insight discovery | E within 3 m of a revealed site (rebindable) | A / Cross (rebindable) |
-| Pause (Continue / Options / Restart / Title) | Esc | Menu / Options (Start); the prompt shows the button's icon |
+| Pause (Continue / Options / Progress / Restart / Title) | Esc | Menu / Options (Start); the prompt shows the button's icon |
 | Menus | Mouse, or arrows + Enter; Esc = Back | D-pad or left stick, A / Cross = confirm, B / Circle = back |
 
-Holding the aim stick never attacks on its own. Upgrade, oasis and mutation choices are mandatory (no Back); the Insight discovery card treats Back as **Leave**. Options and Controls are reachable from the title screen and from the pause menu.
+Holding the aim stick never attacks on its own. Upgrade, oasis and mutation choices are mandatory (no Back); the Insight discovery card treats Back as **Leave**. Options, Controls and Progress are reachable from the title screen and from the pause menu; Back closes only the screen on top, and a paused run stays paused.
 
 Input actions (`move_*`, `shoot`, `dash`, `interact`, `pause`, `aim_*`) are defined in [`project.godot`](project.godot) under *Project Settings → Input Map*. The first keyboard/mouse event and the first joypad event of a rebindable action are its defaults; further events (arrow keys, D-pad) are fixed fallbacks.
 
@@ -108,24 +109,25 @@ Preferences live in `user://input_settings.cfg` (versioned; every value is type-
 
 | Path | Contents |
 |---|---|
-| [`project.godot`](project.godot) | Engine settings, input map, translations, autoloads `RunSession`, `GameAudio`, `GameLocale` (language choice) and `GameInput` (input devices, bindings, prompts) |
+| [`project.godot`](project.godot) | Engine settings, input map, translations, autoloads `RunSession`, `GameAudio`, `GameLocale` (language choice), `GameInput` (input devices, bindings, prompts) and `GameProgress` (local meta progression) |
 | `localization/` | `en.po`, the English source catalog; future `<locale>.po` files go here |
 | [`export_presets.cfg`](export_presets.cfg) | Portable Windows Desktop export preset (see [Windows export](#windows-export)) |
-| `scenes/` | `run/` ([`arena.tscn`](scenes/run/arena.tscn), one run), `ui/menus/` (title, character select, pause, game over, upgrade, options), `ui/hud/`, `player/`, `enemies/` (base and variants), `combat/`, `areas/`, `debug/` |
-| `scripts/` | All GDScript, grouped by responsibility. `run/` (Arena, RunFlow, run models, encounter contract), one folder per feature controller (`combat/`, `cures/`, `upgrades/`, `oasis/`, `boss/`, `insight/`, `areas/`), `challenges/` (authored encounters), `definitions/` (Resource classes `*Definition`, `*Rules`), `ui/menus/`, `ui/hud/`, `input/`, `localization/`, `audio/`, `platform/` (storefront seam, scaffolding only), `debug/` and others |
-| `data/` | Tuning resources (`.tres`): `characters/`, `weapons/`, `upgrades/`, `enemies/`, `bosses/`, `hazards/`, `maps/`, `areas/`, `blessings/`, `run/` |
+| `scenes/` | `run/` ([`arena.tscn`](scenes/run/arena.tscn), one run), `ui/menus/` (title, character select, pause, game over, upgrade, options), `ui/progression/` (Progress screen), `ui/hud/`, `player/`, `enemies/` (base and variants), `combat/`, `areas/`, `debug/` |
+| `scripts/` | All GDScript, grouped by responsibility. `run/` (Arena, RunFlow, run models, encounter contract), one folder per feature controller (`combat/`, `cures/`, `upgrades/`, `oasis/`, `boss/`, `insight/`, `areas/`), `challenges/` (authored encounters), `definitions/` (Resource classes `*Definition`, `*Rules`), `progression/` (meta progression: `profiles/`, `achievements/`, `unlocks/`), `ui/menus/`, `ui/progression/`, `ui/hud/`, `input/`, `localization/`, `audio/`, `platform/` (storefront seam, offline only), `debug/` and others |
+| `data/` | Tuning resources (`.tres`): `characters/`, `weapons/`, `upgrades/`, `enemies/`, `bosses/`, `hazards/`, `maps/`, `areas/`, `blessings/`, `run/`, `progression/` (catalog, `achievements/`, `unlocks/`) |
 | `tests/` | Versioned test suites (never exported). See [`tests/README.md`](tests/README.md) |
-| `docs/` | Versioned: [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md), [`ENGINE_UPGRADE_DECISION.md`](docs/ENGINE_UPGRADE_DECISION.md). Other reports stay local |
+| `docs/` | Versioned: [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`META_PROGRESSION.md`](docs/META_PROGRESSION.md), [`STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md), [`ENGINE_UPGRADE_DECISION.md`](docs/ENGINE_UPGRADE_DECISION.md). Other reports stay local |
 | `assets/` | Tiles, shaders, UI crosshair |
 | `addons/AsepriteWizard/` | Third-party editor plugin (keep its LICENSE) |
 
-`scripts/progression/`, `data/progression/`, `scripts/ui/progression/` and `scenes/ui/progression/` are empty extension skeletons for future meta progression. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains each folder, who owns what in a run and how to add arenas, areas, encounters and modals.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains each folder, who owns what in a run and how to add arenas, areas, encounters and modals. [`docs/META_PROGRESSION.md`](docs/META_PROGRESSION.md) covers profiles, achievements and unlocks in depth.
 
 **Ownership and persistence rules**
 - Everything in `data/` is **shared and read-only at runtime**. Godot caches each `.tres` once, so never modify a loaded definition from code. Changing values in the Inspector is fine.
 - Per-run state lives in objects that the [`Arena`](scripts/run/arena.gd) and its feature controllers create fresh for each run: weapon ranks in `UpgradeState`, level, XP, cures and infection in `RunState`, plus several other models. Restart or going back to Title throws them all away. Area travel keeps the **same** Arena; the `AreaController` only swaps the visual scene inside `Areas/AreaRoot`.
 - The `RunSession` autoload holds the selected mode, character index and a one-shot debug-entry flag, in memory.
-- The game saves music/SFX preferences from Options to `user://audio_settings.cfg`, the language to `user://locale_settings.cfg` and controls to `user://input_settings.cfg`. These are three separate files, each written when its menu closes. There is no save game or meta progression; engine caches and logs are separate from player progress.
+- The game saves music/SFX preferences from Options to `user://audio_settings.cfg`, the language to `user://locale_settings.cfg` and controls to `user://input_settings.cfg`. These are three separate files, each written when its menu closes.
+- Meta progression (statistics, achievements, unlock records) lives in `user://profiles/local/profile.json`, owned by the `GameProgress` autoload. It is written only after progress was earned (batched, once per frame at most), never on startup and never for debug-fixture runs. It is separate from the three preference files. There is no save game of an in-progress run; engine caches and logs are separate from player progress.
 
 ## Add or edit a character
 
@@ -145,6 +147,7 @@ To edit an existing character, open its `.tres` in the FileSystem dock and chang
 4. On-screen order comes from `menu_order` (`get_menu_order()` currently returns `[0, 2, 1]`); ties retain catalog order.
 5. Give the character upgrades (see [Upgrades](#upgrades)). Cards are filtered by character `id`, not by weapon. A new character with no tagged cards only gets the shared *Dune Mastery* card.
 6. **Debug fixture:** its character dropdown uses the same catalog, card titles and `menu_order` automatically. Appending a character needs no extra debug-UI entry; dropdown positions remain separate from stable gameplay IDs.
+7. **Availability:** a character without an unlock rule is available to everyone. To lock it behind achievements, add an unlock rule (see [Add a character or starting-world unlock rule](#add-a-character-or-starting-world-unlock-rule)). Rules match the stable `id`, never the catalog index or the display name.
 
 The selection screen builds one card per catalog entry automatically. The portrait comes from the `portraits` array on the `CharacterSelect` root node in [`scenes/ui/menus/character_select.tscn`](scenes/ui/menus/character_select.tscn), indexed by catalog ID. If that slot is empty, it falls back to `CharacterDefinition.portrait`. If both are empty, the frame stays empty. No portraits are assigned yet, and putting an image in `assets/` does not make it appear on its own.
 
@@ -460,6 +463,153 @@ the existing boss voice groups and throttles. Music/SFX volumes, pause and
 upgrade ducking, area music restoration after the fight and result-music
 priority work as for the normal boss.
 
+## Meta progression
+
+**Playing.** Open **Progress** on the title screen or in the pause menu. The **Achievements** tab lists every achievement with its exact rule, `value / goal` progress and any achievement it still needs. The **Content** tab lists each character and starting world: available from the start, unlocked, or locked with its requirements. A short notice in the top-right corner announces a newly earned achievement; it never takes focus or pauses anything. Today every character and the Desert Dunes are available from the start, and nothing gives a permanent stat bonus.
+
+**What counts.** A run counts when it reaches its result screen (victory or defeat). Restart, Back to Title and quitting mid-run never add run statistics. Two verified milestones count at once and stay counted even if you then leave the run: clearing the cistern trial, and defeating the summoned Thirsting Saint (its real reward commit). Survival wins count only when the real rule is met (5:00 survived **and** the Dune Abomination slain); Endless has no victory. Runs started from the debug arena never count. Ordinary F5/F6 play in the editor does count.
+
+**Owner and files.** The [`GameProgress`](scripts/progression/progression_service.gd) autoload owns the profile in `user://profiles/local/profile.json` (versioned JSON with a backup copy and recovery). Gameplay only reports facts. [`docs/META_PROGRESSION.md`](docs/META_PROGRESSION.md) documents the schema, recovery cases, commit rules, leases and limits.
+
+| Shipped achievement | Rule |
+|---|---|
+| First Steps | Reach the result screen of any run, win or lose. Leaving through Restart or the title screen does not count. |
+| Dune Survivor | Win a Survive 5 Min run: survive 5:00 and slay the Dune Abomination. |
+| Abomination Slayer | Slay the Dune Abomination in any mode. The kill counts when that run reaches its result screen. |
+| Into the Depths | Clear all waves of the cistern trial in the Sunken Cistern. |
+| Mirror Breaker | Summon the Thirsting Saint at the Mirrored Oasis and defeat it. |
+| Seasoned Survivors | Win Survive 5 Min runs with 2 different characters. |
+| Full Roster | Win Survive 5 Min runs with 3 different characters (after Seasoned Survivors). |
+| Sand Sweeper | Defeat 1000 zombies in total. Kills count when their run reaches its result screen. |
+| Restless Dead | Reach the result screen of 10 runs, win or lose. |
+| Long Night | Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen. |
+
+### Add an achievement
+
+Achievements are data. A new achievement on an **existing metric** needs no code.
+
+1. **Pick a metric** from the supported list (`ProgressMetrics.KINDS` in [`scripts/progression/achievements/progress_metrics.gd`](scripts/progression/achievements/progress_metrics.gd)):
+
+   | Metric | Kind | Changes when |
+   |---|---|---|
+   | `runs_completed` | counter | a run reaches its result screen |
+   | `enemies_defeated` | counter | run end: that run's kills |
+   | `scheduled_bosses_defeated` | counter | run end: scheduled boss kills |
+   | `survival_victories` | counter | run end: a verified Survival win |
+   | `survival_victory_characters` | set of character ids | run end: verified Survival win |
+   | `completed_run_characters` | set of character ids | run end: any finished run |
+   | `endless_best_seconds` | best | run end: longest Endless run in whole seconds |
+   | `cistern_trials_cleared` | counter | immediately: verified trial clear |
+   | `optional_boss_victories` | counter | immediately: verified optional boss reward |
+   | `optional_bosses_defeated` | set of boss ids | immediately: same (`thirsting_saint`) |
+
+   A counter or best reaches `goal`. A set counts distinct entries, or, with a `subject`, counts 1 when that entry is present (then `goal` must be 1).
+2. **Create the resource** `data/progression/achievements/reaper_survivor.tres` (FileSystem dock: duplicate an existing achievement and edit it in the Inspector, or write it as text):
+
+   ```ini
+   [gd_resource type="Resource" script_class="AchievementDefinition" format=3]
+
+   [ext_resource type="Script" path="res://scripts/progression/achievements/achievement_definition.gd" id="1_achievement"]
+
+   [resource]
+   script = ExtResource("1_achievement")
+   id = &"reaper_survivor"
+   display_name = "Harvest Moon"
+   description = "Win a Survive 5 Min run as the Desert Reaper."
+   metric = &"survival_victory_characters"
+   subject = &"desert_reaper"
+   goal = 1
+   prerequisites = Array[StringName]([&"survival_victory"])
+   platform_api_name = "ACH_HARVEST_MOON"
+   ```
+
+   - `id`: a new stable lowercase id. It is the key in every player profile: never rename or reuse it once released. To retire an achievement, remove it from the catalog; profiles keep the old id untouched.
+   - `description`: state the **exact** rule the player must meet.
+   - `prerequisites`: optional achievement ids that must be earned first (no cycles).
+   - `platform_api_name`: optional UPPER_SNAKE_CASE name for a future storefront schema (for example a Steam API name). It is metadata only: no network call is made, and a published name must never be renamed. Leave it empty for local-only achievements.
+3. **Register it**: open [`data/progression/progression_catalog.tres`](data/progression/progression_catalog.tres) and append the file to the **Achievements** array (Inspector: add an element, drag the `.tres` in). In text form that is one `[ext_resource ...]` line plus one `ExtResource("...")` entry at the end of `achievements = Array[ExtResource("2_achievement")]([...])`. Array order is the display and evaluation order.
+4. **Translate**: add the `display_name` and `description` as `msgid`/`msgstr` pairs (no `msgctxt`, msgstr = msgid) to [`localization/en.po`](localization/en.po), and translations with the same `msgid` to `de.po` and `pl.po`. Keep any `{placeholder}` unchanged. The catalog coverage check fails if a data text is missing from `en.po`, and the language check fails if `de.po`/`pl.po` miss an entry.
+5. **Test** it in a suite (pure models, no files written):
+
+   ```gdscript
+   var catalog := load("res://data/progression/progression_catalog.tres") as ProgressionCatalog
+   check(catalog.validate([&"gunslinger", &"scattergunner", &"desert_reaper"]).is_empty(), "catalog is valid")
+   var profile := ProfileData.create(ProfileOwner.local_owner())
+   ProgressMetrics.apply_run_result(profile, {"character_id": &"desert_reaper", "mode": &"survival",
+   	"victory": true, "survival_requirement_met": true, "elapsed": 300.0, "kills": 90, "bosses_defeated": 1})
+   var grants := ProgressionRules.evaluate(profile, catalog)
+   check(grants.achievements.has(&"reaper_survivor"), "the new achievement is earned by its rule")
+   ```
+
+   Then run `tests/regression/progression_profiles.gd` (it validates the shipped catalog) and `tests/validation/presentation_validation.gd` (catalog coverage).
+6. **Check the UI**: F5, open **Progress**: the new row shows `Progress: 0 / 1` and its rule. Earn it in an ordinary run (the debug arena never counts); the notice appears once and the row turns to **Earned**. An existing profile that already meets the rule earns it quietly on the next start.
+
+**Automatic:** evaluation, idempotent grants across reloads, the Progress row, the notice, saving, debug-run exclusion and the optional platform mirror. **Needs code:** a brand-new metric (an entry in `ProgressMetrics.KINDS` plus how a fact changes it) or a brand-new fact. A new verified milestone is reported by its owner: a `RunEncounter` calls `commit_milestone(&"<id>")` right after its own once-only reward reservation (as `CisternChallenge` does), the id is added to `ProgressMetrics.MILESTONES`, and `ProgressMetrics.apply_milestone` maps it to a metric. Never report a milestone from a debug command, a failed or aborted outcome, or a status change.
+
+### Add a character or starting-world unlock rule
+
+Unlock rules lock **selectable content** behind achievements. They are enforced at the selection and run-start boundaries: Character Select disables the card, refuses Play and replaces a remembered locked choice; the Arena's start gate replaces a locked character or starting world before the run begins. Only the explicit debug fixture can bypass a lock, and that run then counts for nothing.
+
+**Lock a character** (the character must already exist; see [Add or edit a character](#add-or-edit-a-character)):
+
+1. Create `data/progression/unlocks/character_dust_ranger.tres`:
+
+   ```ini
+   [gd_resource type="Resource" script_class="UnlockDefinition" format=3]
+
+   [ext_resource type="Script" path="res://scripts/progression/unlocks/unlock_definition.gd" id="1_unlock"]
+
+   [resource]
+   script = ExtResource("1_unlock")
+   id = &"character.dust_ranger"
+   target_kind = 0
+   target_id = &"dust_ranger"
+   default_available = false
+   required_achievements = Array[StringName]([&"survival_victory"])
+   ```
+
+   - `target_kind`: `0` = CHARACTER (`target_id` is the `CharacterDefinition.id`), `1` = STARTING_MAP (`target_id` is a `MapDefinition.id`).
+   - `default_available = true` with no requirements means available from the start (the shipped rules in `data/progression/unlocks/` are like that). A locked rule needs at least one existing achievement; once all are earned, the unlock is recorded under `id` and never revoked.
+   - `id`: stable, `character.<id>` or `starting_map.<id>` by convention; never reuse it.
+2. **Register it**: append it to the **Unlocks** array of [`data/progression/progression_catalog.tres`](data/progression/progression_catalog.tres) (one rule per target).
+3. **Translations**: none needed. The Content row uses the character's own `display_name` and the requirement names come from the achievements.
+4. **Check the UI**: on a fresh profile the Character Select card is disabled and reads "Locked. Requires: Dune Survivor"; **Progress > Content** shows the same. After earning the requirement in an ordinary run, the card becomes selectable.
+
+**Lock a starting world.** A starting world is a map a run can **begin** in. Today the only one is the Desert Dunes (`data/maps/desert_dunes.tres`, `id = &"desert_dunes"`), the Arena's home map. The Sunken Cistern map (`id = &"sunken_cistern"`) is an area reached by quicksand during a run, not a starting world; never add it to `starting_maps` or lock it (the validator refuses that), or the Cistern route could break. `MapDefinition.id` is also different from `AreaDefinition.id` (`surface`, `cistern`).
+
+1. Give the new map a stable `id` in its `MapDefinition`, and append it to the **Starting Maps** array of the catalog.
+2. Add an `UnlockDefinition` with `target_kind = 1` and `target_id` = that map id, then register it as above.
+3. A run can start in it only through an arena whose `map` export is that `MapDefinition`. A starting-world selection screen does not exist yet; that is separate future work. The start gate already falls back to the first available starting world when a locked one is requested.
+
+**Test example** (test-only future content, never listed by the real menus):
+
+```gdscript
+var catalog := ProgressionCatalog.new()
+catalog.achievements = (load("res://data/progression/progression_catalog.tres") as ProgressionCatalog).achievements.duplicate()
+var rule := UnlockDefinition.new()
+rule.id = &"character.dust_ranger"
+rule.target_kind = UnlockDefinition.TargetKind.CHARACTER
+rule.target_id = &"dust_ranger"
+rule.default_available = false
+rule.required_achievements.append(&"survival_victory")
+var rules: Array[UnlockDefinition] = [rule]
+catalog.unlocks = rules
+var profile := ProfileData.create(ProfileOwner.local_owner())
+check(not UnlockPolicy.is_available(catalog, profile, UnlockDefinition.TargetKind.CHARACTER, &"dust_ranger"), "locked")
+ProgressMetrics.apply_run_result(profile, {"character_id": &"gunslinger", "mode": &"survival", "victory": true,
+	"survival_requirement_met": true, "elapsed": 300.0, "kills": 50, "bosses_defeated": 1})
+ProgressionRules.evaluate(profile, catalog)
+check(profile.has_unlock(&"character.dust_ranger"), "unlocked once by the real rule")
+```
+
+To exercise real scenes with a lock, hold a lease with a test catalog before creating any scene: `root.get_node("GameProgress").begin_debug_lease({"catalog": catalog})` (see `tests/regression/progression_wiring.gd`).
+
+**Automatic:** the card lock, Play refusal, safe fallback, run-start gate, Progress row and requirement text. **Needs real content:** the character itself (definition, catalog append, art) or the starting world (map, area wiring, a way to choose it).
+
+### Debug and tests
+
+Test suites and the debug arena hold `GameProgress.begin_debug_lease()`: a temporary in-memory profile replaces the real one until `end_debug_lease()`, and nothing reaches `user://profiles/`. Notices are off under a lease unless it passes `{"notifications": true}`. See [`tests/README.md`](tests/README.md).
+
 ## Debug arena
 
 **How to start it:**
@@ -485,6 +635,7 @@ priority work as for the normal boss.
 - Hovering the panel/top bar blocks firing and dashing. A focused panel control also blocks movement, so typing or keyboard navigation does not move the character. Click the game world to release GUI focus.
 - Clock jumps advance **only the run clocks**, in 0.1 s steps. They are not a full physics simulation, and they stop at boss warnings, menus and results.
 - Leaving the fixture restores the previous mode/character, time scale and audio levels. Audio, language and input settings are never saved while the fixture runs. Input and language changes made inside the fixture are reverted on exit, through the leases of `GameInput` and `GameLocale`. Inspect also shows the input device state and the locale.
+- Fixture runs never count for meta progression: every fixture run is tainted (no statistics, achievements, unlocks or platform requests), and the fixture additionally holds a `GameProgress` lease, so the real profile is untouched. A locked character chosen in the fixture is allowed there (debug bypass) for the same reason.
 - Mouse-only blocks (the panel and the top bar) do not block stick aim.
 - Release builds never construct it: the code checks `OS.is_debug_build()` at runtime. The committed Windows preset also excludes `scenes/debug/*` and `scripts/debug/*` (see [Windows export](#windows-export)).
 
@@ -501,13 +652,13 @@ All sound is **synthesized in code**. There are no audio files.
 
 ## Windows export
 
-[`export_presets.cfg`](export_presets.cfg) contains one portable **Windows Desktop** preset. It has no local paths, no signing identity and no secrets, so set the output path in the Export dialog. It exports all resources and always includes `localization/*.po`. It **excludes** `tests/*`, `docs/*`, `scenes/debug/*` and `scripts/debug/*`. Because of these exclusions, the `--debug-arena` route cannot work in an export made from this preset; run the debug arena from the editor (F6). Matching export templates for the exact engine version (4.7.2 here) must be installed in the editor. Opening the Export dialog may add default option keys; that is expected. The coordinator exported the resource pack and tested all three characters from it (19 checks). The standalone Windows EXE export was blocked by missing 4.7.2 templates; that export remains unverified. The preset does not claim Steam Deck compatibility.
+[`export_presets.cfg`](export_presets.cfg) contains one portable **Windows Desktop** preset. It has no local paths, no signing identity and no secrets, so set the output path in the Export dialog. It exports all resources (including the progression catalog, achievement and unlock resources under `data/progression/` and the Progress screen) and always includes `localization/*.po` and `localization/*.json`. It **excludes** `tests/*`, `docs/*`, `scenes/debug/*` and `scripts/debug/*`. Player profiles live in `user://` and are never part of an export. Because of these exclusions, the `--debug-arena` route cannot work in an export made from this preset; run the debug arena from the editor (F6). Matching export templates for the exact engine version (4.7.2 here) must be installed in the editor. Opening the Export dialog may add default option keys; that is expected. The coordinator exported the resource pack and tested all three characters from it (19 checks). The standalone Windows EXE export was blocked by missing 4.7.2 templates; that export remains unverified. The preset does not claim Steam Deck compatibility.
 
 Command line (after installing templates): `godot --headless --path . --export-release "Windows Desktop" <output.exe>`.
 
 ## Git and team practice
 
-- `.gitignore` excludes `.godot/` (the editor cache), `/android/`, `/tests/output/` and the local reports in `docs/`. Only `docs/ARCHITECTURE.md`, `docs/STEAM_INTEGRATION_PLAN.md` and `docs/ENGINE_UPGRADE_DECISION.md` are versioned.
+- `.gitignore` excludes `.godot/` (the editor cache), `/android/`, `/tests/output/` and the local reports in `docs/`. Only `docs/ARCHITECTURE.md`, `docs/META_PROGRESSION.md`, `docs/STEAM_INTEGRATION_PLAN.md` and `docs/ENGINE_UPGRADE_DECISION.md` are versioned. Never commit generated screenshots or profile fixtures (they stay in `tests/output/`).
 - **Do commit:** `.tscn`, `.tres`, `.gd` **with their `.gd.uid` files**, `.gdshader.uid`, `*.import` metadata (e.g. `icon.svg.import`, `*.png.import`), `localization/*.po` and `export_presets.cfg`. **Don't commit** `.godot/` or exported builds.
 - Move and rename files **inside the Godot FileSystem dock** so references and UIDs stay valid.
 - After tuning a resource, start a fresh run or reset the debug fixture; existing actors and cached weapon stats may still contain their previous snapshots.
@@ -520,8 +671,8 @@ Command line (after installing templates): `godot --headless --path . --export-r
 ## Current limitations
 
 - The Gunslinger has sprite art; the Desert Reaper and the Scattergunner still use capsule placeholders with code-built weapons (Scythe, box). Portrait frames are empty and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
-- There is no save game or meta progression. Only the volume, language and control settings persist. Folders for future progression are prepared but empty.
-- **Steam:** there is no Steamworks integration, AppID or SDK. `scripts/platform/` contains only a platform-neutral seam with an offline default; [`docs/STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md) is the researched plan and lists its prerequisites.
+- Meta progression is local and offline: one profile (`local`), achievements, unlock rules and the Progress screen. There is no in-progress run save or resume, no profile selector or reset button, and no starting-world selection screen (the Desert Dunes is the only starting world). Run statistics need the result screen. See the limits in [`docs/META_PROGRESSION.md`](docs/META_PROGRESSION.md).
+- **Steam:** there is no Steamworks integration, AppID or SDK. Local progression already works without it; `scripts/platform/` contains only a platform-neutral seam with an offline default, and achievement data carries optional API names for later. [`docs/STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md) is the researched plan for the adapter and lists its prerequisites.
 - **Controllers:** behaviour was validated with simulated input events only. No physical Xbox, PlayStation, Nintendo, Steam Deck or generic controller, no Steam Input configuration and no hotplug on real hardware have been tested. This is not a Steam Deck Verified claim. Automatic prompt detection has the limits described in [Controllers and input](#controllers-and-input). There is no Steam SDK integration; Steam action-origin glyphs are not read.
 - **Localization:** English, German and Polish ship; the two new translations await native proofreading. Other language rows are disabled TODO placeholders. The pseudo locale is a developer tool, not a language. Number formats are not localized. Font coverage for non-Latin scripts depends on the OS fallback or a replacement font.
 - **Export:** the coordinator exported the resource pack and passed a 19-check packaged smoke test. The final standalone Windows EXE is deliberately deferred until the user feedback, fixes and remaining assets are integrated; matching Godot 4.7.2 export templates will be required.

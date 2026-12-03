@@ -18,7 +18,7 @@
 
 All three were confirmed in the RC1 class reference; none has been tested here.
 
-1. **Typed, reusable ray queries.** `intersect_ray_into()` with a reusable `PhysicsIntersectRayResult3D` avoids a Dictionary per bullet sweep (`scripts/bullet.gd`). The result object keeps its previous contents on a miss, so code must branch on the returned bool. ([PR #113970](https://github.com/godotengine/godot/pull/113970), [class docs](https://docs.godotengine.org/en/latest/classes/class_physicsintersectrayresult3d.html))
+1. **Typed, reusable ray queries.** `intersect_ray_into()` with a reusable `PhysicsIntersectRayResult3D` avoids a Dictionary per bullet sweep (`scripts/combat/bullet.gd`). The result object keeps its previous contents on a miss, so code must branch on the returned bool. ([PR #113970](https://github.com/godotengine/godot/pull/113970), [class docs](https://docs.godotengine.org/en/latest/classes/class_physicsintersectrayresult3d.html))
 2. **Selective label fitting.** `Label`/`RichTextLabel` `resize_font_to_fit` with minimum/maximum font sizes, useful for a few tight labels with long German/Polish text (upgrade/oasis card descriptions, prompt-bar verbs, language rows). It does not apply to Button/CheckBox. Use a readable minimum size. ([PR #116791](https://github.com/godotengine/godot/pull/116791))
 3. **Optional cosmetic `Trail3D`.** Possible dash streaks or tracers. Cosmetic only (the Scythe's hit-truthful sector stays a mesh), still receiving fixes, cost per node unmeasured. ([PR #117107](https://github.com/godotengine/godot/pull/117107))
 
@@ -42,7 +42,7 @@ Run these in a **fresh copy of the committed project** (no `.godot/`), with a se
 
 1. **Build.** A published 4.8 stable build whose notes or source include #125986 and #126014. Exact standard (non-.NET) build with matching export templates.
 2. **Import.** A headless import shows no new errors. The diff contains only expected changes (`config/features`, preset defaults): no `gd_scene format=5` headers and no mass rewrites.
-3. **Behaviour.** `_validation` and `_coordinator_validation` report the same pass counts as on 4.7.2. Seeded bullet `hit_log` matches; boss rewards are not duplicated; frozen offers survive a locale switch.
+3. **Behaviour.** The versioned `tests/` suites report the same pass counts as on 4.7.2. Seeded bullet `hit_log` matches; boss rewards are not duplicated; frozen offers survive a locale switch.
 4. **Presentation.** Screenshot comparison on Forward+/Direct3D 12 and Compatibility at 1280x720 and 640x480 for en, de, pl and the pseudo locale; HUD anchors unchanged (4.8 changes `set_size()` with grow directions, see [#125793](https://github.com/godotengine/godot/issues/125793)).
 5. **Input.** Keyboard/mouse and controller switching, a second controller, disconnect pause and an unfocused window; real hardware where possible (Windows input handling changed in 4.8).
 6. **Performance.** Same machine, scene and seed: no p95 frame-time or physics-time regression above roughly 5 % (threshold for the team to confirm).

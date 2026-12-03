@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/areas/surface_area.gd" id="1_surface"]
-[ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/desert_ground.gd" id="2_ground"]
-[ext_resource type="PackedScene" uid="uid://76xaqckagxwv" path="res://scenes/desert_tile.tscn" id="3_tile"]
+[ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/areas/desert_ground.gd" id="2_ground"]
+[ext_resource type="PackedScene" uid="uid://76xaqckagxwv" path="res://scenes/areas/desert_tile.tscn" id="3_tile"]
 
 [node name="SurfaceArea" type="Node3D"]
 script = ExtResource("1_surface")

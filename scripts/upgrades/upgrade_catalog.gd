@@ -3,7 +3,7 @@ extends RefCounted
 # ---------------------------------------------------------------------------
 # UpgradeCatalog: the shared, read-only list of every UpgradeDefinition.
 #
-# Like scripts/character_catalog.gd this is a preloaded script, not an
+# Like scripts/characters/character_catalog.gd this is a preloaded script, not an
 # autoload or manager node: it only lists data. Never modify a returned
 # definition; owned ranks live in each Player's UpgradeState.
 #

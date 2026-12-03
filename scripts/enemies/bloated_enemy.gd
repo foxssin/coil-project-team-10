@@ -1,4 +1,4 @@
-extends "res://scripts/enemy.gd"
+extends "res://scripts/enemies/enemy.gd"
 
 # ---------------------------------------------------------------------------
 # Bloated Zombie: a slow, tough, visibly swollen chaser whose

@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="EnemyDefinition" format=3 uid="uid://dmigrfn22mjrq"]
 
-[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
-[ext_resource type="Script" uid="uid://c4aov0xwae6gt" path="res://scripts/data/hazard_definition.gd" id="2_hazard"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" uid="uid://c4aov0xwae6gt" path="res://scripts/definitions/hazard_definition.gd" id="2_hazard"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/bloated.tscn" id="3_scene"]
 
 [sub_resource type="Resource" id="Hazard_puddle"]

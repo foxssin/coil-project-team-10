@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="BossDefinition" format=3 uid="uid://cjd54hnc1a6hu"]
 
-[ext_resource type="Script" uid="uid://1w0ikfhh1lkf" path="res://scripts/data/boss_definition.gd" id="1_boss"]
-[ext_resource type="Script" uid="uid://kc7f85uj3d7n" path="res://scripts/data/boss_attack_pattern.gd" id="2_pattern"]
+[ext_resource type="Script" uid="uid://1w0ikfhh1lkf" path="res://scripts/definitions/boss_definition.gd" id="1_boss"]
+[ext_resource type="Script" uid="uid://kc7f85uj3d7n" path="res://scripts/definitions/boss_attack_pattern.gd" id="2_pattern"]
 [ext_resource type="Resource" path="res://data/enemies/thirsting_saint.tres" id="3_enemy"]
 [ext_resource type="Resource" path="res://data/hazards/saint_pool.tres" id="4_pool"]
 

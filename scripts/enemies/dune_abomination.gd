@@ -1,4 +1,4 @@
-extends "res://scripts/enemy.gd"
+extends "res://scripts/enemies/enemy.gd"
 
 # ---------------------------------------------------------------------------
 # THE DUNE ABOMINATION: the first boss. A huge, hunched, infected

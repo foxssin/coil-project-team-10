@@ -1,0 +1,45 @@
+[gd_scene format=3 uid="uid://dyhdwxg72lsaq"]
+
+[ext_resource type="Script" uid="uid://cka1kgi13rn4r" path="res://scripts/combat/bullet.gd" id="1"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xyj4r"]
+shading_mode = 0
+albedo_color = Color(0, 0.9607843, 1, 1)
+
+[sub_resource type="SphereMesh" id="Mesh"]
+material = SubResource("StandardMaterial3D_xyj4r")
+radius = 0.13
+height = 0.26
+
+[sub_resource type="Gradient" id="Gradient_3i75o"]
+colors = PackedColorArray(0, 0.9607843, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_u53tx"]
+gradient = SubResource("Gradient_3i75o")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_2hf7o"]
+scale_min = 0.29999998
+scale_max = 0.39999998
+color_ramp = SubResource("GradientTexture1D_u53tx")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_f6xo3"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+
+[sub_resource type="SphereMesh" id="SphereMesh_0n0dj"]
+material = SubResource("StandardMaterial3D_f6xo3")
+radius = 0.15
+height = 0.3
+
+[node name="Bullet" type="Node3D" unique_id=408294007]
+script = ExtResource("1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=2140906138]
+mesh = SubResource("Mesh")
+
+[node name="GPUParticles3D" type="GPUParticles3D" parent="." unique_id=1130429332]
+amount = 16
+lifetime = 0.15000000000000002
+process_material = SubResource("ParticleProcessMaterial_2hf7o")
+draw_pass_1 = SubResource("SphereMesh_0n0dj")

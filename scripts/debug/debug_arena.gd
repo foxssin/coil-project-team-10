@@ -1,6 +1,8 @@
 extends Node
 
-const CharacterCatalog := preload("res://scripts/character_catalog.gd")
+const CharacterCatalog := preload("res://scripts/characters/character_catalog.gd")
+const ARENA_SCENE := "res://scenes/run/arena.tscn"
+const TITLE_SCENE := "res://scenes/ui/menus/title_screen.tscn"
 
 # ---------------------------------------------------------------------------
 # Developer fixture owner (F6 on scenes/debug/debug_arena.tscn).
@@ -39,7 +41,7 @@ var fixture := {"character": 0, "mode": 0, "area": 0, "upgrade": 101, "loot": 20
 func _ready() -> void:
 	if not OS.is_debug_build():
 		# Release exports must never construct an arena or developer controls.
-		get_tree().change_scene_to_file.call_deferred("res://scenes/title_screen.tscn")
+		get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
 		return
 	_saved = {"mode": RunSession.selected_mode, "character": RunSession.selected_character,
 		"scale": Engine.time_scale, "music": GameAudio.music_volume, "sfx": GameAudio.sfx_volume}
@@ -58,8 +60,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	generation += 1
-	if is_instance_valid(arena):
-		arena.call("_kill_travel_tween")
+	_cancel_arena_fade()
 	if not _leased:
 		return
 	get_tree().paused = false
@@ -87,7 +88,7 @@ func reset_fixture() -> void:
 	arm_cursor = false
 	get_tree().paused = false
 	if is_instance_valid(arena):
-		arena.call("_kill_travel_tween")
+		_cancel_arena_fade()
 		remove_child(arena)
 		arena.queue_free()
 	GameAudio.stop_music(0.0)
@@ -98,7 +99,7 @@ func reset_fixture() -> void:
 	fixture.character = clampi(int(fixture.character), 0, CharacterCatalog.count() - 1)
 	RunSession.selected_character = fixture.character
 	RunSession.selected_mode = fixture.mode
-	var packed: PackedScene = load("res://scenes/arena.tscn")
+	var packed: PackedScene = load(ARENA_SCENE)
 	arena = packed.instantiate()
 	arena.process_mode = Node.PROCESS_MODE_PAUSABLE
 	arena.set("debug_fixture", true)
@@ -119,7 +120,7 @@ func reset_fixture() -> void:
 	_refresh_upgrades()
 	_refresh_enemies()
 	if int(fixture.area) == 1:
-		arena.call("debug_travel_now", true)
+		arena.travel.debug_travel_now(true)
 		for frame in range(600):
 			if token != generation or not is_inside_tree():
 				return
@@ -143,7 +144,14 @@ func _navigate(restart: bool) -> void:
 func exit_fixture() -> void:
 	# _exit_tree owns restoration even when a caller changes scene directly.
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://scenes/title_screen.tscn")
+	get_tree().change_scene_to_file(TITLE_SCENE)
+
+
+func _cancel_arena_fade() -> void:
+	# The arena also cancels its travel fade when it leaves the tree; doing it
+	# first keeps a Reset from racing a tween callback of the old arena.
+	if is_instance_valid(arena) and arena.get("travel") != null:
+		arena.travel.cancel_fade()
 
 
 func _command(command: StringName, value: Variant = null) -> void:
@@ -182,7 +190,7 @@ func jump_clock(seconds: float) -> void:
 			# Respect the spawn director's max_frame_delta, so its income is
 			# not discarded by the hitch guard during a manual clock jump.
 			var delta := minf(0.1, remaining)
-			arena.call("_process", delta)
+			arena.advance_frame(delta)
 			remaining -= delta
 			completed += delta
 			if remaining <= 0.00001:

@@ -15,10 +15,11 @@ extends Node3D
 #                             discovered quicksand, answers spatial questions
 #                             (bounds, arrival point, safe points) and gives
 #                             the HUD plain data
-#   Arena                     the run flow and every model: it decides when
-#                             a commit becomes a travel, clears transient
-#                             actors and retargets the long-lived systems
-#                             (see AREA TRAVEL in scripts/arena.gd)
+#   TravelController          the travel sequence: it decides when a commit
+#                             becomes a travel, clears transient actors and
+#                             performs the swap; the Arena then retargets
+#                             the long-lived systems
+#                             (see scripts/areas/travel_controller.gd)
 #
 # ARENA CONTRACT
 #   _ready()                     configure(player, fallback map, seed)
@@ -86,7 +87,7 @@ var _portal_style_key: String = ""
 
 
 func configure(player: Node3D, fallback_map: MapDefinition, seed_value: int = 0) -> void:
-	# Called once by Arena._ready(). seed_value 0 randomizes (arena convention).
+	# Called once by the Arena's _ready(). seed_value 0 randomizes (arena convention).
 	_player = player
 	_fallback_map = fallback_map
 	_definitions.clear()
@@ -246,14 +247,17 @@ func interrupt_channel() -> void:
 		portal.set_progress(0.0)
 
 
-func update_portal_visual(external_reason: StringName) -> void:
+func update_portal_visual(external_reason: StringName, sealed_caption: String = "") -> void:
 	# Phase of the ONE portal node for the current area (every PLAYING frame).
+	# `sealed_caption` is supplied by the run when an encounter seals this
+	# portal (for example the cistern trial's "RETURN - SEALED"); this node
+	# never knows which area or encounter that is.
 	if not is_instance_valid(portal) or model == null:
 		return
 	var id := get_current_id()
 	# Captions are English source messages; the portal's Label3D
 	# translates them automatically (and again on a language change).
-	portal.set_caption(LocText.mark("RETURN - SEALED") if id == &"cistern" and external_reason == &"challenge" else current.portal_label)
+	portal.set_caption(sealed_caption if not sealed_caption.is_empty() else current.portal_label)
 	if not model.has_portal(id):
 		portal.set_phase(PORTAL_SCRIPT.Phase.HIDDEN)
 		return

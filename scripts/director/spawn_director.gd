@@ -93,7 +93,7 @@ signal enemy_spawned(enemy: Node3D)
 
 # Shared default enemy scene. Variants with an EnemyDefinition.scene (Jackal,
 # Bloated) use their own scene, whose script extends enemy.gd.
-const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
+const ENEMY_SCENE := preload("res://scenes/enemies/enemy.tscn")
 # The rescue carrier is an ordinary Tank (same data, same AI) marked by
 # Enemy.configure_cure_carrier().
 const RESCUE_CARRIER_DEFINITION := preload("res://data/enemies/tank.tres")
@@ -110,7 +110,7 @@ const INTERIOR_RING_WIDTH := 16.0
 
 var model: SpawnBudget
 # Live-enemy hard cap. Set from the rules in configure(); validation may
-# lower it (Arena.max_enemies forwards here). Always clamped to 1..120.
+# lower it directly (arena.director.max_enemies). Always clamped to 1..120.
 var max_enemies: int = 80:
 	set(value):
 		max_enemies = clampi(value, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)

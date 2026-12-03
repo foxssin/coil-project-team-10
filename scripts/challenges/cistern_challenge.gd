@@ -1,14 +1,18 @@
-extends Node
+class_name CisternChallenge
+extends RunEncounter
 
 # ---------------------------------------------------------------------------
-# One optional cistern encounter PER RUN. This controller is owned by the live
-# Arena, not by an area visual: area swaps can never reset progress or rewards.
+# The optional cistern trial: one encounter PER RUN, authored as a child of
+# the arena scene's Encounters node and bound to its area by `area_id`
+# (&"cistern" in scenes/run/arena.tscn). It is owned by the live Arena, not by
+# an area visual: area swaps can never reset progress or rewards. All run
+# services come from the typed EncounterContext (no Arena field access).
 #
 # INTRO -> WAVE -> REST -> WAVE -> REST -> WAVE -> COMPLETE.
 # Return is sealed during INTRO/WAVE/REST, including the arrival fade. Invalid
 # authoring data takes the separate ABORTED exit: no trial reward, Return open.
-# Only Arena's PLAYING callback advances us. Pause, upgrades, result screens
-# and travel therefore freeze every countdown and spawn batch automatically.
+# Only Arena's PLAYING frame advances us. Pause, upgrades, result screens and
+# travel therefore freeze every countdown and spawn batch automatically.
 #
 # Each wave uses the real SpawnDirector/EnemyDefinition/kill/XP/hazard pipeline.
 # Ordinary scheduling is suspended while the encounter owns the space; rescue
@@ -35,6 +39,11 @@ const REST_SECONDS := 3.0
 # unbounded queue. These do not change the shipped 3 waves / 34 enemies.
 const MAX_WAVES := 12
 const MAX_WAVE_ENEMIES := 120
+const ENEMY_PATH := "res://data/enemies/%s.tres"
+# The travel block reason reported while the return is sealed.
+const BLOCK_REASON := &"challenge"
+# The reward cure lands this close to the player.
+const REWARD_DROP_RADIUS := 2.0
 const WAVES := [
 	[{"id": "walker", "count": 10}, {"id": "runner", "count": 4}],
 	[{"id": "runner", "count": 6}, {"id": "jackal", "count": 3}, {"id": "tank", "count": 2}],
@@ -53,7 +62,6 @@ var reward_pickup: WeakRef
 # shared default table. It also lets a fixture exercise invalid authoring data.
 var wave_plan: Array = WAVES.duplicate(true)
 var configuration_error := ""
-var _arena: Node3D
 var _pending: Array[Dictionary] = []
 var _live: Dictionary = {}
 var _saved_spawning := false
@@ -61,8 +69,13 @@ var _banner: Label
 var _complete_seconds := 6.0
 
 
-func configure(arena: Node3D) -> void:
-	_arena = arena
+func _init() -> void:
+	# The trial seals a return portal, so it must never default to "every
+	# area". The authored scene value (assigned after _init) still wins.
+	area_id = &"cistern"
+
+
+func _on_bound() -> void:
 	# A small objective at the top centre, never under Cures. It hides while
 	# boss UI is active and after the completion announcement has elapsed.
 	_banner = Label.new()
@@ -75,25 +88,34 @@ func configure(arena: Node3D) -> void:
 	_banner.offset_bottom = 90
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# The banner text is rendered (translated) by _refresh_banner
-	# every PLAYING frame, so a language change appears on the next frame.
+	# The banner text is rendered (translated) by _refresh_banner every
+	# PLAYING frame, so a language change appears on the next frame.
 	_banner.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_banner.add_theme_font_size_override("font_size", 18)
 	_banner.add_theme_color_override("font_color", Color(1.0, 0.8, 0.35))
 	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
 	_banner.add_theme_constant_override("outline_size", 5)
 	_banner.hide()
-	arena.get("hud").add_child(_banner)
-	var fade: Control = arena.get("hud").get("travel_fade")
-	arena.get("hud").move_child(_banner, fade.get_index())
+	var hud := context.hud
+	hud.add_child(_banner)
+	var fade: Control = hud.get("travel_fade")
+	if fade != null:
+		hud.move_child(_banner, fade.get_index())
 
 
-func on_area_entered() -> void:
-	if _arena.call("get_area_id") != &"cistern":
+func _exit_tree() -> void:
+	# The banner lives in the HUD, outside this node: free it with us so a
+	# freed encounter never leaves an orphan objective behind.
+	if is_instance_valid(_banner):
+		_banner.queue_free()
+
+
+func on_area_entered(_area: StringName) -> void:
+	if not is_in_bound_area():
 		_banner.hide()
 		return
 	if phase == Phase.IDLE:
-		_saved_spawning = bool(_arena.get("director").get("spawning_enabled"))
+		_saved_spawning = context.director.spawning_enabled
 		# Validate BEFORE sealing or starting a wave. A missing/renamed asset
 		# must not leave the player permanently trapped below the desert.
 		var problem := _validate_plan()
@@ -102,32 +124,52 @@ func on_area_entered() -> void:
 			return
 		phase = Phase.INTRO
 		remaining = INTRO_SECONDS
-		_arena.get("director").set("spawning_enabled", false)
+		context.director.spawning_enabled = false
 	_refresh_banner()
 
 
 func blocks_return() -> bool:
-	return _arena.call("get_area_id") == &"cistern" and phase not in [Phase.COMPLETE, Phase.ABORTED]
+	return is_in_bound_area() and phase not in [Phase.COMPLETE, Phase.ABORTED]
+
+
+func travel_block_reason() -> StringName:
+	return BLOCK_REASON if blocks_return() else &""
+
+
+func sealed_portal_caption() -> String:
+	return LocText.mark("RETURN - SEALED")
+
+
+func interaction_block_reason() -> String:
+	return LocText.mark("Finish the cistern trial first") if blocks_return() else ""
+
+
+func summon_block_reason() -> String:
+	return LocText.mark("Finish the cistern trial first.") if blocks_return() else ""
+
+
+func owns_spawning() -> bool:
+	return blocks_return()
 
 
 func allows_boss_advance() -> bool:
-	return phase != Phase.WAVE or _arena.get("bosses").call("is_event_active") or _arena.call("get_area_id") != &"cistern"
+	return phase != Phase.WAVE or bool(context.bosses.is_event_active()) or not is_in_bound_area()
 
 
 func advance(delta: float) -> void:
-	if not is_finite(delta) or delta <= 0.0 or int(_arena.get("flow_state")) != 0:
+	if not is_finite(delta) or delta <= 0.0 or not context.flow.is_playing():
 		return
-	if _arena.call("get_area_id") != &"cistern":
+	if not is_in_bound_area():
 		_banner.hide()
 		return
 	if phase == Phase.IDLE:
-		on_area_entered()
+		on_area_entered(context.current_area())
 	if phase in [Phase.COMPLETE, Phase.ABORTED]:
 		_complete_seconds = maxf(0.0, _complete_seconds - delta)
 		_refresh_banner()
 		return
-	_arena.get("director").set("spawning_enabled", false)
-	if _arena.get("bosses").call("is_event_active"):
+	context.director.spawning_enabled = false
+	if context.bosses.is_event_active():
 		_banner.hide()
 		return
 	if phase == Phase.INTRO or phase == Phase.REST:
@@ -167,9 +209,9 @@ func _start_wave() -> void:
 
 
 func _spawn_batch() -> void:
-	var director: Node = _arena.get("director")
-	var budget: SpawnBudget = director.get("model")
-	var elapsed: float = _arena.get("elapsed_time")
+	var director := context.director
+	var budget: SpawnBudget = director.model
+	var elapsed := context.elapsed()
 	for attempt in range(2):
 		if _pending.is_empty():
 			break
@@ -180,11 +222,11 @@ func _spawn_batch() -> void:
 		if not problem.is_empty():
 			_abort(problem)
 			return
-		var definition: EnemyDefinition = load("res://data/enemies/%s.tres" % recipe.id)
+		var definition: EnemyDefinition = load(ENEMY_PATH % recipe.id)
 		var elite: bool = recipe.elite
 		var health := budget.health_multiplier(elapsed) * (budget.rules.elite_health_multiplier if elite else 1.0)
 		var modifiers := {"health_multiplier": health, "elite": elite, "xp_reward": budget.xp_for(definition.xp_reward, elapsed, elite)}
-		var enemy: Node3D = director.call("spawn_definition", definition, modifiers)
+		var enemy: Node3D = director.spawn_definition(definition, modifiers)
 		if enemy == null:
 			break
 		_pending.pop_front()
@@ -193,8 +235,8 @@ func _spawn_batch() -> void:
 
 
 func _on_defeated(enemy: Node3D) -> void:
-	# Arena's production kill callback is connected first and owns XP/drops.
-	# We only remove the tracked wave ID; duplicate/foreign signals do nothing.
+	# Arena's kill pipeline is connected first and owns XP/drops. We only
+	# remove the tracked wave ID; duplicate/foreign signals do nothing.
 	var id := enemy.get_instance_id()
 	if phase == Phase.WAVE and _live.has(id):
 		_live.erase(id)
@@ -217,28 +259,28 @@ func _complete() -> void:
 	# Set terminal state BEFORE opening the paused upgrade modal, so a late
 	# callback, return trip or additional kill cannot duplicate the reward.
 	phase = Phase.COMPLETE
-	_arena.get("director").set("spawning_enabled", _saved_spawning)
+	context.director.spawning_enabled = _saved_spawning
 	if reward_claims != 0:
 		return
 	reward_claims = 1
 	# Clearing the encounter is the meaningful first-exit gate. Do not make
 	# a fast clear wait out an obsolete arrival cooldown after its reward.
 	# This happens once only; later ordinary trips retain their reuse timer.
-	_arena.get("areas").get("model").set("cooldown_remaining", 0.0)
-	_arena.get("areas").call("update_portal_visual", _arena.call("_portal_block_reason"))
-	var state: RunState = _arena.get("run_state")
-	reward_xp = state.grant_bonus_level()
-	var player: Node3D = _arena.get("player")
-	var point: Vector3 = _arena.get("areas").call("find_safe_point_near", player.global_position, 2.0)
-	var pickup: Node3D = _arena.call("_spawn_cure", point, false, true, CureEconomyModel.SOURCE_CHALLENGE)
+	context.areas.model.cooldown_remaining = 0.0
+	context.refresh_portal.call()
+	reward_xp = context.run_state.grant_bonus_level()
+	var point := context.areas.find_safe_point_near(context.player.global_position, REWARD_DROP_RADIUS)
+	var pickup := context.cures.spawn_cure(point, false, true, CureEconomyModel.SOURCE_CHALLENGE)
 	if pickup != null:
 		reward_pickup = weakref(pickup)
-	_arena.get("hud").call("show_toast", LocText.msg("Cistern cleared! Bonus level + Cure."))
-	_arena.call("_check_level_up")
+	context.hud.show_toast(LocText.msg("Cistern cleared! Bonus level + Cure."))
+	context.request_level_up.call()
 
 
 func _refresh_banner() -> void:
-	_banner.visible = _arena.call("get_area_id") == &"cistern" and not _arena.get("run_state").get("expired") and not _arena.get("bosses").call("is_event_active") and phase != Phase.IDLE and (phase not in [Phase.COMPLETE, Phase.ABORTED] or _complete_seconds > 0.0)
+	_banner.visible = is_in_bound_area() and not context.run_state.expired \
+		and not context.bosses.is_event_active() and phase != Phase.IDLE \
+		and (phase not in [Phase.COMPLETE, Phase.ABORTED] or _complete_seconds > 0.0)
 	match phase:
 		Phase.INTRO:
 			_banner.text = LocText.tr_format("CISTERN TRIAL - {waves} waves - Return sealed\nBegins in {seconds}s",
@@ -259,7 +301,7 @@ func snapshot() -> Dictionary:
 	return {"phase": phase, "wave": wave, "remaining": remaining,
 		"pending": _pending.size(), "alive": _live.size(), "defeated": defeated,
 		"replacements": replacements, "reward_claims": reward_claims, "reward_xp": reward_xp,
-		"configuration_error": configuration_error}
+		"configuration_error": configuration_error, "area_id": area_id}
 
 
 func _validate_plan() -> String:
@@ -298,13 +340,13 @@ func _enemy_problem(id: Variant) -> String:
 	var file := String(id)
 	if file.is_empty() or not file.is_valid_filename() or file.contains("."):
 		return "Invalid enemy filename ID: %s" % file
-	var path := "res://data/enemies/%s.tres" % file
+	var path := ENEMY_PATH % file
 	if not ResourceLoader.exists(path):
 		return "Missing enemy definition: %s" % path
 	var resource: Resource = load(path)
 	if not resource is EnemyDefinition:
 		return "Not an EnemyDefinition: %s" % path
-	var boss: BossDefinition = _arena.get("bosses").get("boss_definition")
+	var boss: BossDefinition = context.bosses.boss_definition
 	if (resource as EnemyDefinition).is_boss_definition(boss.enemy if boss != null else null):
 		return "Boss definition cannot be used as a trial enemy: %s" % path
 	return ""
@@ -327,23 +369,28 @@ func _abort(reason: String) -> void:
 			enemy.get_parent().remove_child(enemy)
 			enemy.queue_free()
 	_live.clear()
-	_arena.get("director").set("spawning_enabled", _saved_spawning)
-	_arena.get("areas").get("model").set("cooldown_remaining", 0.0)
-	_arena.get("areas").call("update_portal_visual", _arena.call("_portal_block_reason"))
+	context.director.spawning_enabled = _saved_spawning
+	context.areas.model.cooldown_remaining = 0.0
+	context.refresh_portal.call()
 	# configuration_error above stays English: it is developer data shown only
 	# in the debug inspector. The player-facing toast is translated.
-	_arena.get("hud").call("show_toast", LocText.msg("Cistern trial unavailable. Return unlocked."))
+	context.hud.show_toast(LocText.msg("Cistern trial unavailable. Return unlocked."))
 	_refresh_banner()
 
 
+func on_run_result() -> void:
+	if is_instance_valid(_banner):
+		_banner.hide()
+
+
 func hide_objective() -> void:
-	_banner.hide()
+	on_run_result()
 
 
 func debug_defeat_wave() -> bool:
 	# Developer-only convenience, with real deaths, XP, puddles and offers.
 	# It cannot mark the encounter complete or skip unopened/pending waves.
-	if _arena.get("debug_hooks") == null or phase != Phase.WAVE:
+	if not context.debug_enabled or phase != Phase.WAVE:
 		return false
 	for id in _live.keys():
 		var enemy: Node3D = (_live[id].node as WeakRef).get_ref()

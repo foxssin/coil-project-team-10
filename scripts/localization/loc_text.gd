@@ -38,7 +38,7 @@ extends RefCounted
 # LocText.mark("SLAM INCOMING - leave the marked circles") returns its
 # argument unchanged. It documents that a literal is a source message that
 # will be translated LATER (at display) and lets the catalog coverage scan in
-# _validation/ find it. Use tr()/tr_format() when translating immediately.
+# tests/validation/ find it. Use tr()/tr_format() when translating immediately.
 #
 # CONTEXTS
 # Short ambiguous ids use a gettext context (msgctxt). Button/key names use

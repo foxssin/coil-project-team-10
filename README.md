@@ -19,7 +19,7 @@ A **Bullet Heaven** (survivor-like) game made as a university team project in Go
 1. `git clone https://github.com/foxssin/coil-project-team-10.git`
 2. Install **Godot 4.7.x, the standard build (GDScript, not .NET)**. The project was tested locally with 4.7.2. Stay on 4.7.2 for now: Godot 4.8 is only a release candidate, and a switch happens later in one agreed commit after a separate evaluation (see `docs/ENGINE_UPGRADE_DECISION.md`, 3 Dec 2026, for the reasons and the go/no-go gates).
 3. In the Project Manager, choose **Import** and pick `project.godot`. The first import takes a while. Wait until the progress bar at the bottom finishes before running anything.
-4. Press **F5** to run the main scene, [`scenes/title_screen.tscn`](scenes/title_screen.tscn).
+4. Press **F5** to run the main scene, [`scenes/ui/menus/title_screen.tscn`](scenes/ui/menus/title_screen.tscn).
 
 Notes:
 - **Rendering:** the project uses the default Forward+ renderer (Direct3D 12 on Windows) and Jolt Physics, which is built into Godot. No extra install is needed. If your GPU has trouble, try starting with `--rendering-method gl_compatibility` on the command line. That has worked locally as a fallback and doesn't change the project. Don't commit a renderer change to `project.godot` without agreeing on it with the team.
@@ -47,7 +47,7 @@ Input actions (`move_*`, `shoot`, `dash`, `interact`, `pause`, `aim_*`) are defi
 
 ## Controllers and input
 
-**Owner:** the [`GameInput`](scripts/input/input_service.gd) autoload. It is narrowly scoped to input presentation and preferences: it owns no run state and no game flow. [`InputSettings`](scripts/input/input_settings.gd) holds the validated preferences, [`PromptCatalog`](scripts/input/prompt_catalog.gd) names and draws buttons per family, [`PromptGlyph`](scripts/ui/prompt_glyph.gd) and [`PromptBar`](scripts/ui/prompt_bar.gd) display them, and the [Controls menu](scripts/ui/controls_menu.gd) edits everything.
+**Owner:** the [`GameInput`](scripts/input/input_service.gd) autoload. It is narrowly scoped to input presentation and preferences: it owns no run state and no game flow. [`InputSettings`](scripts/input/input_settings.gd) holds the validated preferences, [`PromptCatalog`](scripts/input/prompt_catalog.gd) names and draws buttons per family, [`PromptGlyph`](scripts/ui/prompt_glyph.gd) and [`PromptBar`](scripts/ui/prompt_bar.gd) display them, and the [Controls menu](scripts/ui/menus/controls_menu.gd) edits everything.
 
 **Device mode (explicit state machine).** `KEYBOARD_MOUSE`, `CONTROLLER` and `CONTROLLER_LOST`. A controller button press, or a stick/trigger beyond half travel, selects the controller; a key press, a mouse click or a long mouse movement selects keyboard/mouse. Analog noise below the threshold never switches anything, so drifting sticks cannot make prompts flicker. A mouse movement within 0.6 s of controller input keeps controller prompts. This covers mixed use such as a Steam trackpad acting as a mouse.
 
@@ -111,21 +111,25 @@ Preferences live in `user://input_settings.cfg` (versioned; every value is type-
 | [`project.godot`](project.godot) | Engine settings, input map, translations, autoloads `RunSession`, `GameAudio`, `GameLocale` (language choice) and `GameInput` (input devices, bindings, prompts) |
 | `localization/` | `en.po`, the English source catalog; future `<locale>.po` files go here |
 | [`export_presets.cfg`](export_presets.cfg) | Portable Windows Desktop export preset (see [Windows export](#windows-export)) |
-| `scenes/` | Title, character select, [`arena.tscn`](scenes/arena.tscn) (one run), `areas/` visuals, `enemies/` variant scenes, `debug/` |
-| `scripts/` | All GDScript. `data/` holds the Resource classes (`*Definition`, `*Rules`). Logic lives in `upgrades/`, `director/`, `boss/`, `areas/`, `challenges/`, `audio/`, `debug/`, `input/` (GameInput, settings, prompt catalog), `localization/` (GameLocale, LocText), `ui/` (prompt glyphs, Controls menu, focus helper) and others |
+| `scenes/` | `run/` ([`arena.tscn`](scenes/run/arena.tscn), one run), `ui/menus/` (title, character select, pause, game over, upgrade, options), `ui/hud/`, `player/`, `enemies/` (base and variants), `combat/`, `areas/`, `debug/` |
+| `scripts/` | All GDScript, grouped by responsibility. `run/` (Arena, RunFlow, run models, encounter contract), one folder per feature controller (`combat/`, `cures/`, `upgrades/`, `oasis/`, `boss/`, `insight/`, `areas/`), `challenges/` (authored encounters), `definitions/` (Resource classes `*Definition`, `*Rules`), `ui/menus/`, `ui/hud/`, `input/`, `localization/`, `audio/`, `platform/` (storefront seam, scaffolding only), `debug/` and others |
 | `data/` | Tuning resources (`.tres`): `characters/`, `weapons/`, `upgrades/`, `enemies/`, `bosses/`, `hazards/`, `maps/`, `areas/`, `blessings/`, `run/` |
+| `tests/` | Versioned test suites (never exported). See [`tests/README.md`](tests/README.md) |
+| `docs/` | Versioned: [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md), [`ENGINE_UPGRADE_DECISION.md`](docs/ENGINE_UPGRADE_DECISION.md). Other reports stay local |
 | `assets/` | Tiles, shaders, UI crosshair |
 | `addons/AsepriteWizard/` | Third-party editor plugin (keep its LICENSE) |
 
+`scripts/progression/`, `data/progression/`, `scripts/ui/progression/` and `scenes/ui/progression/` are empty extension skeletons for future meta progression. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains each folder, who owns what in a run and how to add arenas, areas, encounters and modals.
+
 **Ownership and persistence rules**
 - Everything in `data/` is **shared and read-only at runtime**. Godot caches each `.tres` once, so never modify a loaded definition from code. Changing values in the Inspector is fine.
-- Per-run state lives in objects that the [`Arena`](scripts/arena.gd) creates fresh for each run: weapon ranks in `UpgradeState`, level, XP, cures and infection in `RunState`, plus several other models. Restart or going back to Title throws them all away. Area travel keeps the **same** Arena; the `AreaController` only swaps the visual scene inside `Areas/AreaRoot`.
+- Per-run state lives in objects that the [`Arena`](scripts/run/arena.gd) and its feature controllers create fresh for each run: weapon ranks in `UpgradeState`, level, XP, cures and infection in `RunState`, plus several other models. Restart or going back to Title throws them all away. Area travel keeps the **same** Arena; the `AreaController` only swaps the visual scene inside `Areas/AreaRoot`.
 - The `RunSession` autoload holds the selected mode, character index and a one-shot debug-entry flag, in memory.
 - The game saves music/SFX preferences from Options to `user://audio_settings.cfg`, the language to `user://locale_settings.cfg` and controls to `user://input_settings.cfg`. These are three separate files, each written when its menu closes. There is no save game or meta progression; engine caches and logs are separate from player progress.
 
 ## Add or edit a character
 
-Characters: [`data/characters/*.tres`](data/characters) ([`CharacterDefinition`](scripts/data/character_definition.gd)), listed in [`scripts/character_catalog.gd`](scripts/character_catalog.gd).
+Characters: [`data/characters/*.tres`](data/characters) ([`CharacterDefinition`](scripts/definitions/character_definition.gd)), listed in [`scripts/characters/character_catalog.gd`](scripts/characters/character_catalog.gd).
 
 To edit an existing character, open its `.tres` in the FileSystem dock and change its Inspector fields. To add one:
 
@@ -142,11 +146,11 @@ To edit an existing character, open its `.tres` in the FileSystem dock and chang
 5. Give the character upgrades (see [Upgrades](#upgrades)). Cards are filtered by character `id`, not by weapon. A new character with no tagged cards only gets the shared *Dune Mastery* card.
 6. **Debug fixture:** its character dropdown uses the same catalog, card titles and `menu_order` automatically. Appending a character needs no extra debug-UI entry; dropdown positions remain separate from stable gameplay IDs.
 
-The selection screen builds one card per catalog entry automatically. The portrait comes from the `portraits` array on the `CharacterSelect` root node in [`scenes/character_select.tscn`](scenes/character_select.tscn), indexed by catalog ID. If that slot is empty, it falls back to `CharacterDefinition.portrait`. If both are empty, the frame stays empty. No portraits are assigned yet, and putting an image in `assets/` does not make it appear on its own.
+The selection screen builds one card per catalog entry automatically. The portrait comes from the `portraits` array on the `CharacterSelect` root node in [`scenes/ui/menus/character_select.tscn`](scenes/ui/menus/character_select.tscn), indexed by catalog ID. If that slot is empty, it falls back to `CharacterDefinition.portrait`. If both are empty, the frame stays empty. No portraits are assigned yet, and putting an image in `assets/` does not make it appear on its own.
 
 ## Weapons and abilities
 
-Weapons: [`data/weapons/*.tres`](data/weapons) ([`WeaponDefinition`](scripts/data/weapon_definition.gd)). **Numeric variants need no code.** Duplicate `pistol.tres`, `shotgun.tres` or `saber.tres`, change the values, and point a character's `weapon` at the new file.
+Weapons: [`data/weapons/*.tres`](data/weapons) ([`WeaponDefinition`](scripts/definitions/weapon_definition.gd)). **Numeric variants need no code.** Duplicate `pistol.tres`, `shotgun.tres` or `saber.tres`, change the values, and point a character's `weapon` at the new file.
 
 **The Desert Reaper's Scythe.** It replaces the old saber placeholder and keeps the stable character ID `desert_reaper`, catalog index 1, the melee pipeline and all eight Reaper upgrades plus Dune Mastery. The file keeps its historical path **`data/weapons/saber.tres`**, so no scene, catalog or save reference changes; only its content is the Scythe. Tuning (small, deliberate): reach **2.8 → 3.0 m**, cap **4.4 → 4.6 m** so all five *Long Reach* ranks stay effective (max 4.5 m). Arc 120° (*Wide Sweep* to 195°), interval 0.65 s, damage 2, bleed, Whirlwind and Sand Step are unchanged. The Reaper stays the slow close-range sweeper next to the precise Gunslinger and the bursty Scattergunner. The model is built in code (`model_kind = SCYTHE`: wooden shaft, metal collar, curved blade). Its swing rotates from +arc/2 to −arc/2 around the hands in `swing_seconds` (0.18 s). The ground sector, with a bright rim at the reach, shows exactly the reach and arc of the one hit test ([`MeleeArc`](scripts/upgrades/melee_arc.gd)). Wide bosses still add their surface bonus: Dune Abomination +0.65 m, Thirsting Saint +0.45 m. The swing plays the new `scythe_swing` sound; `saber_swing` remains in the SoundBank for compatibility.
 
@@ -157,14 +161,14 @@ Weapons: [`data/weapons/*.tres`](data/weapons) ([`WeaponDefinition`](scripts/dat
 
 A **genuinely new attack behavior**, such as a ground nova or a beam, needs code. You would need to:
 - add an enum value to `WeaponDefinition.AttackStyle`;
-- add a branch in `Player._perform_attack()` ([`scripts/player.gd`](scripts/player.gd)) that emits a request signal, as `shot_requested` and `melee_requested` do;
-- connect and resolve it in `arena.gd`, as `_spawn_bullet` and `_perform_melee` do.
+- add a branch in `Player._perform_attack()` ([`scripts/player/player.gd`](scripts/player/player.gd)) that emits a request signal, as `shot_requested` and `melee_requested` do;
+- connect and resolve it in [`CombatController`](scripts/combat/combat_controller.gd), as `spawn_bullet` and `perform_melee` do.
 
 Also extend `WeaponStats._apply_modifiers()`: it currently treats every non-`PROJECTILE` style as melee. If the new behavior needs new numbers, add them to `AttackPayload`. Arbitrary new skills can't be added through data alone.
 
 ## Upgrades
 
-Upgrades: [`data/upgrades/*.tres`](data/upgrades) ([`UpgradeDefinition`](scripts/data/upgrade_definition.gd)), listed in [`scripts/upgrades/upgrade_catalog.gd`](scripts/upgrades/upgrade_catalog.gd).
+Upgrades: [`data/upgrades/*.tres`](data/upgrades) ([`UpgradeDefinition`](scripts/definitions/upgrade_definition.gd)), listed in [`scripts/upgrades/upgrade_catalog.gd`](scripts/upgrades/upgrade_catalog.gd).
 
 Edit an existing card's `.tres` to tune it; keep its stable `id`. To add a card:
 
@@ -184,7 +188,7 @@ Example for the `dust_ranger` character above, Quickdraw-style:
 ```ini
 [gd_resource type="Resource" script_class="UpgradeDefinition" format=3]
 
-[ext_resource type="Script" path="res://scripts/data/upgrade_definition.gd" id="1_upgrade"]
+[ext_resource type="Script" path="res://scripts/definitions/upgrade_definition.gd" id="1_upgrade"]
 
 [resource]
 script = ExtResource("1_upgrade")
@@ -220,18 +224,18 @@ Valid stat keys are the entries of `WeaponStats.STAT_RULES`. Each key also has a
 - a field and a line in `_apply_modifiers()`, plus a `DISPLAY` entry, all in `weapon_stats.gd`;
 - if it belongs to an attack snapshot, a field and a copy in `AttackPayload.from_stats()`. Utility values used directly by Player do not need an attack-payload field.
 
-It also needs a **consumer** in Player, Arena, bullet or enemy code that actually uses the value. Only naming a property does nothing.
+It also needs a **consumer** in Player, a run controller, bullet or enemy code that actually uses the value. Only naming a property does nothing.
 
 ## Enemies
 
-Enemies: [`data/enemies/*.tres`](data/enemies) ([`EnemyDefinition`](scripts/data/enemy_definition.gd)). Duplicate the `.tres` (e.g. `walker.tres`), not the scene.
+Enemies: [`data/enemies/*.tres`](data/enemies) ([`EnemyDefinition`](scripts/definitions/enemy_definition.gd)). Duplicate the `.tres` (e.g. `walker.tres`), not the scene.
 
 For an existing enemy, edit that resource's Inspector fields. To introduce a new variant:
 
 1. Give it a unique `id` and set the stats: `movement_speed`, `max_health`, `radius`, `height`, `color`. Keep `height` above about 1.0, because bullets fly at Y = 0.9.
 2. Set the rewards: `xp_reward`, and `cure_drop_chance` (default 0, so no drops).
 3. Set the director fields: `spawn_cost` and `max_alive` (0 = only the global cap). Leave `is_boss` false for ordinary enemies; set it true for boss assets, which require BossDirector setup. Add sound IDs if you want sounds.
-4. Add it to the spawn stages ([`EnemySpawnStage`](scripts/data/enemy_spawn_stage.gd)) of **both** maps. Each map is edited separately:
+4. Add it to the spawn stages ([`EnemySpawnStage`](scripts/definitions/enemy_spawn_stage.gd)) of **both** maps. Each map is edited separately:
    - [`data/maps/desert_dunes.tres`](data/maps/desert_dunes.tres): the surface, through the `map` export on the Arena node.
    - [`data/maps/sunken_cistern.tres`](data/maps/sunken_cistern.tres): through [`data/areas/cistern.tres`](data/areas/cistern.tres).
 5. In each stage, `enemies` and `weights` are parallel arrays. A missing weight counts as 1.0.
@@ -240,24 +244,24 @@ For an existing enemy, edit that resource's Inspector fields. To introduce a new
 
 The debug arena's manual spawn list scans `data/enemies/` automatically, so you can test a new file right away. The regular director schedule requires a map-stage reference; scripted boss, rescue and trial spawns use their own configuration.
 
-**Special behavior.** Make an inherited scene of `scenes/enemy.tscn`, as in [`scenes/enemies/jackal.tscn`](scenes/enemies/jackal.tscn), whose root script `extends "res://scripts/enemy.gd"`. Override the hooks:
+**Special behavior.** Make an inherited scene of `scenes/enemies/enemy.tscn`, as in [`scenes/enemies/jackal.tscn`](scenes/enemies/jackal.tscn), whose root script `extends "res://scripts/enemies/enemy.gd"`. Override the hooks:
 - `_behavior_velocity`, `_after_move`, `_build_body_visual`, `_base_glow`, `_on_death`, `_is_despawn_exempt`, `get_hit_radius_bonus`.
 
 Then assign the scene to `EnemyDefinition.scene`.
 - Only a real death emits `defeated`, which grants XP and drops and spawns `death_hazard`. Distance cleanup frees the enemy silently.
-- Reusable modules: `death_hazard` ([`HazardDefinition`](scripts/data/hazard_definition.gd)) works for any enemy. `charge_attack` is only read by [`jackal_enemy.gd`](scripts/enemies/jackal_enemy.gd).
+- Reusable modules: `death_hazard` ([`HazardDefinition`](scripts/definitions/hazard_definition.gd)) works for any enemy. `charge_attack` is only read by [`jackal_enemy.gd`](scripts/enemies/jackal_enemy.gd).
 
-**Cistern trial waves** are hard-coded in `WAVES` in [`scripts/challenges/cistern_challenge.gd`](scripts/challenges/cistern_challenge.gd). Each recipe `id` is the **file name** under `data/enemies/`. The waves don't read map stages, so edit them separately.
+**Cistern trial waves** are hard-coded in `WAVES` in [`scripts/challenges/cistern_challenge.gd`](scripts/challenges/cistern_challenge.gd). The trial is an authored `RunEncounter`: the `Encounters/CisternTrial` node in [`scenes/run/arena.tscn`](scenes/run/arena.tscn), with `area_id = cistern`. The Arena itself has no cistern code (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)). Each recipe `id` is the **file name** under `data/enemies/`. The waves don't read map stages, so edit them separately.
 
 Keep recipe filenames valid when renaming enemy assets. The trial validates the entire plan on arrival and rechecks upcoming enemies. Missing/wrong-type files, boss recipes or invalid counts abort the trial without its reward, restore ordinary arrivals and unlock Return. Partial wave cleanup grants no kill XP. Details appear as `configuration_error` in the debug snapshot. Fix the data and start/reset a fresh run to retry; an aborted trial stays aborted for the current run. During a valid trial, normal arrivals are suspended until completion, so changing a map stage does not change its waves.
 
 Bosses must go through BossDirector. Both the debug list and direct spawn commands use `EnemyDefinition.is_boss`; the active `BossDefinition.enemy` also protects legacy untagged boss data. Filenames no longer decide enemy roles.
 
 **Boss.** The boss is configured in several places:
-- [`data/bosses/dune_abomination.tres`](data/bosses/dune_abomination.tres) ([`BossDefinition`](scripts/data/boss_definition.gd)) holds the movement settings, stage scaling, music and `patterns`.
-- The patterns are [`BossAttackPattern`](scripts/data/boss_attack_pattern.gd) entries with kinds CHARGE and SLAM. A new kind needs a branch in [`scripts/enemies/dune_abomination.gd`](scripts/enemies/dune_abomination.gd).
+- [`data/bosses/dune_abomination.tres`](data/bosses/dune_abomination.tres) ([`BossDefinition`](scripts/definitions/boss_definition.gd)) holds the movement settings, stage scaling, music and `patterns`.
+- The patterns are [`BossAttackPattern`](scripts/definitions/boss_attack_pattern.gd) entries with kinds CHARGE and SLAM. A new kind needs a branch in [`scripts/enemies/dune_abomination.gd`](scripts/enemies/dune_abomination.gd).
 - The boss references its own `EnemyDefinition`, [`data/enemies/dune_abomination.tres`](data/enemies/dune_abomination.tres), with `is_boss = true`.
-- The schedule is in [`data/run/standard_boss_rules.tres`](data/run/standard_boss_rules.tres) ([`BossEventRules`](scripts/data/boss_event_rules.gd)).
+- The schedule is in [`data/run/standard_boss_rules.tres`](data/run/standard_boss_rules.tres) ([`BossEventRules`](scripts/definitions/boss_event_rules.gd)).
 - The BossDirector node in `arena.tscn` has a single `boss_definition`.
 
 ## Mutations and Human identity
@@ -282,7 +286,7 @@ Pending XP choices follow the mutation choice without a gameplay frame between
 menus. Existing pause, audio ducking, Survival victory and result priority apply.
 
 Edit [`data/mutations/`](data/mutations/) resources using
-[`MutationDefinition`](scripts/data/mutation_definition.gd). Register additional
+[`MutationDefinition`](scripts/definitions/mutation_definition.gd). Register additional
 definitions in `MutationState.DEFINITIONS`; the current menu has four slots for
 the three mutations plus Human, so extend its layout if adding another choice.
 [`MutationState`](scripts/run/mutation_state.gd) owns the stable decision;
@@ -329,7 +333,7 @@ map-wide arrows or vision-obscuring screen effects. Early visuals are code-built
 placeholders intended for later art replacement.
 
 **Content data:** [`data/insight/`](data/insight/) contains the three
-[`InsightDiscoveryDefinition`](scripts/data/insight_discovery_definition.gd)
+[`InsightDiscoveryDefinition`](scripts/definitions/insight_discovery_definition.gd)
 resources. Edit tier, area availability, global/per-area claim scope, flavor
 text and reward kind there. Append new definitions to
 `InsightDiscoveryField.DEFINITIONS`; use new stable IDs and keep IDs unchanged
@@ -342,7 +346,10 @@ Unknown gates fail closed. `try_discover()` only records an ID; future callers
 must award nothing when it returns false, including when the ledger is full.
 [`InsightDiscoveryModel`](scripts/insight/insight_discovery_model.gd) validates
 frozen offer tokens, proximity, area, rank, identity, terminal state and ledger
-capacity before granting a reward. Arena owns flow, pause and audio.
+capacity before granting a reward.
+[`DiscoveryController`](scripts/insight/discovery_controller.gd) owns the
+discovery modal, Interact input and the menu; the Arena owns the run flow,
+pause and audio entry effects.
 [`InsightDiscoveryField`](scripts/insight/insight_discovery_field.gd) owns current
 visuals and remembered positions. It does not own reward claims.
 
@@ -494,26 +501,27 @@ All sound is **synthesized in code**. There are no audio files.
 
 ## Windows export
 
-[`export_presets.cfg`](export_presets.cfg) contains one portable **Windows Desktop** preset. It has no local paths, no signing identity and no secrets, so set the output path in the Export dialog. It exports all resources and always includes `localization/*.po`. It **excludes** `_validation/*`, `_coordinator_validation/*` (temporary test harnesses), `docs/*`, `scenes/debug/*` and `scripts/debug/*`. Because of these exclusions, the `--debug-arena` route cannot work in an export made from this preset; run the debug arena from the editor (F6). Matching export templates for the exact engine version (4.7.2 here) must be installed in the editor. Opening the Export dialog may add default option keys; that is expected. The coordinator exported the resource pack and tested all three characters from it (19 checks). The standalone Windows EXE export was blocked by missing 4.7.2 templates; that export remains unverified. The preset does not claim Steam Deck compatibility.
+[`export_presets.cfg`](export_presets.cfg) contains one portable **Windows Desktop** preset. It has no local paths, no signing identity and no secrets, so set the output path in the Export dialog. It exports all resources and always includes `localization/*.po`. It **excludes** `tests/*`, `tools/*`, `docs/*`, `scenes/debug/*` and `scripts/debug/*`. It also still excludes the legacy `_validation/*` and `_coordinator_validation/*` harness folders until those are removed. Because of these exclusions, the `--debug-arena` route cannot work in an export made from this preset; run the debug arena from the editor (F6). Matching export templates for the exact engine version (4.7.2 here) must be installed in the editor. Opening the Export dialog may add default option keys; that is expected. The coordinator exported the resource pack and tested all three characters from it (19 checks). The standalone Windows EXE export was blocked by missing 4.7.2 templates; that export remains unverified. The preset does not claim Steam Deck compatibility.
 
 Command line (after installing templates): `godot --headless --path . --export-release "Windows Desktop" <output.exe>`.
 
 ## Git and team practice
 
-- `.gitignore` excludes `.godot/` (the editor cache), `/android/` and `/docs/`. Local docs aren't part of a clean clone.
+- `.gitignore` excludes `.godot/` (the editor cache), `/android/`, `/tests/output/` and the local reports in `docs/`. Only `docs/ARCHITECTURE.md`, `docs/STEAM_INTEGRATION_PLAN.md` and `docs/ENGINE_UPGRADE_DECISION.md` are versioned.
 - **Do commit:** `.tscn`, `.tres`, `.gd` **with their `.gd.uid` files**, `.gdshader.uid`, `*.import` metadata (e.g. `icon.svg.import`, `*.png.import`), `localization/*.po` and `export_presets.cfg`. **Don't commit** `.godot/` or exported builds.
 - Move and rename files **inside the Godot FileSystem dock** so references and UIDs stay valid.
 - After tuning a resource, start a fresh run or reset the debug fixture; existing actors and cached weapon stats may still contain their previous snapshots.
 - Line endings are normalized to LF by `.gitattributes`.
 - Keep commits small, with Conventional Commit messages and code comments in English. For example: `feat(enemies): add sand wraith`, `fix(upgrades): correct long_reach ranks`, `docs: update README`.
-- There is **no automated test suite or CI** in this repo. As a quick import/parse smoke check, run `godot --headless --path . --editor --import --quit` and inspect the errors. This is not exhaustive runtime validation, especially for dynamically loaded scenes/scripts. Then do the manual F6 smoke test above.
+- **Tests:** headless and visual suites live in [`tests/`](tests/README.md); there is no CI yet. Import first (`godot --headless --path . --editor --import --quit`), then run, for example, `godot --headless --path . --audio-driver Dummy --script res://tests/regression/core_regression.gd`. Every entry point, its expected summary line and the strict-warning procedure are listed in [`tests/README.md`](tests/README.md). Then do the manual F6 smoke test above.
 - Presentation smoke tests: run with `-- --pseudo-locale` to find untranslated or clipped text. Try the game at 640×480, with a controller (connect, disconnect mid-run, a second controller) and with keyboard/mouse.
 - New player-facing text must be in `localization/en.po`. When English text changes, change the msgid in the code/resource **and** in every catalog; existing translations of the old text no longer match until updated.
 
 ## Current limitations
 
 - The Gunslinger has sprite art; the Desert Reaper and the Scattergunner still use capsule placeholders with code-built weapons (Scythe, box). Portrait frames are empty and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
-- There is no save game or meta progression. Only the volume, language and control settings persist.
+- There is no save game or meta progression. Only the volume, language and control settings persist. Folders for future progression are prepared but empty.
+- **Steam:** there is no Steamworks integration, AppID or SDK. `scripts/platform/` contains only a platform-neutral seam with an offline default; [`docs/STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md) is the researched plan and lists its prerequisites.
 - **Controllers:** behaviour was validated with simulated input events only. No physical Xbox, PlayStation, Nintendo, Steam Deck or generic controller, no Steam Input configuration and no hotplug on real hardware have been tested. This is not a Steam Deck Verified claim. Automatic prompt detection has the limits described in [Controllers and input](#controllers-and-input). There is no Steam SDK integration; Steam action-origin glyphs are not read.
 - **Localization:** English, German and Polish ship; the two new translations await native proofreading. Other language rows are disabled TODO placeholders. The pseudo locale is a developer tool, not a language. Number formats are not localized. Font coverage for non-Latin scripts depends on the OS fallback or a replacement font.
 - **Export:** the coordinator exported the resource pack and passed a 19-check packaged smoke test. The final standalone Windows EXE is deliberately deferred until the user feedback, fixes and remaining assets are integrated; matching Godot 4.7.2 export templates will be required.

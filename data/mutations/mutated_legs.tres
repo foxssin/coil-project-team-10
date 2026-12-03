@@ -1,5 +1,5 @@
 [gd_resource type="Resource" script_class="MutationDefinition" format=3]
-[ext_resource type="Script" path="res://scripts/data/mutation_definition.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/definitions/mutation_definition.gd" id="1"]
 [resource]
 script = ExtResource("1")
 id = &"mutated_legs"

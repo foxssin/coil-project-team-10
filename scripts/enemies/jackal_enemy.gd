@@ -1,4 +1,4 @@
-extends "res://scripts/enemy.gd"
+extends "res://scripts/enemies/enemy.gd"
 
 # ---------------------------------------------------------------------------
 # Infected Jackal: circles the player, TELEGRAPHS a committed

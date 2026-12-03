@@ -1,5 +1,11 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+# Local handoff reports, history and evidence stay out of version control.
+# Active architecture, research and testing docs are listed explicitly.
 /docs/*
 !/docs/ENGINE_UPGRADE_DECISION.md
+!/docs/ARCHITECTURE.md
+!/docs/STEAM_INTEGRATION_PLAN.md
+# Generated test output (screenshots, temporary settings fixtures).
+/tests/output/

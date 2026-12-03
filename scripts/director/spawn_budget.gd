@@ -42,7 +42,7 @@ extends RefCounted
 # when chances change. Seed 0 randomizes (same convention as Arena seeds).
 #
 # The numbers themselves (income, curves, caps, XP policy) are documented in
-# scripts/data/director_rules.gd.
+# scripts/definitions/director_rules.gd.
 # ---------------------------------------------------------------------------
 
 # Numeric overflow guard for the health curve (see DirectorRules header):

@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="BlessingDefinition" format=3]
 
-[ext_resource type="Script" path="res://scripts/data/blessing_definition.gd" id="1_blessing"]
+[ext_resource type="Script" path="res://scripts/definitions/blessing_definition.gd" id="1_blessing"]
 
 [resource]
 script = ExtResource("1_blessing")

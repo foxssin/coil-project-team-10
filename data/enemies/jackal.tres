@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="EnemyDefinition" format=3 uid="uid://dwg7ks8l8axux"]
 
-[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/data/enemy_definition.gd" id="1_enemy"]
-[ext_resource type="Script" uid="uid://7e3ck5sg32i6" path="res://scripts/data/charge_attack.gd" id="2_charge"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" uid="uid://7e3ck5sg32i6" path="res://scripts/definitions/charge_attack.gd" id="2_charge"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/jackal.tscn" id="3_scene"]
 
 [sub_resource type="Resource" id="Charge_jackal"]

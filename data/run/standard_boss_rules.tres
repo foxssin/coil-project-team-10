@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="BossEventRules" format=3]
 
-[ext_resource type="Script" path="res://scripts/data/boss_event_rules.gd" id="1_rules"]
+[ext_resource type="Script" path="res://scripts/definitions/boss_event_rules.gd" id="1_rules"]
 
 [resource]
 script = ExtResource("1_rules")

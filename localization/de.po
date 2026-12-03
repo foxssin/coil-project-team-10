@@ -1596,3 +1596,9 @@ msgstr "Zwei Wege nach Hause"
 
 msgid "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
 msgstr "Nimm den Segen des vergessenen Unterschlupfs einmal als Mensch und einmal nach einer Mutation an, in getrennten Läufen."
+
+msgid "Examine"
+msgstr "Untersuchen"
+
+msgid "Dune Sight reveals a {site}. Approach to examine it."
+msgstr "Dünensicht enthüllt: {site}. Nähere dich zum Untersuchen."

@@ -1596,3 +1596,9 @@ msgstr "Dwie drogi do domu"
 
 msgid "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
 msgstr "Przyjmij błogosławieństwo Zapomnianego schronienia raz jako człowiek i raz po mutacji, w osobnych podejściach."
+
+msgid "Examine"
+msgstr "Zbadaj"
+
+msgid "Dune Sight reveals a {site}. Approach to examine it."
+msgstr "Wzrok Wydm ujawnia: {site}. Podejdź, aby zbadać."

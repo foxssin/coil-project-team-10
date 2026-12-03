@@ -183,3 +183,9 @@ The scan must report `failed=0`. Then run the headless suites against the same c
 ## Status
 
 Record native results for each reviewed change. Physical controllers are not covered by any suite: input is simulated. The platform seam suite uses an offline provider and a test double; it does not verify a real Steam integration.
+
+## Cistern presentation regression
+
+`tests/regression/cistern_presentation.gd` checks surface-only tracks and memory caches, preserved placement across real area travel, live world-space interaction glyphs (PlayStation, Xbox, keyboard), locale refresh, boss blocking and water transparency ordering. It takes all four persistence leases. Run headless for assertions, or with a rendering device and `-- --out=<folder>` for cache-glyph and Gunslinger-in-water screenshots.
+
+Expected summary: `CISTERN PRESENTATION checks=N failures=0`.

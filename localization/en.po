@@ -1689,3 +1689,9 @@ msgstr "Two Ways Home"
 msgid "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
 msgstr "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
 
+
+msgid "Examine"
+msgstr "Examine"
+
+msgid "Dune Sight reveals a {site}. Approach to examine it."
+msgstr "Dune Sight reveals a {site}. Approach to examine it."

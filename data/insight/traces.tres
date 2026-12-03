@@ -4,6 +4,7 @@
 script = ExtResource("1")
 id = &"traces"
 display_name = "Fading Tracks"
+allowed_areas = PackedStringArray("surface")
 required_rank = 1
 visual_kind = "traces"
 reward_kind = "none"

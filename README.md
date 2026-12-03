@@ -782,3 +782,7 @@ The display order and English planning names live in `localization/languages.jso
 Current TODO entries cover French, Spanish (Spain and Latin America), Italian, Portuguese (Brazil and Portugal), Russian, Ukrainian, Czech, Dutch, Turkish, Chinese (Simplified and Traditional), Japanese, Korean and Arabic. These entries cannot be selected or saved until real translations exist. Complex scripts require font, shaping and layout review before activation.
 
 To proofread, edit only `msgstr` in `localization/de.po` or `localization/pl.po`. Keep `msgid`, `msgctxt`, named placeholders and stable internal IDs unchanged. Project and controller-brand names intentionally retain their original names. Changes apply through Godot's normal resource reload; reopen or change the language to refresh the display. English developer documentation and debug text remain intentionally untranslated.
+
+### Discovery and cistern readability
+
+Fading Tracks and Memory Caches are surface-only. The Echo Shrine keeps its existing area permissions. Nearby usable discovery sites show the live interaction glyph, including drawn controller symbols; blocked sites show the reason instead. Reveal notices direct players to the site without spelling out controller button names. Cosmetic cistern water draws before transparent player billboards, while retaining ordinary depth testing against walls.

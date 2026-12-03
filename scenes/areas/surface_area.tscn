@@ -1,33 +1,35 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://nwstxto84gq4"]
 
-[ext_resource type="Script" path="res://scripts/areas/surface_area.gd" id="1_surface"]
+[ext_resource type="Script" uid="uid://b5hinc58wolru" path="res://scripts/areas/surface_area.gd" id="1_surface"]
 [ext_resource type="Script" uid="uid://cudba3avby6sc" path="res://scripts/areas/desert_ground.gd" id="2_ground"]
+[ext_resource type="PackedScene" uid="uid://dxxwu0gbtqn8u" path="res://scenes/environment/cactus.tscn" id="3_prwlp"]
 [ext_resource type="PackedScene" uid="uid://76xaqckagxwv" path="res://scenes/areas/desert_tile.tscn" id="3_tile"]
 
-[node name="SurfaceArea" type="Node3D"]
+[node name="SurfaceArea" type="Node3D" unique_id=497855326]
 script = ExtResource("1_surface")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1907354764]
 transform = Transform3D(0.8660254, 0.40957603, -0.28678823, 0, 0.57357645, 0.81915206, 0.5, -0.7094065, 0.49673176, 0, 0, 0)
 shadow_enabled = true
 
-[node name="DesertGround" type="Node3D" parent="."]
+[node name="DesertGround" type="Node3D" parent="." unique_id=1482723973]
 script = ExtResource("2_ground")
+cactus_scene = ExtResource("3_prwlp")
 
-[node name="Tile1" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile1" parent="DesertGround" unique_id=1215773975 instance=ExtResource("3_tile")]
 
-[node name="Tile2" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile2" parent="DesertGround" unique_id=143894527 instance=ExtResource("3_tile")]
 
-[node name="Tile3" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile3" parent="DesertGround" unique_id=1314029089 instance=ExtResource("3_tile")]
 
-[node name="Tile4" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile4" parent="DesertGround" unique_id=1778176285 instance=ExtResource("3_tile")]
 
-[node name="Tile5" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile5" parent="DesertGround" unique_id=143804643 instance=ExtResource("3_tile")]
 
-[node name="Tile6" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile6" parent="DesertGround" unique_id=732654243 instance=ExtResource("3_tile")]
 
-[node name="Tile7" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile7" parent="DesertGround" unique_id=1264098103 instance=ExtResource("3_tile")]
 
-[node name="Tile8" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile8" parent="DesertGround" unique_id=1210916255 instance=ExtResource("3_tile")]
 
-[node name="Tile9" parent="DesertGround" instance=ExtResource("3_tile")]
+[node name="Tile9" parent="DesertGround" unique_id=921805067 instance=ExtResource("3_tile")]

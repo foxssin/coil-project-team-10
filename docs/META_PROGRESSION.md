@@ -30,15 +30,15 @@ Pure models (no autoload identifiers, safe for `SceneTree` test scripts):
 
 ```mermaid
 flowchart TD
-    Arena["Arena: start gate, begin_run, result, abandon"] -->|frozen facts| Run["ProgressRun"]
-    Trial["CisternChallenge: milestone after reward reservation"] -->|milestone_committed| Arena
-    Optional["OptionalBossController: reward_committed"] -->|boss id| Arena
-    Run -->|accepted facts| Service["GameProgress"]
-    Service --> Rules["ProgressMetrics and ProgressionRules"]
-    Service --> Store["ProfileStore: user://profiles/local/"]
-    Service --> Banner["AchievementBanner: non-interactive"]
-    Service -.->|only when READY| Provider["PlatformProvider: offline default"]
-    Screen["Progress screen and CharacterSelect"] -->|read-only queries| Service
+	Arena["Arena: start gate, begin_run, result, abandon"] -->|frozen facts| Run["ProgressRun"]
+	Trial["CisternChallenge: milestone after reward reservation"] -->|milestone_committed| Arena
+	Optional["OptionalBossController: reward_committed"] -->|boss id| Arena
+	Run -->|accepted facts| Service["GameProgress"]
+	Service --> Rules["ProgressMetrics and ProgressionRules"]
+	Service --> Store["ProfileStore: user://profiles/local/"]
+	Service --> Banner["AchievementBanner: non-interactive"]
+	Service -.->|only when READY| Provider["PlatformProvider: offline default"]
+	Screen["Progress screen and CharacterSelect"] -->|read-only queries| Service
 ```
 
 ## Profile

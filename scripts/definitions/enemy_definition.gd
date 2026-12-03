@@ -25,8 +25,9 @@ extends Resource
 # - scene selects an alternative enemy scene whose script EXTENDS enemy.gd
 #   (null = the shared scenes/enemies/enemy.tscn chaser). The Jackal uses this for
 #   its circling/charging state machine, the Bloated Zombie for its body.
-# - charge_attack (ChargeAttack) and death_hazard (HazardDefinition) are
-#   small data modules. An enemy without them simply has no such attack.
+# - charge_attack (ChargeAttack), special_attack (SpecialistAttack) and
+#   death_hazard (HazardDefinition) are small data modules. An enemy without
+#   them simply has no such attack.
 # Like every definition this resource is shared and READ-ONLY: per-instance
 # difficulty (health multiplier, elite status, XP) is passed to the enemy
 # by the director (Enemy.configure_spawn) and never written back here.
@@ -85,6 +86,11 @@ extends Resource
 @export var scene: PackedScene
 # Telegraphed sprint module (Jackal). Read by scripts/enemies/jackal_enemy.gd.
 @export var charge_attack: ChargeAttack
+# Specialist attack module: a SpecialistAttack subclass read ONLY by the
+# matching specialist script (DiveAttack -> carrion_vulture.gd, BurrowAttack
+# -> burrowing_scorpion.gd). Null keeps that script's sanitized defaults; an
+# ordinary chaser ignores it. See scripts/enemies/specialist_enemy.gd.
+@export var special_attack: SpecialistAttack
 # Hazard requested ONCE on a real death (never on distance cleanup or cap
 # replacement), e.g. the Bloated Zombie's infectious puddle.
 @export var death_hazard: HazardDefinition

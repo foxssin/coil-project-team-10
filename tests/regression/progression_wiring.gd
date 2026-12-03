@@ -230,8 +230,10 @@ func _test_title_progress_screen() -> void:
 	var screen: Control = title.progress_screen
 	check(screen.visible and screen.achievements_tab.has_focus(), "controller Confirm opens Progress on its first tab")
 	check(title.start_button.focus_mode == Control.FOCUS_NONE and title.progress_button.disabled, "the title behind cannot take focus")
-	check(screen.get_row_ids().size() == 10 and screen.get_row_ids()[0] == &"first_run_completed", "every achievement is listed in catalog order")
-	check(screen.summary_label.text == "Achievements earned: 0 / 10", "summary of a fresh profile")
+	var shipped_count := shipped.achievements.size()
+	check(screen.get_row_ids().size() == shipped_count and screen.get_row_ids()[0] == &"first_run_completed",
+		"every achievement is listed in catalog order")
+	check(screen.summary_label.text == "Achievements earned: 0 / %d" % shipped_count, "summary of a fresh profile")
 	check(screen.get_row_text(0).contains("Progress: 0 / 1") and screen.get_row_text(0).contains("Reach the result screen of any run"),
 		"an unearned row shows its progress and the exact rule")
 	var roster: int = screen.get_row_ids().find(&"survival_all_characters")

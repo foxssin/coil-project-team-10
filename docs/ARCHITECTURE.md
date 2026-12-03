@@ -17,7 +17,7 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 |---|---|
 | `scenes/run/` | `arena.tscn`: one run (composition root, actor containers, GameUI, authored `Encounters`) |
 | `scenes/player/` | `player.tscn` |
-| `scenes/enemies/` | `enemy.tscn` (base) and inherited variant scenes (jackal, bloated, bosses) |
+| `scenes/enemies/` | `enemy.tscn` (base) and inherited variant scenes (jackal, bloated, carrion vulture, burrowing scorpion, bosses) |
 | `scenes/combat/` | `bullet.tscn` |
 | `scenes/areas/` | area visuals (`surface_area.tscn`, `cistern_area.tscn`) and `desert_tile.tscn` |
 | `scenes/ui/menus/` | title, character select and card, pause, game over, upgrade, audio options |
@@ -29,7 +29,7 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 
 | Path | Responsibility |
 |---|---|
-| `scripts/run/` | Run core: `arena.gd`, `run_flow.gd`, `run_modal.gd`, `run_encounter.gd`, `encounter_context.gd`, `run_session.gd` (autoload), per-run models (`run_state`, `mutation_state`, `insight_state`, `blessing_state`), `mutation_controller.gd` |
+| `scripts/run/` | Run core: `arena.gd`, `run_flow.gd`, `run_modal.gd`, `run_encounter.gd`, `encounter_context.gd`, `encounter_modal.gd` (paused choice owned by an encounter), `run_session.gd` (autoload), per-run models (`run_state`, `mutation_state`, `insight_state`, `blessing_state`), `mutation_controller.gd` |
 | `scripts/combat/` | `combat_controller.gd`, `bullet.gd`, `melee_slash.gd` |
 | `scripts/cures/` | `cure_controller.gd`, `cure_pickup.gd` |
 | `scripts/upgrades/` | `level_up_controller.gd`, catalog, rank state, weapon stats, attack payload, melee arc |
@@ -37,9 +37,9 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | `scripts/boss/` | `boss_director.gd`, `boss_schedule.gd`, `optional_boss_controller.gd` |
 | `scripts/insight/` | `discovery_controller.gd`, discovery field, model, visibility |
 | `scripts/areas/` | `area_controller.gd`, `travel_controller.gd`, travel model, portal, area visuals, desert ground |
-| `scripts/challenges/` | authored encounters (`cistern_challenge.gd`, a `RunEncounter`) |
-| `scripts/director/` | spawn director, spawn budget, spawn points |
-| `scripts/enemies/` | `enemy.gd` (base) and enemy and boss behaviours |
+| `scripts/challenges/` | authored encounters (`cistern_challenge.gd`; `identity_encounter.gd` with its model and modal, used by the Forgotten Shelter) |
+| `scripts/director/` | spawn director, spawn budget, spawn points, `specialist_attack_budget.gd` (run-owned bound on simultaneous specialist attacks) |
+| `scripts/enemies/` | `enemy.gd` (base), `specialist_enemy.gd` (shared specialist layer) and enemy and boss behaviours |
 | `scripts/player/` | `player.gd` |
 | `scripts/characters/` | `character_catalog.gd` (stable character index order) |
 | `scripts/economy/` | `cure_economy_model.gd` |
@@ -63,7 +63,7 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | `data/` | shared read-only tuning resources (`.tres`) |
 | `data/progression/` | `progression_catalog.tres` (the registration point), `achievements/*.tres`, `unlocks/*.tres`. Player profiles live in `user://profiles/<id>/`, never in `res://` |
 | `tests/` | versioned headless and visual test suites; see [`tests/README.md`](../tests/README.md). Never exported |
-| `docs/` | Versioned: this file, `META_PROGRESSION.md`, `STEAM_INTEGRATION_PLAN.md`, `ENGINE_UPGRADE_DECISION.md`. All other reports are local only (git-ignored) |
+| `docs/` | Versioned: this file, `META_PROGRESSION.md`, `COMBAT_AND_IDENTITY.md`, `STEAM_INTEGRATION_PLAN.md`, `ENGINE_UPGRADE_DECISION.md`. All other reports are local only (git-ignored) |
 | `addons/` | third-party addons with their licenses (untouched) |
 
 ### Meta progression folders
@@ -108,7 +108,7 @@ Each controller is a child of the `Controllers` node, created in `_compose_contr
 | `OptionalBossController` | optional-boss summon permission, reward ledger commit | (called by Discovery and the kill pipeline) |
 | `DiscoveryController` (`RunModal`) | DISCOVERY modal, Insight sites (field, model, menu), Interact input | `resolved`, `changed` |
 | `TravelController` | AREA_TRAVEL sequence, portal channel, generation-guarded fade tween | `arrived`, `entered`, `resolved`, `changed` |
-| `RunEncounter` nodes | authored map- or area-specific encounters (children of `Encounters` in the arena scene) | answers to blocker queries; `context.request_level_up` |
+| `RunEncounter` nodes | authored map- or area-specific encounters (children of `Encounters` in the arena scene: `CisternTrial`, `ForgottenShelter`); per-run state, optional `EncounterModal` | answers to blocker queries; `context.request_level_up`, `context.request_modal`, `context.grant_blessing`; `milestone_committed(id, subject)` |
 
 ### Shared scene nodes
 
@@ -121,7 +121,8 @@ Autoloads (`RunSession`, `GameAudio`, `GameLocale`, `GameInput`, `GameProgress`)
 | Fact | Reported by | Boundary |
 |---|---|---|
 | Run start (character id, mode, starting map id, eligibility) | Arena `_ready` → `GameProgress.begin_run()` | After the run-start gate in `_enter_tree` |
-| Verified encounter milestone | `RunEncounter.commit_milestone(id)` → Arena forwards (`milestone_committed`) | Right after the encounter's own once-only reward reservation |
+| Verified encounter milestone | `RunEncounter.commit_milestone(id, subject)` → Arena forwards (`milestone_committed`) | Right after the encounter's own once-only reward reservation (and, where it grants one, the reward commit) |
+| Genuine kill by enemy id | Arena kill pipeline → `ProgressRun.record_kill(definition.id)` | Every accepted kill; committed only with the run result |
 | Optional boss victory | `OptionalBossController.reward_committed(boss_id)` → Arena forwards | Only after `commit_optional_reward()` succeeded |
 | Run result | Arena `_enter_result()` → `ProgressRun.finish()` | The single RESULT entry; Survival wins only with the real requirement |
 | Run abandoned | Arena `_exit_tree()` → `ProgressRun.abandon()` | Restart, Title, debug Reset, exit |
@@ -144,10 +145,12 @@ The Arena forwards milestone ids without naming them. A run is tainted (commits 
     3. otherwise PLAYING.
 - **RunEncounter** ([`run_encounter.gd`](../scripts/run/run_encounter.gd), Node)
   - `area_id` restricts the encounter to one area; empty means every area.
-  - Hooks: `bind_context`, `_on_bound`, `advance`, `on_area_entered`, `allows_boss_advance`, `travel_block_reason`, `sealed_portal_caption`, `interaction_block_reason`, `summon_block_reason`, `owns_spawning`, `on_run_result`, `snapshot`, `debug_defeat_wave`.
+  - Hooks: `bind_context`, `_on_bound`, `advance`, `on_area_entered`, `allows_boss_advance`, `travel_block_reason`, `sealed_portal_caption`, `interaction_block_reason`, `summon_block_reason`, `owns_spawning`, `on_run_result`, `snapshot`, `debug_defeat_wave`, `get_modal`.
   - Every default is neutral, so an encounter overrides only what it changes.
+- **EncounterModal** ([`encounter_modal.gd`](../scripts/run/encounter_modal.gd), RunModal)
+  - A paused choice owned by an encounter (flow state `ENCOUNTER`). The encounter creates it in `_on_bound` and returns it from `get_modal()`. The Arena registers it like every modal (flow, music duck, `resolved` → single resume policy, `changed` → HUD, result cancellation) and remembers which encounter modal requested `ENCOUNTER`, so several encounters may own one.
 - **EncounterContext** ([`encounter_context.gd`](../scripts/run/encounter_context.gd), RefCounted)
-  - Typed service bundle: flow, run state, player, spawn director, boss director, areas, HUD, cures, `clock`, `request_level_up`, `refresh_portal`, `debug_enabled`.
+  - Typed service bundle: flow, run state, player, spawn director, boss director, areas, HUD, cures, a read-only `blessings` view, `clock`, `request_level_up`, `refresh_portal`, `request_modal`, `grant_blessing` (the existing BlessingState rules), `interaction_blocker`, `reserved_points` (active event spaces to keep clear of), `interrupt_channels`, `seed_value` (the run's area seed), `debug_enabled`.
   - Encounters never receive the Arena.
 - **Callables instead of back-references.** Controllers receive cross-cutting questions as Callables, so none of them holds the Arena:
   - the clock (`get_elapsed_time`);
@@ -158,16 +161,16 @@ The Arena forwards milestone ids without naming them. A run is tainted (commits 
 ## 4. Run-flow state machine and event flow
 
 ```
-PLAYING -> PAUSED | UPGRADE | RESULT | OASIS | AREA_TRAVEL | MUTATION | DISCOVERY
+PLAYING -> PAUSED | UPGRADE | RESULT | OASIS | AREA_TRAVEL | MUTATION | DISCOVERY | ENCOUNTER
 PAUSED -> PLAYING | TRANSITION        TRANSITION -> PAUSED (scene change rejected)
 UPGRADE -> PLAYING | RESULT | MUTATION
 OASIS / AREA_TRAVEL -> PLAYING | UPGRADE | RESULT | MUTATION
 MUTATION -> PLAYING | UPGRADE | RESULT
-DISCOVERY -> PLAYING | UPGRADE | MUTATION | RESULT
+DISCOVERY / ENCOUNTER -> PLAYING | UPGRADE | MUTATION | RESULT
 RESULT -> (terminal; Restart/Title reload the scene)
 ```
 
-The numeric values are a debug and test contract (0 = PLAYING … 8 = DISCOVERY). New states must be **appended**.
+The numeric values are a debug and test contract (0 = PLAYING … 8 = DISCOVERY, 9 = ENCOUNTER). New states must be **appended**.
 
 **Per frame** (`advance_frame`, PLAYING only):
 
@@ -181,7 +184,7 @@ The end of Sand Step protection replays the first three steps with zero added ti
 
 **Kill pipeline** (`on_enemy_defeated`): kills are accepted in PLAYING and in the states that a PLAYING step can enter mid-frame (`RunFlow.accepts_same_frame_events`). The order is:
 1. an optional boss lost without a real kill is rejected;
-2. count the kill;
+2. count the kill (and tally it by stable `EnemyDefinition.id` in the run's `ProgressRun`);
 3. XP (queued as level-ups);
 4. cure drop;
 5. optional-boss reward or scheduled-boss bookkeeping;
@@ -245,8 +248,10 @@ The end of Sand Step protection replays the first three steps with zero added ti
   2. Write a `RunModal` subclass that owns its menu and offer and emits `resolved`.
   3. Compose it in `_compose_controllers()` and add it to `_modals`.
 
-  The Arena's generic modal branch handles the entry effects.
+  The Arena's generic modal branch handles the entry effects. **A choice that belongs to authored content** does not need steps 1 and 3: subclass `EncounterModal`, return it from `RunEncounter.get_modal()` and open it with `context.request_modal` (see `scripts/challenges/identity_encounter.gd`).
 - **New character, weapon, upgrade or enemy:** these are data-first; see the README sections. Resource classes are in `scripts/definitions/`.
+- **New specialist enemy** (telegraphed attack, untargetable phases): extend `scripts/enemies/specialist_enemy.gd`. It derives `can_take_damage()` / `can_infect()` / `is_touching_player()` from three policy answers, draws the fixed strike marker and uses the run-owned `SpecialistAttackBudget` that the `SpawnDirector` binds before the enemy enters the tree. Tunables go into a `SpecialistAttack` subclass referenced by `EnemyDefinition.special_attack`. No Arena change, no new autoload. Recipe: README *Combat and Identity*.
+- **New identity encounter:** an `IdentityEncounterDefinition` resource plus an `identity_encounter.gd` node under `Encounters`. The milestone mapping lives in `ProgressMetrics`.
 - **Achievements and unlock rules:** data-first; see the README section *Meta progression* (recipes) and [`META_PROGRESSION.md`](META_PROGRESSION.md). A new verified milestone is committed by its owning encounter or controller at its reward boundary and forwarded by the Arena, never from a debug command or status change.
 - **Steam (future):** implement a `PlatformProvider` in `scripts/platform/steam/`, loaded by path, and hand it to `GameProgress`. It mirrors local grants only. See [`STEAM_INTEGRATION_PLAN.md`](STEAM_INTEGRATION_PLAN.md).
 
@@ -284,6 +289,7 @@ Completed folder transitions remain available in Git history.
 `.gitignore` ignores `docs/*` except these files:
 - `docs/ARCHITECTURE.md`
 - `docs/META_PROGRESSION.md`
+- `docs/COMBAT_AND_IDENTITY.md`
 - `docs/STEAM_INTEGRATION_PLAN.md`
 - `docs/ENGINE_UPGRADE_DECISION.md`
 

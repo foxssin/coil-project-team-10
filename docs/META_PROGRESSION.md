@@ -12,6 +12,8 @@ This document covers ownership, the profile format and recovery, the fact and co
 | `Arena` ([`arena.gd`](../scripts/run/arena.gd)) | Run-start gate, frozen run facts (`begin_run`), the single result commit, forwards milestones, abandons on teardown | Decide what a fact is worth, name any milestone content |
 | `CisternChallenge` ([`cistern_challenge.gd`](../scripts/challenges/cistern_challenge.gd)) | Commits the `cistern_trial_cleared` milestone right after its own once-only reward reservation | Commit for an aborted, unfinished or replayed trial |
 | `OptionalBossController` ([`optional_boss_controller.gd`](../scripts/boss/optional_boss_controller.gd)) | Emits `reward_committed(boss_id)` only after `commit_optional_reward()` succeeded | Emit for a lost, aborted or replayed optional boss |
+| `IdentityEncounter` ([`identity_encounter.gd`](../scripts/challenges/identity_encounter.gd), the Forgotten Shelter) | Commits `forgotten_shelter_completed` with the rewarded identity (`human`/`mutated`) after its single reservation and a valid blessing grant | Commit on reveal, Leave, a refused or stale confirmation, a result, travel or a debug fixture |
+| Arena kill pipeline | Tallies every accepted kill by stable `EnemyDefinition.id` (`ProgressRun.record_kill`) | Name an enemy id or decide which ids count |
 | `CharacterSelect` | Disables locked cards, refuses locked selection and Play, falls back from a locked remembered choice | Unlock anything |
 | Progress screen ([`progress_screen.gd`](../scripts/ui/progression/progress_screen.gd)) | Read-only view of plain data from `GameProgress` | Apply progression |
 
@@ -114,6 +116,8 @@ At most three unreadable files are kept (`profile.unreadable.1.json` to `.3.json
 
 `ProfileCodec.SCHEMA_VERSION` is 1. A future version 2 adds a step to `ProfileCodec._migrate()` that converts version 1 data before validation and never drops earned achievements or unlocks. A file from a newer game is never interpreted and never overwritten.
 
+New counters and sets (for example the Combat and Identity metrics) are **additive**: a schema-1 profile written before them loads unchanged and gains the keys on its next earned save. No reset or migration is needed; unknown ids and grants from other versions are still preserved.
+
 ## Service state machine
 
 ```mermaid
@@ -154,10 +158,14 @@ Only the run that is currently active in the service may report. A record from a
 | Survival win | Same, only when the run is Survival, the outcome is a victory **and** `BossSchedule.survival_requirement_met` is true | Once | `survival_victories`, `survival_victory_characters` |
 | Cistern trial cleared | `CisternChallenge._complete()` right after `reward_claims = 1` | Immediately | `cistern_trials_cleared` |
 | Optional boss defeated | `OptionalBossController` after `commit_optional_reward()` returned true | Immediately | `optional_boss_victories`, `optional_bosses_defeated` (boss id) |
+| Forgotten Shelter completed | `IdentityEncounter` after its once-per-run reservation and a valid blessing grant | Immediately | `forgotten_shelter_completions`, `forgotten_shelter_identities` (`human` / `mutated`) |
+| Specialist kills | Arena kill pipeline (`ProgressRun.record_kill`), frozen into the result as `kills_by_enemy` | Once, at the result screen | `carrion_vultures_defeated`, `burrowing_scorpions_defeated` (via `ProgressMetrics.ENEMY_KILL_METRICS`) |
 
 Milestones stay committed when the player later restarts or returns to the title; run-end statistics of a run that never reached its result are not committed. Endless has no victory: a victory flag in Endless counts only as a finished run. The optional boss never counts as the scheduled boss and the other way round.
 
-Idempotence: the Arena commits the result only from the single RESULT entry; `ProgressRun.finish` accepts once; each milestone `(id, subject)` is accepted once per run; grants are keyed by stable id in the profile and never repeated across reloads. Locale changes, focus changes and screen redraws read views only.
+Idempotence: the Arena commits the result only from the single RESULT entry; `ProgressRun.finish` accepts once; each milestone `(id, subject)` is accepted once per run; grants are keyed by stable id in the profile and never repeated across reloads. Locale changes, focus changes and screen redraws read views only. The Forgotten Shelter additionally holds ONE reservation shared by both identities, so only one `(forgotten_shelter_completed, identity)` pair is ever sent per run. As defence in depth, `ProgressMetrics.MILESTONE_ONCE_PER_RUN` makes `ProgressRun` accept that milestone once per run whatever its subject.
+
+**Per-enemy kill tally.** `ProgressRun.record_kill(enemy_id)` keeps a bounded map (at most 64 ids) of genuine kills while the run is ACTIVE; `finish()` adds it to the frozen result as `kills_by_enemy`. `ProgressMetrics.apply_run_result` feeds only the ids listed in `ENEMY_KILL_METRICS`, each bounded by the run's total `kills` (which still feeds `enemies_defeated` exactly once). Abandoned, stale and tainted runs commit nothing; distance cleanup, cap replacement and travel clean-up never reach the tally.
 
 ### Eligibility and taint
 
@@ -184,6 +192,12 @@ Definitions live in [`data/progression/achievements/`](../data/progression/achie
 | `enemies_defeated_1000` | Sand Sweeper | Defeat 1000 zombies in total. Kills count when their run reaches its result screen. | `enemies_defeated` ≥ 1000 | `ACH_SAND_SWEEPER` |
 | `runs_completed_10` | Restless Dead | Reach the result screen of 10 runs, win or lose. | `runs_completed` ≥ 10 | `ACH_RESTLESS_DEAD` |
 | `endless_ten_minutes` | Long Night | Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen. | `endless_best_seconds` ≥ 600 | `ACH_LONG_NIGHT` |
+| `carrion_vultures_defeated_25` | Grounded | Defeat 25 Carrion Vultures in total. Kills count when their run reaches its result screen. | `carrion_vultures_defeated` ≥ 25 | `ACH_GROUNDED` |
+| `burrowing_scorpions_defeated_25` | Dug Out | Defeat 25 Burrowing Scorpions in total. Kills count when their run reaches its result screen. | `burrowing_scorpions_defeated` ≥ 25 | `ACH_DUG_OUT` |
+| `forgotten_shelter_found` | Someone Was Here | Accept the blessing of the Forgotten Shelter, a rare place on the desert surface. | `forgotten_shelter_completions` ≥ 1 | `ACH_SOMEONE_WAS_HERE` |
+| `forgotten_shelter_both_identities` | Two Ways Home | Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs. | `forgotten_shelter_identities` ≥ 2, requires Someone Was Here | `ACH_TWO_WAYS_HOME` |
+
+The four Combat and Identity achievements are appended after the original ten; ids, order and API names of the original ten are unchanged.
 
 Supported metrics are listed in `ProgressMetrics.KINDS` (COUNTER, SET, BEST). There is no expression language and no script in data. `ProgressionCatalog.validate()` reports duplicate ids, unsupported metrics, goals outside 1..1,000,000, a subject on a non-set metric, unknown or self prerequisites, prerequisite cycles, malformed or duplicate API names, and every unlock mistake listed below. `GameProgress` validates the shipped catalog at startup in debug builds and the regression suites assert that it is clean.
 
@@ -239,7 +253,8 @@ When an achievement is granted and has a `platform_api_name`, the service calls 
 |---|---|---|---|
 | An achievement on an existing metric | `.tres` in `data/progression/achievements/`, append to the catalog, three PO entries | Evaluation, Progress screen, notice, retroactive grant on the next load | Nothing |
 | A new metric | `ProgressMetrics.KINDS` plus how a fact changes it | Validation accepts it | A new or extended fact |
-| A new milestone fact | `ProgressMetrics.MILESTONES` and `apply_milestone`, then `commit_milestone(id)` from the owning `RunEncounter`, or a signal the Arena forwards | Dedupe per run, taint, save batching | The owner's verified commit point |
+| A new milestone fact | `ProgressMetrics.MILESTONES` and `apply_milestone`, then `commit_milestone(id[, subject])` from the owning `RunEncounter`, or a signal the Arena forwards; optionally restrict subjects in `MILESTONE_SUBJECTS` | Dedupe per run, taint, save batching | The owner's verified commit point |
+| A kill counter for another enemy | A COUNTER in `ProgressMetrics.KINDS` and one `ENEMY_KILL_METRICS` entry (`enemy id -> metric`) | Per-run tally, bounded commit at the result, taint/abandon exclusion | Nothing else (no Arena or enemy code) |
 | A locked future character | `UnlockDefinition` (`CHARACTER`, its `id`), append to the catalog | Card lock, Play refusal, run-start gate, Progress row | The character itself (definition, catalog append, art) |
 | A locked starting world | Add its `MapDefinition` with an `id` to `starting_maps` and an `UnlockDefinition` (`STARTING_MAP`) | Run-start gate and fallback, Progress row | A way to start a run in it (starting-world selection) |
 | A schema change | `SCHEMA_VERSION` and a step in `ProfileCodec._migrate()` | Old files upgrade on load | Migration and tests |

@@ -26,11 +26,27 @@ extends RefCounted
 #   optional_bosses_defeated    SET      immediately: the boss ids of those
 #                                        victories (for example
 #                                        "thirsting_saint")
+#   carrion_vultures_defeated   COUNTER  run end: genuine Carrion Vulture kills
+#   burrowing_scorpions_defeated COUNTER run end: genuine Burrowing Scorpion kills
+#   forgotten_shelter_completions COUNTER immediately: a verified Forgotten
+#                                        Shelter reward commit (milestone)
+#   forgotten_shelter_identities SET     immediately: the identity of those
+#                                        visits ("human" or "mutated")
 # A SET metric used WITH an achievement subject counts 1 when the subject is
 # in the set, otherwise 0. Without a subject it counts distinct entries.
 #
+# PER-ENEMY KILL METRICS (ENEMY_KILL_METRICS)
+# A finished run reports "kills_by_enemy" (stable EnemyDefinition.id -> genuine
+# kills, tallied by ProgressRun.record_kill). Only ids listed in
+# ENEMY_KILL_METRICS feed a COUNTER; each count is bounded by the run's total
+# "kills", which still feeds enemies_defeated exactly once (never doubled).
+# To track another enemy: add a COUNTER constant to KINDS and one
+# ENEMY_KILL_METRICS entry. No Arena or enemy code changes.
+#
 # MILESTONES are the verified, immediately committed facts. Their ids are the
 # keys of MILESTONES; the value says whether a subject id is required.
+# MILESTONE_SUBJECTS optionally restricts a milestone's subject to a closed
+# list (the Forgotten Shelter accepts only "human" and "mutated").
 # Survival victories count only when the run reports the actual Survival
 # requirement (time AND scheduled boss) as met. Endless has no victory.
 # Pure model: no autoload identifiers.
@@ -48,6 +64,10 @@ const ENDLESS_BEST_SECONDS := &"endless_best_seconds"
 const CISTERN_TRIALS_CLEARED := &"cistern_trials_cleared"
 const OPTIONAL_BOSS_VICTORIES := &"optional_boss_victories"
 const OPTIONAL_BOSSES_DEFEATED := &"optional_bosses_defeated"
+const CARRION_VULTURES_DEFEATED := &"carrion_vultures_defeated"
+const BURROWING_SCORPIONS_DEFEATED := &"burrowing_scorpions_defeated"
+const FORGOTTEN_SHELTER_COMPLETIONS := &"forgotten_shelter_completions"
+const FORGOTTEN_SHELTER_IDENTITIES := &"forgotten_shelter_identities"
 
 const KINDS := {
 	RUNS_COMPLETED: Kind.COUNTER,
@@ -60,14 +80,40 @@ const KINDS := {
 	CISTERN_TRIALS_CLEARED: Kind.COUNTER,
 	OPTIONAL_BOSS_VICTORIES: Kind.COUNTER,
 	OPTIONAL_BOSSES_DEFEATED: Kind.SET,
+	CARRION_VULTURES_DEFEATED: Kind.COUNTER,
+	BURROWING_SCORPIONS_DEFEATED: Kind.COUNTER,
+	FORGOTTEN_SHELTER_COMPLETIONS: Kind.COUNTER,
+	FORGOTTEN_SHELTER_IDENTITIES: Kind.SET,
+}
+
+# Stable EnemyDefinition.id -> COUNTER metric fed at run end (see PER-ENEMY
+# KILL METRICS). Every value must be a COUNTER listed in KINDS.
+const ENEMY_KILL_METRICS := {
+	&"carrion_vulture": CARRION_VULTURES_DEFEATED,
+	&"burrowing_scorpion": BURROWING_SCORPIONS_DEFEATED,
 }
 
 # Milestone id -> a subject id is required.
 const MILESTONE_CISTERN_TRIAL := &"cistern_trial_cleared"
 const MILESTONE_OPTIONAL_BOSS := &"optional_boss_defeated"
+const MILESTONE_FORGOTTEN_SHELTER := &"forgotten_shelter_completed"
 const MILESTONES := {
 	MILESTONE_CISTERN_TRIAL: false,
 	MILESTONE_OPTIONAL_BOSS: true,
+	MILESTONE_FORGOTTEN_SHELTER: true,
+}
+# Milestone id -> the only subjects it accepts (milestones not listed accept
+# any valid stable id).
+const IDENTITY_HUMAN := &"human"
+const IDENTITY_MUTATED := &"mutated"
+const MILESTONE_SUBJECTS := {
+	MILESTONE_FORGOTTEN_SHELTER: [IDENTITY_HUMAN, IDENTITY_MUTATED],
+}
+# Milestones a run accepts ONCE whatever the subject (ProgressRun dedupes
+# them by id alone): the Forgotten Shelter has one reward per run shared by
+# both identities, so a second identity in the same run is never counted.
+const MILESTONE_ONCE_PER_RUN := {
+	MILESTONE_FORGOTTEN_SHELTER: true,
 }
 
 const MODE_ENDLESS := &"endless"
@@ -125,7 +171,30 @@ static func apply_run_result(profile: ProfileData, facts: Dictionary) -> bool:
 		changed = profile.add_counter(SURVIVAL_VICTORIES, 1) or changed
 		if character_id != &"":
 			changed = profile.add_to_set(SURVIVAL_VICTORY_CHARACTERS, character_id) or changed
+	var by_enemy := enemy_kills(facts.get("kills_by_enemy", {}), kills)
+	for enemy_id: StringName in ENEMY_KILL_METRICS:
+		var count := int(by_enemy.get(String(enemy_id), 0))
+		if count > 0:
+			changed = profile.add_counter(ENEMY_KILL_METRICS[enemy_id], count) or changed
 	return changed
+
+
+static func enemy_kills(value: Variant, total_kills: int) -> Dictionary:
+	# Validated "kills_by_enemy": String id -> bounded count. Keys may arrive
+	# as String or StringName; invalid ids, non-integral counts and anything
+	# beyond the run's total kills are dropped or clamped (never doubled).
+	var result := {}
+	if not value is Dictionary:
+		return result
+	var source: Dictionary = value
+	for key: Variant in source:
+		var id := as_id(key)
+		if id == &"":
+			continue
+		var count := mini(_bounded(source[key], MAX_RUN_KILLS), maxi(0, total_kills))
+		if count > 0:
+			result[String(id)] = count
+	return result
 
 
 static func apply_milestone(profile: ProfileData, milestone_id: StringName, subject: StringName = &"") -> bool:
@@ -138,6 +207,10 @@ static func apply_milestone(profile: ProfileData, milestone_id: StringName, subj
 			var counted := profile.add_counter(OPTIONAL_BOSS_VICTORIES, 1)
 			var listed := profile.add_to_set(OPTIONAL_BOSSES_DEFEATED, subject)
 			return counted or listed
+		MILESTONE_FORGOTTEN_SHELTER:
+			var visited := profile.add_counter(FORGOTTEN_SHELTER_COMPLETIONS, 1)
+			var identity := profile.add_to_set(FORGOTTEN_SHELTER_IDENTITIES, subject)
+			return visited or identity
 	return false
 
 
@@ -145,7 +218,11 @@ static func is_valid_milestone(milestone_id: StringName, subject: StringName = &
 	if not MILESTONES.has(milestone_id):
 		return false
 	if bool(MILESTONES[milestone_id]):
-		return ProfileData.is_valid_key(String(subject))
+		if not ProfileData.is_valid_key(String(subject)):
+			return false
+		if MILESTONE_SUBJECTS.has(milestone_id):
+			return (MILESTONE_SUBJECTS[milestone_id] as Array).has(subject)
+		return true
 	return subject == &""
 
 

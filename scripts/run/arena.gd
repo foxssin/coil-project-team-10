@@ -27,7 +27,9 @@ extends Node3D
 #   OptionalBossController  optional boss summon permission and reward
 #   DiscoveryController     DISCOVERY modal, Insight sites, interact input
 #   TravelController        AREA_TRAVEL sequence, generation-guarded fade
-#   RunEncounter nodes      authored map/area encounters (Encounters node)
+#   RunEncounter nodes      authored map/area encounters (Encounters node); an
+#                           encounter may own ONE EncounterModal (flow state
+#                           ENCOUNTER), registered here like every modal
 # Shared nodes authored in the arena scene keep their own contracts:
 #   SpawnDirector, HazardField, BossDirector, OasisField, AreaController.
 #
@@ -97,6 +99,9 @@ extends Node3D
 #   milestones    encounters' milestone_committed and the optional boss
 #                 controller's reward_committed are forwarded unchanged; the
 #                 Arena names no milestone content
+#   kill tally    every ACCEPTED kill reports its EnemyDefinition.id to the
+#                 run's ProgressRun (record_kill); which ids feed which metric
+#                 is ProgressMetrics policy, never an Arena branch
 #   RESULT entry  the frozen result is committed exactly once
 #   _exit_tree    Restart/Title/Reset abandon the run: no run-end statistics
 # ---------------------------------------------------------------------------
@@ -203,6 +208,9 @@ var _controller_pause_pending := false
 var _controller_pause_requested := false
 # Modal owners in registration order; entering one hides every other one.
 var _modals: Array[RunModal] = []
+# Registered encounter modals and the one that requested ENCOUNTER last.
+var _encounter_modals: Array[EncounterModal] = []
+var _active_encounter_modal: EncounterModal
 # Run-start gate (see META PROGRESSION): evaluated once per Arena.
 var _start_gate_done := false
 var _start_bypass := false
@@ -368,6 +376,13 @@ func _bind_encounters() -> void:
 	encounter_context.clock = get_elapsed_time
 	encounter_context.request_level_up = check_level_up
 	encounter_context.refresh_portal = travel.refresh_portal_visual
+	encounter_context.blessings = oasis.blessings
+	encounter_context.request_modal = _request_encounter_modal
+	encounter_context.grant_blessing = oasis.grant_blessing
+	encounter_context.interaction_blocker = interaction_block_reason
+	encounter_context.reserved_points = _reserved_points
+	encounter_context.interrupt_channels = _interrupt_channels
+	encounter_context.seed_value = area_seed
 	encounter_context.debug_enabled = debug_hooks != null
 	if encounter_root == null:
 		return
@@ -382,6 +397,31 @@ func _bind_encounters() -> void:
 		encounters.append(encounter)
 		encounter.milestone_committed.connect(_on_encounter_milestone)
 		encounter.bind_context(encounter_context)
+		_register_encounter_modal(encounter.get_modal())
+
+
+func _register_encounter_modal(modal: EncounterModal) -> void:
+	# An encounter's paused choice joins the ordinary modal machinery: the
+	# same entry effects, music duck, single resume policy and result
+	# cancellation as every controller-owned modal.
+	if modal == null or _modals.has(modal):
+		return
+	modal.flow = flow
+	modal.set_music_ducked = GameAudio.set_music_ducked
+	modal.resolved.connect(_resume_after_modal)
+	modal.changed.connect(refresh_hud)
+	_modals.append(modal)
+	_encounter_modals.append(modal)
+
+
+func _request_encounter_modal(modal: EncounterModal) -> bool:
+	# EncounterContext.request_modal: only a registered modal, only from a
+	# state that may enter ENCOUNTER (PLAYING). A refused request changes
+	# nothing.
+	if modal == null or not _encounter_modals.has(modal) or not flow.can_enter(RunFlow.State.ENCOUNTER):
+		return false
+	_active_encounter_modal = modal
+	return flow.request(RunFlow.State.ENCOUNTER)
 
 
 # ------------------------------------------------------------ run flow --
@@ -448,6 +488,10 @@ func _enter_flow(state: int, previous: int) -> void:
 
 
 func _modal_for(state: int) -> RunModal:
+	# Several encounters may own modals of the shared ENCOUNTER state; the
+	# one that requested it is its owner.
+	if state == RunFlow.State.ENCOUNTER:
+		return _active_encounter_modal
 	for modal in _modals:
 		if modal.modal_state == state:
 			return modal
@@ -722,6 +766,30 @@ func interaction_block_reason() -> String:
 	return ""
 
 
+func _reserved_points() -> Array[Vector3]:
+	# Active event spaces new encounter placements keep clear of: the current
+	# portal, a boss warning marker or live boss, the oasis and Insight sites.
+	var points: Array[Vector3] = []
+	var portal: Variant = areas.get_portal_point()
+	if portal is Vector3:
+		points.append(portal)
+	var boss_point: Variant = bosses.get_locator_point()
+	if boss_point is Vector3:
+		points.append(boss_point)
+	var oasis_point: Variant = oasis.field.get_site_position()
+	if oasis_point is Vector3:
+		points.append(oasis_point)
+	points.append_array(discovery.field.reserved_points())
+	return points
+
+
+func _interrupt_channels() -> void:
+	# A paused encounter choice interrupts partial portal and oasis channels,
+	# so closing it never activates either under the player.
+	travel.interrupt_channel()
+	oasis.interrupt_channel()
+
+
 func _summon_block_reason() -> String:
 	# The run-level part of an optional summon permission after "run over"
 	# (see OptionalBossController); the director adds its event rules.
@@ -752,6 +820,9 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 	if optional_boss.rejects_defeat(enemy):
 		return
 	kill_count += 1
+	# Per-run tally by stable enemy id (generic; the total stays kill_count).
+	if progress_run != null and is_instance_valid(enemy) and enemy.definition != null:
+		progress_run.record_kill(enemy.definition.id)
 	var reward := 1
 	var drop_chance := 0.0
 	var carrier := false
@@ -864,9 +935,9 @@ func _commit_progress_result() -> void:
 	})
 
 
-func _on_encounter_milestone(milestone_id: StringName) -> void:
+func _on_encounter_milestone(milestone_id: StringName, subject: StringName = &"") -> void:
 	if progress_run != null:
-		progress_run.record_milestone(milestone_id)
+		progress_run.record_milestone(milestone_id, subject)
 
 
 func _on_optional_boss_reward(boss_id: StringName) -> void:

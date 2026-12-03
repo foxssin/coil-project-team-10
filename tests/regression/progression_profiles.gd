@@ -544,7 +544,18 @@ func _test_shipped_catalog() -> void:
 		ids.append(definition.id)
 	var problems := shipped.validate(ids)
 	check(problems.is_empty(), "the shipped catalog validates cleanly %s" % str(problems))
-	check(shipped.achievements.size() == 10, "ten shipped achievements")
+	# The ten original achievements stay registered first, in their original
+	# order; Combat and Identity appends four (never inserted or renamed).
+	var original_ids: Array[StringName] = [&"first_run_completed", &"survival_victory", &"abomination_slain",
+		&"cistern_trial_cleared", &"thirsting_saint_defeated", &"survival_two_characters", &"survival_all_characters",
+		&"enemies_defeated_1000", &"runs_completed_10", &"endless_ten_minutes"]
+	var appended_ids: Array[StringName] = [&"carrion_vultures_defeated_25", &"burrowing_scorpions_defeated_25",
+		&"forgotten_shelter_found", &"forgotten_shelter_both_identities"]
+	var shipped_ids: Array[StringName] = []
+	for definition in shipped.achievements:
+		shipped_ids.append(definition.id)
+	check(shipped_ids.slice(0, original_ids.size()) == original_ids, "the ten original shipped achievements keep their ids and order")
+	check(shipped_ids.slice(original_ids.size()) == appended_ids, "the Combat and Identity achievements are appended")
 	var api_names := {}
 	for definition in shipped.achievements:
 		check(not definition.description.is_empty() and definition.goal <= 1000, "%s states a finite rule" % definition.id)

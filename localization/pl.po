@@ -1513,3 +1513,86 @@ msgstr "Długa noc"
 
 msgid "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
 msgstr "Przetrwaj 10:00 w jednym podejściu Bez końca. Czas liczy się, gdy podejście dotrze do ekranu wyników."
+
+# ------------------------------------------------ combat and identity --
+
+msgid "Carrion Vulture"
+msgstr "Sęp padlinożerny"
+
+msgid "Burrowing Scorpion"
+msgstr "Ryjący skorpion"
+
+msgid "Kept Lantern"
+msgstr "Strzeżona latarnia"
+
+msgid "KEPT LANTERN"
+msgstr "STRZEŻONA LATARNIA"
+
+msgid "Someone kept a light burning for whoever came next."
+msgstr "Ktoś zostawił zapalone światło dla tych, którzy przyjdą później."
+
+msgid "Hunter's Scent"
+msgstr "Trop łowcy"
+
+msgid "HUNTER'S SCENT"
+msgstr "TROP ŁOWCY"
+
+msgid "The trail pulls you forward."
+msgstr "Trop ciągnie cię naprzód."
+
+msgid "The Forgotten Shelter"
+msgstr "Zapomniane schronienie"
+
+msgid "Under a torn tarp: a cold lantern, a child's drawing and a sealed ration tin. Someone meant to come back."
+msgstr "Pod podartą plandeką: zimna latarnia, rysunek dziecka i zamknięta puszka z racją. Ktoś zamierzał tu wrócić."
+
+msgid "Dune Sight: tally marks on the beam count twelve days, then stop."
+msgstr "Wzrok wydm: kreski na belce liczą dwanaście dni, potem się urywają."
+
+msgid "Light the lantern and rest"
+msgstr "Zapal latarnię i odpocznij"
+
+msgid "Your changed senses catch a trail: old sweat, dried blood, the warmth of the last people who hid here. It still leads on."
+msgstr "Twoje odmienione zmysły chwytają trop: stary pot, zaschniętą krew, ciepło ostatnich ludzi, którzy się tu ukrywali. Trop wciąż prowadzi dalej."
+
+msgid "Dune Sight: the trail circles back here. They never truly left."
+msgstr "Wzrok wydm: trop zatacza koło i wraca tutaj. Nigdy naprawdę nie odeszli."
+
+msgid "Follow the scent"
+msgstr "Podążaj za tropem"
+
+msgid "Leave it be"
+msgstr "Zostaw to"
+
+msgid "A forgotten shelter stands half-buried nearby. Approach and press {input:interact}."
+msgstr "W pobliżu stoi na wpół zasypane, zapomniane schronienie. Podejdź i naciśnij {input:interact}."
+
+msgid "Once per run."
+msgstr "Raz na podejście."
+
+msgid "Unavailable: already taken or out of reach."
+msgstr "Niedostępne: już wykorzystane lub poza zasięgiem."
+
+msgid "Grounded"
+msgstr "Sprowadzone na ziemię"
+
+msgid "Defeat 25 Carrion Vultures in total. Kills count when their run reaches its result screen."
+msgstr "Pokonaj łącznie 25 sępów padlinożernych. Pokonane sępy liczą się, gdy ich podejście dotrze do ekranu wyników."
+
+msgid "Dug Out"
+msgstr "Wykopane"
+
+msgid "Defeat 25 Burrowing Scorpions in total. Kills count when their run reaches its result screen."
+msgstr "Pokonaj łącznie 25 ryjących skorpionów. Pokonane skorpiony liczą się, gdy ich podejście dotrze do ekranu wyników."
+
+msgid "Someone Was Here"
+msgstr "Ktoś tu był"
+
+msgid "Accept the blessing of the Forgotten Shelter, a rare place on the desert surface."
+msgstr "Przyjmij błogosławieństwo Zapomnianego schronienia, rzadkiego miejsca na powierzchni pustyni."
+
+msgid "Two Ways Home"
+msgstr "Dwie drogi do domu"
+
+msgid "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
+msgstr "Przyjmij błogosławieństwo Zapomnianego schronienia raz jako człowiek i raz po mutacji, w osobnych podejściach."

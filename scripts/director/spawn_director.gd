@@ -150,6 +150,11 @@ var marker_rng := RandomNumberGenerator.new()
 # date with each spawned enemy's tree_exiting signal.
 var live_by_id: Dictionary = {}
 
+# Run-owned bound on simultaneous specialist attacks (Combat and Identity).
+# Handed to every enemy with bind_attack_budget() before it enters the tree;
+# it lives exactly as long as this director, i.e. one run.
+var attack_budget := SpecialistAttackBudget.new()
+
 # See AREAS: empty rect = unbounded.
 var area_bounds: Rect2 = Rect2()
 var min_player_distance: float = 8.0
@@ -480,6 +485,9 @@ func _add_enemy(enemy: Node3D, spawn_position: Vector3) -> void:
 	# enemy enters the tree), so every enemy reports hits, kills and hazard
 	# requests the same way.
 	enemy.player = _player
+	# Specialists share the run's attack budget (no global owner exists).
+	if enemy.has_method("bind_attack_budget"):
+		enemy.bind_attack_budget(attack_budget)
 	enemy_spawned.emit(enemy)
 	var definition: EnemyDefinition = enemy.definition
 	var id: StringName = definition.id if definition != null else &"walker"

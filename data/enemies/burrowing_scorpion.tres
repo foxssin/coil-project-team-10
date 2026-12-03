@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="Script" path="res://scripts/definitions/burrow_attack.gd" id="2_burrow"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/burrowing_scorpion.tscn" id="3_scene"]
+
+[sub_resource type="Resource" id="Burrow_scorpion"]
+script = ExtResource("2_burrow")
+burrow_min_distance = 3.5
+burrow_max_distance = 11.0
+burrow_seconds = 0.5
+tunnel_speed = 7.0
+max_tunnel_distance = 10.0
+emerge_seconds = 0.4
+windup_seconds = 0.45
+max_hidden_seconds = 4.5
+burrow_sound = &"scorpion_burrow"
+emerge_sound = &"scorpion_emerge"
+min_visible_seconds = 0.5
+screen_margin = 48.0
+warning_seconds = 1.0
+strike_radius = 1.7
+strike_seconds = 0.2
+recovery_seconds = 1.8
+cooldown_seconds = 4.0
+max_concurrent = 2
+strike_sound = &"scorpion_sting"
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"burrowing_scorpion"
+display_name = "Burrowing Scorpion"
+movement_speed = 2.4
+max_health = 5
+knockback_resistance = 0.3
+radius = 0.6
+height = 1.2
+color = Color(0.66, 0.46, 0.22, 1)
+xp_reward = 4
+cure_drop_chance = 0.005
+spawn_cost = 3.5
+max_alive = 3
+scene = ExtResource("3_scene")
+special_attack = SubResource("Burrow_scorpion")
+spawn_sound = &"scorpion_click"
+spawn_sound_chance = 0.8
+hit_sound = &"scorpion_hit"
+death_sound = &"scorpion_death"
+telegraph_sound = &"scorpion_warning"
+attack_sound = &"scorpion_rattle"

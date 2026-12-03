@@ -1513,3 +1513,86 @@ msgstr "Lange Nacht"
 
 msgid "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
 msgstr "Überlebe 10:00 in einem einzigen Endlos-Lauf. Die Zeit zählt, sobald der Lauf seinen Ergebnisbildschirm erreicht."
+
+# ------------------------------------------------ combat and identity --
+
+msgid "Carrion Vulture"
+msgstr "Aasgeier"
+
+msgid "Burrowing Scorpion"
+msgstr "Grabender Skorpion"
+
+msgid "Kept Lantern"
+msgstr "Bewahrte Laterne"
+
+msgid "KEPT LANTERN"
+msgstr "BEWAHRTE LATERNE"
+
+msgid "Someone kept a light burning for whoever came next."
+msgstr "Jemand hat ein Licht für die Nächsten brennen lassen."
+
+msgid "Hunter's Scent"
+msgstr "Witterung des Jägers"
+
+msgid "HUNTER'S SCENT"
+msgstr "WITTERUNG DES JÄGERS"
+
+msgid "The trail pulls you forward."
+msgstr "Die Spur zieht dich weiter."
+
+msgid "The Forgotten Shelter"
+msgstr "Der vergessene Unterschlupf"
+
+msgid "Under a torn tarp: a cold lantern, a child's drawing and a sealed ration tin. Someone meant to come back."
+msgstr "Unter einer zerrissenen Plane: eine kalte Laterne, eine Kinderzeichnung und eine versiegelte Rationsdose. Jemand wollte zurückkommen."
+
+msgid "Dune Sight: tally marks on the beam count twelve days, then stop."
+msgstr "Dünensicht: Striche am Balken zählen zwölf Tage, dann hören sie auf."
+
+msgid "Light the lantern and rest"
+msgstr "Laterne anzünden und rasten"
+
+msgid "Your changed senses catch a trail: old sweat, dried blood, the warmth of the last people who hid here. It still leads on."
+msgstr "Deine veränderten Sinne nehmen eine Spur wahr: alter Schweiß, getrocknetes Blut, die Wärme der Letzten, die sich hier versteckten. Sie führt noch weiter."
+
+msgid "Dune Sight: the trail circles back here. They never truly left."
+msgstr "Dünensicht: Die Spur kehrt hierher zurück. Sie sind nie wirklich gegangen."
+
+msgid "Follow the scent"
+msgstr "Der Witterung folgen"
+
+msgid "Leave it be"
+msgstr "Unberührt lassen"
+
+msgid "A forgotten shelter stands half-buried nearby. Approach and press {input:interact}."
+msgstr "In der Nähe steht ein halb verschütteter, vergessener Unterschlupf. Nähere dich und drücke {input:interact}."
+
+msgid "Once per run."
+msgstr "Einmal pro Lauf."
+
+msgid "Unavailable: already taken or out of reach."
+msgstr "Nicht verfügbar: bereits genommen oder außer Reichweite."
+
+msgid "Grounded"
+msgstr "Vom Himmel geholt"
+
+msgid "Defeat 25 Carrion Vultures in total. Kills count when their run reaches its result screen."
+msgstr "Besiege insgesamt 25 Aasgeier. Besiegte Aasgeier zählen, sobald ihr Lauf den Ergebnisbildschirm erreicht."
+
+msgid "Dug Out"
+msgstr "Ausgegraben"
+
+msgid "Defeat 25 Burrowing Scorpions in total. Kills count when their run reaches its result screen."
+msgstr "Besiege insgesamt 25 grabende Skorpione. Besiegte Skorpione zählen, sobald ihr Lauf den Ergebnisbildschirm erreicht."
+
+msgid "Someone Was Here"
+msgstr "Hier war jemand"
+
+msgid "Accept the blessing of the Forgotten Shelter, a rare place on the desert surface."
+msgstr "Nimm den Segen des vergessenen Unterschlupfs an, eines seltenen Ortes an der Wüstenoberfläche."
+
+msgid "Two Ways Home"
+msgstr "Zwei Wege nach Hause"
+
+msgid "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
+msgstr "Nimm den Segen des vergessenen Unterschlupfs einmal als Mensch und einmal nach einer Mutation an, in getrennten Läufen."

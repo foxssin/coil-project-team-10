@@ -8,6 +8,8 @@
 [ext_resource type="Resource" path="res://data/enemies/tank.tres" id="6_tank"]
 [ext_resource type="Resource" uid="uid://dwg7ks8l8axux" path="res://data/enemies/jackal.tres" id="7_jackal"]
 [ext_resource type="Resource" uid="uid://dmigrfn22mjrq" path="res://data/enemies/bloated.tres" id="8_bloated"]
+[ext_resource type="Resource" path="res://data/enemies/burrowing_scorpion.tres" id="9_scorpion"]
+[ext_resource type="Resource" path="res://data/enemies/carrion_vulture.tres" id="10_vulture"]
 
 [sub_resource type="Resource" id="Stage_walkers_only"]
 script = ExtResource("2_stage")
@@ -29,20 +31,20 @@ weights = PackedFloat32Array(0.15, 0.27, 0.58)
 [sub_resource type="Resource" id="Stage_tanks_join"]
 script = ExtResource("2_stage")
 start_time = 120.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.14, 0.15, 0.26, 0.45)
+enemies = Array[ExtResource("3_enemy_script")]([ExtResource("9_scorpion"), ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
+weights = PackedFloat32Array(0.06, 0.13, 0.14, 0.24, 0.43)
 
 [sub_resource type="Resource" id="Stage_bloated_join"]
 script = ExtResource("2_stage")
 start_time = 165.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("8_bloated"), ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.11, 0.12, 0.15, 0.24, 0.38)
+enemies = Array[ExtResource("3_enemy_script")]([ExtResource("10_vulture"), ExtResource("9_scorpion"), ExtResource("8_bloated"), ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
+weights = PackedFloat32Array(0.05, 0.06, 0.1, 0.11, 0.13, 0.22, 0.33)
 
 [sub_resource type="Resource" id="Stage_late_mix"]
 script = ExtResource("2_stage")
 start_time = 240.0
-enemies = Array[ExtResource("3_enemy_script")]([ExtResource("8_bloated"), ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
-weights = PackedFloat32Array(0.15, 0.14, 0.19, 0.22, 0.3)
+enemies = Array[ExtResource("3_enemy_script")]([ExtResource("10_vulture"), ExtResource("9_scorpion"), ExtResource("8_bloated"), ExtResource("6_tank"), ExtResource("7_jackal"), ExtResource("5_runner"), ExtResource("4_walker")])
+weights = PackedFloat32Array(0.06, 0.07, 0.14, 0.13, 0.16, 0.19, 0.25)
 
 [resource]
 script = ExtResource("1_map")

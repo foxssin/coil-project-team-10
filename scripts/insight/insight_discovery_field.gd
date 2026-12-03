@@ -158,6 +158,18 @@ func get_point(id: StringName) -> Variant:
 	return null
 
 
+func reserved_points() -> Array[Vector3]:
+	# Remembered site positions of the CURRENT area (placed or not yet
+	# visible): other content keeps clear of them. Read-only query.
+	var points: Array[Vector3] = []
+	var records: Variant = placements.get(area, {})
+	if records is Dictionary:
+		for point: Variant in (records as Dictionary).values():
+			if point is Vector3:
+				points.append(point)
+	return points
+
+
 func snapshot() -> Dictionary:
 	return {"area": area, "seed": seed_value, "placements": placements.duplicate(true),
 		"live_sites": sites.size(), "seen": _seen.keys()}

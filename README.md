@@ -9,11 +9,12 @@ A **Bullet Heaven** (survivor-like) game made as a university team project in Go
 - **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards.
 - **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run grants one bonus level (a real upgrade choice) and a guaranteed Cure.
 - **Also in the game:** rescue carriers (a marked Tank that always drops a Cure if you are infected with none in hand), rare oases with a gift choice, elites, and the Bloated Zombie's infectious death puddles.
+- **Combat and Identity:** two specialist enemies on the desert surface, the **Carrion Vulture** (untouchable in the air, dives onto a marked circle, then is stuck on the ground) and the **Burrowing Scorpion** (digs in, travels under a visible sand trace, erupts under a marked circle). Also the optional **Forgotten Shelter**, a rare place whose one choice reads differently for a Human and for a mutated survivor. See [Combat and Identity](#combat-and-identity).
 - **Meta progression (local, offline):** achievements and a Progress screen (Title and Pause) backed by one versioned local profile. Unlock rules for characters and starting worlds exist; every shipped character and the current world stay available. No permanent stat boosts and no currency. See [Meta progression](#meta-progression).
 
 ## Contents
 
-[Setup](#setup) · [Controls](#controls) · [Controllers and input](#controllers-and-input) · [Localization](#localization) · [Project layout](#project-layout) · [Add or edit a character](#add-or-edit-a-character) · [Weapons and abilities](#weapons-and-abilities) · [Upgrades](#upgrades) · [Enemies](#enemies) · [Meta progression](#meta-progression) · [Debug arena](#debug-arena) · [Audio](#audio) · [Windows export](#windows-export) · [Git and team practice](#git-and-team-practice) · [Current limitations](#current-limitations)
+[Setup](#setup) · [Controls](#controls) · [Controllers and input](#controllers-and-input) · [Localization](#localization) · [Project layout](#project-layout) · [Add or edit a character](#add-or-edit-a-character) · [Weapons and abilities](#weapons-and-abilities) · [Upgrades](#upgrades) · [Enemies](#enemies) · [Combat and Identity](#combat-and-identity) · [Meta progression](#meta-progression) · [Debug arena](#debug-arena) · [Audio](#audio) · [Windows export](#windows-export) · [Git and team practice](#git-and-team-practice) · [Current limitations](#current-limitations)
 
 ## Setup
 
@@ -38,11 +39,11 @@ Default bindings. Labels on the controller follow the active prompt family (the 
 | Aim | Mouse (crosshair cursor) | Right stick (keeps the last direction when released) |
 | Attack | **Hold** left mouse button (rebindable) | **Hold** right trigger RT / R2 (rebindable) |
 | Sand Step dash | Space (rebindable). Desert Reaper with *Sand Step* only | Left trigger LT / L2 (rebindable) |
-| Examine Insight discovery | E within 3 m of a revealed site (rebindable) | A / Cross (rebindable) |
+| Examine (Insight discovery, Forgotten Shelter) | E within 3 m of a revealed site (rebindable) | A / Cross (rebindable) |
 | Pause (Continue / Options / Progress / Restart / Title) | Esc | Menu / Options (Start); the prompt shows the button's icon |
 | Menus | Mouse, or arrows + Enter; Esc = Back | D-pad or left stick, A / Cross = confirm, B / Circle = back |
 
-Holding the aim stick never attacks on its own. Upgrade, oasis and mutation choices are mandatory (no Back); the Insight discovery card treats Back as **Leave**. Options, Controls and Progress are reachable from the title screen and from the pause menu; Back closes only the screen on top, and a paused run stays paused.
+Holding the aim stick never attacks on its own. Upgrade, oasis and mutation choices are mandatory (no Back); the Insight discovery and Forgotten Shelter cards treat Back as **Leave**. Options, Controls and Progress are reachable from the title screen and from the pause menu; Back closes only the screen on top, and a paused run stays paused.
 
 Input actions (`move_*`, `shoot`, `dash`, `interact`, `pause`, `aim_*`) are defined in [`project.godot`](project.godot) under *Project Settings → Input Map*. The first keyboard/mouse event and the first joypad event of a rebindable action are its defaults; further events (arrow keys, D-pad) are fixed fallbacks.
 
@@ -114,9 +115,9 @@ Preferences live in `user://input_settings.cfg` (versioned; every value is type-
 | [`export_presets.cfg`](export_presets.cfg) | Portable Windows Desktop export preset (see [Windows export](#windows-export)) |
 | `scenes/` | `run/` ([`arena.tscn`](scenes/run/arena.tscn), one run), `ui/menus/` (title, character select, pause, game over, upgrade, options), `ui/progression/` (Progress screen), `ui/hud/`, `player/`, `enemies/` (base and variants), `combat/`, `areas/`, `debug/` |
 | `scripts/` | All GDScript, grouped by responsibility. `run/` (Arena, RunFlow, run models, encounter contract), one folder per feature controller (`combat/`, `cures/`, `upgrades/`, `oasis/`, `boss/`, `insight/`, `areas/`), `challenges/` (authored encounters), `definitions/` (Resource classes `*Definition`, `*Rules`), `progression/` (meta progression: `profiles/`, `achievements/`, `unlocks/`), `ui/menus/`, `ui/progression/`, `ui/hud/`, `input/`, `localization/`, `audio/`, `platform/` (storefront seam, offline only), `debug/` and others |
-| `data/` | Tuning resources (`.tres`): `characters/`, `weapons/`, `upgrades/`, `enemies/`, `bosses/`, `hazards/`, `maps/`, `areas/`, `blessings/`, `run/`, `progression/` (catalog, `achievements/`, `unlocks/`) |
+| `data/` | Tuning resources (`.tres`): `characters/`, `weapons/`, `upgrades/`, `enemies/`, `bosses/`, `hazards/`, `maps/`, `areas/`, `blessings/`, `encounters/` (identity encounters such as the Forgotten Shelter), `run/`, `progression/` (catalog, `achievements/`, `unlocks/`) |
 | `tests/` | Versioned test suites (never exported). See [`tests/README.md`](tests/README.md) |
-| `docs/` | Versioned: [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`META_PROGRESSION.md`](docs/META_PROGRESSION.md), [`STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md), [`ENGINE_UPGRADE_DECISION.md`](docs/ENGINE_UPGRADE_DECISION.md). Other reports stay local |
+| `docs/` | Versioned: [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`META_PROGRESSION.md`](docs/META_PROGRESSION.md), [`COMBAT_AND_IDENTITY.md`](docs/COMBAT_AND_IDENTITY.md), [`STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md), [`ENGINE_UPGRADE_DECISION.md`](docs/ENGINE_UPGRADE_DECISION.md). Other reports stay local |
 | `assets/` | Tiles, shaders, UI crosshair |
 | `addons/AsepriteWizard/` | Third-party editor plugin (keep its LICENSE) |
 
@@ -252,7 +253,8 @@ The debug arena's manual spawn list scans `data/enemies/` automatically, so you 
 
 Then assign the scene to `EnemyDefinition.scene`.
 - Only a real death emits `defeated`, which grants XP and drops and spawns `death_hazard`. Distance cleanup frees the enemy silently.
-- Reusable modules: `death_hazard` ([`HazardDefinition`](scripts/definitions/hazard_definition.gd)) works for any enemy. `charge_attack` is only read by [`jackal_enemy.gd`](scripts/enemies/jackal_enemy.gd).
+- Reusable modules: `death_hazard` ([`HazardDefinition`](scripts/definitions/hazard_definition.gd)) works for any enemy. `charge_attack` is only read by [`jackal_enemy.gd`](scripts/enemies/jackal_enemy.gd). `special_attack` ([`SpecialistAttack`](scripts/definitions/specialist_attack.gd) subclasses) is read by the matching specialist script (see [Combat and Identity](#combat-and-identity)).
+- **Untargetable phases** follow one policy: while `can_take_damage()` is false, `enemy.gd` rejects hits, new bleed and knockback, and **suspends** existing bleed (stacks keep their remaining ticks; nothing is dropped or saved up). Bullets skip such a body without spending pierce, ricochets and the Scythe ignore it.
 
 **Cistern trial waves** are hard-coded in `WAVES` in [`scripts/challenges/cistern_challenge.gd`](scripts/challenges/cistern_challenge.gd). The trial is an authored `RunEncounter`: the `Encounters/CisternTrial` node in [`scenes/run/arena.tscn`](scenes/run/arena.tscn), with `area_id = cistern`. The Arena itself has no cistern code (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)). Each recipe `id` is the **file name** under `data/enemies/`. The waves don't read map stages, so edit them separately.
 
@@ -266,6 +268,90 @@ Bosses must go through BossDirector. Both the debug list and direct spawn comman
 - The boss references its own `EnemyDefinition`, [`data/enemies/dune_abomination.tres`](data/enemies/dune_abomination.tres), with `is_boss = true`.
 - The schedule is in [`data/run/standard_boss_rules.tres`](data/run/standard_boss_rules.tres) ([`BossEventRules`](scripts/definitions/boss_event_rules.gd)).
 - The BossDirector node in `arena.tscn` has a single `boss_definition`.
+
+## Combat and Identity
+
+Two ordinary specialist enemies for the desert surface and one optional identity encounter. Details, rules and rejected alternatives: [`docs/COMBAT_AND_IDENTITY.md`](docs/COMBAT_AND_IDENTITY.md).
+
+### Carrion Vulture
+
+An infected scavenger bird. It circles out of reach, marks a landing zone, dives, and then sits dazed on the ground.
+
+| Phase | What you see | Hittable | Harmful |
+|---|---|---|---|
+| Approach / circle | Bird high above its dark ground shadow | No | No |
+| Warning (1.1 s) | Hovers; a faint lane from the shadow and an orange circle fill. A screech plays once | No | No |
+| Dive (about 0.6 s) | Drops along the lane; the shadow slides and shrinks | No | No |
+| Strike (0.18 s) | Lands on the marked point | Yes | Only inside the circle (1.6 m + 0.2 m) |
+| Recovery (1.9 s) | On the ground, wings spread, gold glow | **Yes** | No |
+| Lift-off (0.5 s) | Rises again, then circles; next dive after a 3.2 s cooldown | No | No |
+
+The landing point is fixed when the warning starts: the player's position then, at most 9 m away. It never follows you, and pause, menus and travel freeze every timer. A dive starts only after 0.4 s on screen, within 11 m, and with a free attack slot (one vulture dives at a time). Its body never pushes or infects you; only the landing hurts, through the normal contact rules (2 s immunity, Sand Step, cures first). Recovery fits about 9 Pistol shots, two Shotgun blasts or two Scythe swings at base cadence. Health 4, XP 4, spawn cost 4, at most 2 alive.
+
+**Airborne invulnerability is honest.** Only the bird model rises (3 m); its collision capsule stays on the ground inside the shared Y = 0.9 weapon plane. While it is airborne, `can_take_damage()` is false, so shots pass through it to targets behind, bleed pauses and knockback is ignored.
+
+### Burrowing Scorpion
+
+An armoured scorpion that tunnels to where you stood.
+
+| Phase | What you see | Hittable | Harmful |
+|---|---|---|---|
+| Surface | Walks towards you | Yes | Body contact, like any zombie |
+| Burrow (0.5 s) | Sinks; the yellow strike circle appears **at once** where you stood | No | No |
+| Tunnel (up to about 1.4 s) | A sand mound travels to the circle, leaving a dust trail | No | No |
+| Warning (1.0 s) | The mound trembles under the filling circle; a rumble plays | No | No |
+| Emerge (0.4 s) | Rises out of the sand | Yes | **No** |
+| Windup (0.45 s) | Tail cocked, chitin rattle | Yes | No |
+| Strike (0.2 s) | Sting | Yes | Only inside the circle (1.7 m + 0.2 m) |
+| Recovery (1.8 s) | Tail down, gold glow; next burrow after 4 s | Yes | No |
+
+It digs in only between 3.5 m and 11 m from you, after 0.5 s on screen, with a free attack slot. The buried part is hard-bounded (`max_hidden_seconds`); if that bound were ever reached, it surfaces in place and skips its strike. It can never stay hidden or hold up the run. Health 5, knockback resistance 0.3, XP 4, spawn cost 3.5, at most 3 alive.
+
+**Shared attack budget.** At most two committed specialist attacks (warning to strike) run at once in a run, and at most one per type up to its `max_concurrent` (vulture 1, scorpion 2). The budget belongs to the run's `SpawnDirector`. Slots are released when the attack ends, on death, and on any despawn, travel clean-up or teardown.
+
+**Spawn tuning (surface only; the cistern pool and the scripted trial waves are unchanged).** Weights were *moved* from existing enemies, so every stage still sums to 1 and income, live cap and density are untouched:
+
+| Stage | Burrowing Scorpion | Carrion Vulture | Reduced |
+|---|---|---|---|
+| 2:00 | 0.06 | none | Tank 0.14→0.13, Jackal 0.15→0.14, Runner 0.26→0.24, Walker 0.45→0.43 |
+| 2:45 | 0.06 | 0.05 | Bloated 0.11→0.10, Tank 0.12→0.11, Jackal 0.15→0.13, Runner 0.24→0.22, Walker 0.38→0.33 |
+| 4:00+ | 0.07 | 0.06 | Bloated 0.15→0.14, Tank 0.14→0.13, Jackal 0.19→0.16, Runner 0.22→0.19, Walker 0.30→0.25 |
+
+So the scorpion joins before the 4:00 Survival boss, and the vulture joins at 2:45.
+
+### The Forgotten Shelter
+
+A rare, optional place on the desert surface. No Insight is needed. One seeded roll per run decides whether it exists (45 %) and when it appears (70–200 s of active play, delayed while a boss warning, fight, due boss or due Survival win owns the moment). It stands 11–15 m from you, at least 7 m from portals, boss markers, the oasis and Insight sites. A toast and a label announce it. Walk within 3 m and press **Interact**.
+
+- **One place, one choice, two presentations.** The card follows your *actual* identity at that moment. You are Human until you really choose a mutation, so an undecided mutation choice still reads as Human. As a Human you read human remnants (a cold lantern, a child's drawing) and can **Light the lantern and rest**. After mutating you sense an organic trail and can **Follow the scent**. With Dune Sight 1+ the card adds a flavour line only.
+- **Reward (equal power budget).** Human: *Kept Lantern*. Mutated: *Hunter's Scent*. Both give **+12 % walk speed for 45 s** through the existing blessing rules (one blessing at a time; another blessing is replaced, and the card says so first). This is deliberately conservative: a little stronger and longer than the oasis's Swift Sands (+10 %, 30 s), never permanent, and no Cure.
+- **Once per run, shared by both identities.** Leave costs nothing and you may come back. Accept reserves the single completion first, then grants the blessing, then commits the milestone. If your identity changes while the card is open, the stale offer is refused and the card redraws for your new identity. Repeated clicks, replayed signals, area re-entry and mutating later never pay twice.
+- **Safety.** No damage, no waves, no escort. The card refuses (with the reason) during a boss warning or fight, while a scheduled boss is due, or when a Survival win is due. Travel, results and other menus cannot coexist with it. Pause never ages its timers. Leaving the surface hides it without resetting it. It never holds back the scheduled boss.
+
+**Debug (debug arena).** *Combat → Specialists: attack at next legal moment* skips only cooldowns and circling delays (on-screen, range and budget gates still apply). Spawn `carrion_vulture.tres` / `burrowing_scorpion.tres` from the enemy list. *World → Reveal shelter now* and *Visit shelter* use the real placement, blockers, card and claim. Inspect shows `specialists` (state, targetability, slot, strike centre, bleed), `specialist_budget` and the `ForgottenShelter` encounter snapshot. Fixture runs are tainted and leased, so nothing counts.
+
+### Add another specialist enemy
+
+1. Write a script that `extends "res://scripts/enemies/specialist_enemy.gd"`. Give it one state enum, a `_set_state()` boundary and the policy answers `is_targetable()`, `is_striking()`, `is_body_harmful()` (optionally `accepts_knockback()`). The base derives `can_take_damage()`, `can_infect()` and `is_touching_player()` from these. Snapshot `strike_center` when the warning starts and call `show_marker()` / `update_marker()` / `flash_marker()`. Call `reserve_attack_slot()` last in the start gate and `release_attack_slot()` when the attack ends. Override `_default_attack()` to return your module type.
+2. Add a `SpecialistAttack` subclass in `scripts/definitions/` for its tunables, clamped in `_sanitize_into()`.
+3. Make an inherited scene of `scenes/enemies/enemy.tscn` with your script, then a `data/enemies/<id>.tres` with `scene`, `special_attack`, `spawn_cost`, `max_alive`, sounds and stats (`height` ≥ 1.0).
+4. Move weight into map stages (keep each stage's sum) of the areas where it is readable.
+5. Add sound recipes to `SoundBank.SFX` (shared enemy groups for voices/hits/deaths, `specialist_tell` / `specialist_attack` for cues).
+6. Translate `display_name` in all catalogs. Add a kill achievement if you like (see below).
+
+### Add another identity encounter
+
+1. Create `data/encounters/<id>.tres` ([`IdentityEncounterDefinition`](scripts/definitions/identity_encounter_definition.gd)): texts per identity, two `BlessingDefinition`s with **equal** numbers, appearance window/chance, placement distances and a `milestone_id`.
+2. Add a node with [`identity_encounter.gd`](scripts/challenges/identity_encounter.gd) under `Encounters` in `scenes/run/arena.tscn` (append it after the existing ones), set `area_id` and `definition`.
+3. Add the milestone id to `ProgressMetrics.MILESTONES` (subject required). Restrict its subjects in `MILESTONE_SUBJECTS`, list it in `MILESTONE_ONCE_PER_RUN` (one shared reward per run), and map it in `apply_milestone()` to a counter (and optionally an identity set) in `KINDS`.
+4. Put every text in `en.po`, `de.po` and `pl.po` (including upper-case blessing titles).
+
+For a different kind of paused choice, write your own `EncounterModal` subclass and return it from `RunEncounter.get_modal()`. The Arena registers it generically (flow state `ENCOUNTER`), and you open it with `context.request_modal`.
+
+### Achievements for new content
+
+- **Kill goals for an enemy:** add a COUNTER constant to `ProgressMetrics.KINDS` and one `ProgressMetrics.ENEMY_KILL_METRICS` entry (`&"<enemy id>": &"<metric>"`). Then add an achievement `.tres` on that metric. Genuine kills are tallied per run by stable `EnemyDefinition.id` (`ProgressRun.record_kill`, called by the Arena's kill pipeline) and committed only with an eligible finished result. Despawns never count, and the total `enemies_defeated` is never doubled.
+- **Encounter goals:** a milestone as above; a set metric with `goal = 2` gives "both identities" achievements.
 
 ## Mutations and Human identity
 
@@ -467,7 +553,7 @@ priority work as for the normal boss.
 
 **Playing.** Open **Progress** on the title screen or in the pause menu. The **Achievements** tab lists every achievement with its exact rule, `value / goal` progress and any achievement it still needs. The **Content** tab lists each character and starting world: available from the start, unlocked, or locked with its requirements. A short notice in the top-right corner announces a newly earned achievement; it never takes focus or pauses anything. Today every character and the Desert Dunes are available from the start, and nothing gives a permanent stat bonus.
 
-**What counts.** A run counts when it reaches its result screen (victory or defeat). Restart, Back to Title and quitting mid-run never add run statistics. Two verified milestones count at once and stay counted even if you then leave the run: clearing the cistern trial, and defeating the summoned Thirsting Saint (its real reward commit). Survival wins count only when the real rule is met (5:00 survived **and** the Dune Abomination slain); Endless has no victory. Runs started from the debug arena never count. Ordinary F5/F6 play in the editor does count.
+**What counts.** A run counts when it reaches its result screen (victory or defeat). Restart, Back to Title and quitting mid-run never add run statistics. Kills of specific enemies (Carrion Vultures, Burrowing Scorpions) count the same way: genuine deaths, committed at the result screen. Three verified milestones count at once and stay counted even if you then leave the run: clearing the cistern trial, defeating the summoned Thirsting Saint (its real reward commit), and accepting the Forgotten Shelter's blessing (with the identity you had). Survival wins count only when the real rule is met (5:00 survived **and** the Dune Abomination slain); Endless has no victory. Runs started from the debug arena never count. Ordinary F5/F6 play in the editor does count.
 
 **Owner and files.** The [`GameProgress`](scripts/progression/progression_service.gd) autoload owns the profile in `user://profiles/local/profile.json` (versioned JSON with a backup copy and recovery). Gameplay only reports facts. [`docs/META_PROGRESSION.md`](docs/META_PROGRESSION.md) documents the schema, recovery cases, commit rules, leases and limits.
 
@@ -483,6 +569,10 @@ priority work as for the normal boss.
 | Sand Sweeper | Defeat 1000 zombies in total. Kills count when their run reaches its result screen. |
 | Restless Dead | Reach the result screen of 10 runs, win or lose. |
 | Long Night | Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen. |
+| Grounded | Defeat 25 Carrion Vultures in total. Kills count when their run reaches its result screen. |
+| Dug Out | Defeat 25 Burrowing Scorpions in total. Kills count when their run reaches its result screen. |
+| Someone Was Here | Accept the blessing of the Forgotten Shelter, a rare place on the desert surface. |
+| Two Ways Home | Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs (after Someone Was Here). |
 
 ### Add an achievement
 
@@ -502,6 +592,10 @@ Achievements are data. A new achievement on an **existing metric** needs no code
    | `cistern_trials_cleared` | counter | immediately: verified trial clear |
    | `optional_boss_victories` | counter | immediately: verified optional boss reward |
    | `optional_bosses_defeated` | set of boss ids | immediately: same (`thirsting_saint`) |
+   | `carrion_vultures_defeated` | counter | run end: genuine Carrion Vulture kills of that run |
+   | `burrowing_scorpions_defeated` | counter | run end: genuine Burrowing Scorpion kills of that run |
+   | `forgotten_shelter_completions` | counter | immediately: verified Forgotten Shelter reward |
+   | `forgotten_shelter_identities` | set of identities | immediately: same (`human`, `mutated`) |
 
    A counter or best reaches `goal`. A set counts distinct entries, or, with a `subject`, counts 1 when that entry is present (then `goal` must be 1).
 2. **Create the resource** `data/progression/achievements/reaper_survivor.tres` (FileSystem dock: duplicate an existing achievement and edit it in the Inspector, or write it as text):
@@ -544,7 +638,7 @@ Achievements are data. A new achievement on an **existing metric** needs no code
    Then run `tests/regression/progression_profiles.gd` (it validates the shipped catalog) and `tests/validation/presentation_validation.gd` (catalog coverage).
 6. **Check the UI**: F5, open **Progress**: the new row shows `Progress: 0 / 1` and its rule. Earn it in an ordinary run (the debug arena never counts); the notice appears once and the row turns to **Earned**. An existing profile that already meets the rule earns it quietly on the next start.
 
-**Automatic:** evaluation, idempotent grants across reloads, the Progress row, the notice, saving, debug-run exclusion and the optional platform mirror. **Needs code:** a brand-new metric (an entry in `ProgressMetrics.KINDS` plus how a fact changes it) or a brand-new fact. A new verified milestone is reported by its owner: a `RunEncounter` calls `commit_milestone(&"<id>")` right after its own once-only reward reservation (as `CisternChallenge` does), the id is added to `ProgressMetrics.MILESTONES`, and `ProgressMetrics.apply_milestone` maps it to a metric. Never report a milestone from a debug command, a failed or aborted outcome, or a status change.
+**Automatic:** evaluation, idempotent grants across reloads, the Progress row, the notice, saving, debug-run exclusion and the optional platform mirror. **Needs code:** a brand-new metric (an entry in `ProgressMetrics.KINDS` plus how a fact changes it) or a brand-new fact. A kill counter for another enemy is the smallest case: one `KINDS` entry plus one `ENEMY_KILL_METRICS` entry (see [Achievements for new content](#achievements-for-new-content)). New counters and sets are additive: old profiles load unchanged, with no schema migration. A new verified milestone is reported by its owner: a `RunEncounter` calls `commit_milestone(&"<id>")` right after its own once-only reward reservation (as `CisternChallenge` does), the id is added to `ProgressMetrics.MILESTONES`, and `ProgressMetrics.apply_milestone` maps it to a metric. Never report a milestone from a debug command, a failed or aborted outcome, or a status change.
 
 ### Add a character or starting-world unlock rule
 
@@ -626,8 +720,8 @@ Test suites and the debug arena hold `GameProgress.begin_debug_lease()`: a tempo
 | Tab | Use it for |
 |---|---|
 | Fixture | Character, mode, area, seeds, start clock, slow motion (0.1–1.0×), *Clock +10 s / +60 s* |
-| Combat | Godmode, normal spawning, spawn 1–12 enemies off-screen or at the next floor click, boss events (start, relocate, defeat), grant XP or the next level, apply a specific upgrade rank |
-| World | Set cures, drop normal/boss/rescue cures, simulate or clear infection, set the countdown and episode counter, oasis and blessings, defeat the current cistern wave, discover/open/travel quicksand, force a failed area load, Insight sites and the optional Thirsting Saint (visit/summon/attack choice/defeat/lose/reset) |
+| Combat | Godmode, normal spawning, spawn 1–12 enemies off-screen or at the next floor click (including the two specialists), specialists attack at the next legal moment, boss events (start, relocate, defeat), grant XP or the next level, apply a specific upgrade rank |
+| World | Set cures, drop normal/boss/rescue cures, simulate or clear infection, set the countdown and episode counter, oasis and blessings, defeat the current cistern wave, discover/open/travel quicksand, force a failed area load, Insight sites and the optional Thirsting Saint (visit/summon/attack choice/defeat/lose/reset), the Forgotten Shelter (reveal now, visit) |
 | Inspect | Read-only JSON snapshot of the live models (5 Hz) |
 
 **Things to know:**
@@ -648,6 +742,7 @@ All sound is **synthesized in code**. There are no audio files.
 - Resources refer to sounds by ID: weapon `attack_sound`, enemy `spawn_sound` and `death_sound`, boss cues. To add an SFX, copy an `SFX` entry under a new ID and reference that ID. An unknown ID plays nothing and logs a warning once.
 - Music comes from `MapDefinition.music_cue` (`desert_combat`, `cistern_depths`). A non-empty `AreaDefinition.music_cue` overrides it, and `BossDefinition.music_cue` plays during fights (`boss_battle`; the optional Thirsting Saint uses `thirsting_saint`).
 - Valid music cues are listed in `SoundBank.MUSIC_CUES`. A brand-new track needs a composition, a branch in `render_music()`, and its exact sample-frame length in `get_music_loop_frames()`. Append its cue to the list to preserve the existing background-prefetch priority.
+- Combat and Identity adds `vulture_*`, `scorpion_*` and `shelter_*` cues. Voices, hits and deaths share the existing enemy groups; warnings use a small `specialist_tell` group (weapon priority, so a crowd never drops a warning); attack events use `specialist_attack`; the Shelter uses its own one-voice groups. Each event plays one cue, never a per-frame loop.
 - Route playback through `GameAudio`, rather than creating another music owner. SFX recipes define `volume_db`, voice groups and throttling; follow a similar existing entry to avoid overlapping enemy sounds. After editing recipes, stop and relaunch the game (F8, then F5/F6) to rebuild the cached audio; in-game Restart keeps the autoload alive. Title-screen Options changes the live Music/SFX bus volumes.
 
 ## Windows export
@@ -658,7 +753,7 @@ Command line (after installing templates): `godot --headless --path . --export-r
 
 ## Git and team practice
 
-- `.gitignore` excludes `.godot/` (the editor cache), `/android/`, `/tests/output/` and the local reports in `docs/`. Only `docs/ARCHITECTURE.md`, `docs/META_PROGRESSION.md`, `docs/STEAM_INTEGRATION_PLAN.md` and `docs/ENGINE_UPGRADE_DECISION.md` are versioned. Never commit generated screenshots or profile fixtures (they stay in `tests/output/`).
+- `.gitignore` excludes `.godot/` (the editor cache), `/android/`, `/tests/output/` and the local reports in `docs/`. Only `docs/ARCHITECTURE.md`, `docs/META_PROGRESSION.md`, `docs/COMBAT_AND_IDENTITY.md`, `docs/STEAM_INTEGRATION_PLAN.md` and `docs/ENGINE_UPGRADE_DECISION.md` are versioned. Never commit generated screenshots or profile fixtures (they stay in `tests/output/`).
 - **Do commit:** `.tscn`, `.tres`, `.gd` **with their `.gd.uid` files**, `.gdshader.uid`, `*.import` metadata (e.g. `icon.svg.import`, `*.png.import`), `localization/*.po` and `export_presets.cfg`. **Don't commit** `.godot/` or exported builds.
 - Move and rename files **inside the Godot FileSystem dock** so references and UIDs stay valid.
 - After tuning a resource, start a fresh run or reset the debug fixture; existing actors and cached weapon stats may still contain their previous snapshots.
@@ -677,7 +772,8 @@ Command line (after installing templates): `godot --headless --path . --export-r
 - **Localization:** English, German and Polish ship; the two new translations await native proofreading. Other language rows are disabled TODO placeholders. The pseudo locale is a developer tool, not a language. Number formats are not localized. Font coverage for non-Latin scripts depends on the OS fallback or a replacement font.
 - **Export:** the coordinator exported the resource pack and passed a 19-check packaged smoke test. The final standalone Windows EXE is deliberately deferred until the user feedback, fixes and remaining assets are integrated; matching Godot 4.7.2 export templates will be required.
 - The game has two areas, one scheduled boss and one optional Insight boss (the Thirsting Saint). Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
-- Insight tracks, memory caches, the Echo Shrine and the optional Thirsting Saint are implemented. Human/mutated flavor exists, but identity-specific gameplay encounters remain future work. The Saint's visuals are code-built placeholders.
+- Insight tracks, memory caches, the Echo Shrine and the optional Thirsting Saint are implemented. The Forgotten Shelter is the first identity-specific encounter; its reward is identical for both identities by design. The Saint's, the specialists' and the Shelter's visuals are code-built placeholders.
+- The Carrion Vulture and Burrowing Scorpion are surface-only; the Sunken Cistern pool and the cistern trial waves are unchanged. The Forgotten Shelter is placed once per run near the player and stays put. In the endless desert you may leave it far behind (there is no edge arrow for it). An oasis or Insight site that appears *later* may be placed near it. When two interaction prompts overlap, the Insight site is examined first.
 
 ### Planned languages and proofreading
 

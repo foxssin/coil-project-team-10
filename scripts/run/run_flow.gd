@@ -26,12 +26,16 @@ extends RefCounted
 #   AREA_TRAVEL a portal channel committed; fade and area swap
 #   MUTATION    the once-per-run identity choice after a real cure
 #   DISCOVERY   an Insight site (or the optional boss mirror) is examined
+#   ENCOUNTER   a paused choice owned by an authored RunEncounter (its
+#               EncounterModal), for example the Forgotten Shelter. The Arena
+#               only knows the generic EncounterModal contract
 #
 # The numeric values are part of the debug/test contract (0 = PLAYING,
 # 3 = RESULT, 8 = DISCOVERY ...). New states must be APPENDED.
 #
 # Allowed transitions:
-#   PLAYING     -> PAUSED, UPGRADE, RESULT, OASIS, AREA_TRAVEL, MUTATION, DISCOVERY
+#   PLAYING     -> PAUSED, UPGRADE, RESULT, OASIS, AREA_TRAVEL, MUTATION, DISCOVERY,
+#                  ENCOUNTER
 #   PAUSED      -> PLAYING, TRANSITION
 #   UPGRADE     -> PLAYING, RESULT, MUTATION
 #   RESULT      -> (none)                (Restart/Title reload the whole scene)
@@ -40,15 +44,17 @@ extends RefCounted
 #   AREA_TRAVEL -> PLAYING, UPGRADE, RESULT, MUTATION
 #   MUTATION    -> PLAYING, UPGRADE, RESULT
 #   DISCOVERY   -> PLAYING, UPGRADE, MUTATION, RESULT
+#   ENCOUNTER   -> PLAYING, UPGRADE, MUTATION, RESULT
 # Queued level-ups stay inside UPGRADE (no unpause between them). A rejected
 # request changes nothing and returns false, which is how stale deferred calls
 # and late signals are neutralized.
 # ---------------------------------------------------------------------------
 
-enum State { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS, AREA_TRAVEL, MUTATION, DISCOVERY }
+enum State { PLAYING, PAUSED, UPGRADE, RESULT, TRANSITION, OASIS, AREA_TRAVEL, MUTATION, DISCOVERY, ENCOUNTER }
 
 const TRANSITIONS := {
-	State.PLAYING: [State.PAUSED, State.UPGRADE, State.RESULT, State.OASIS, State.AREA_TRAVEL, State.MUTATION, State.DISCOVERY],
+	State.PLAYING: [State.PAUSED, State.UPGRADE, State.RESULT, State.OASIS, State.AREA_TRAVEL, State.MUTATION, State.DISCOVERY,
+		State.ENCOUNTER],
 	State.PAUSED: [State.PLAYING, State.TRANSITION],
 	State.UPGRADE: [State.PLAYING, State.RESULT, State.MUTATION],
 	State.RESULT: [],
@@ -57,6 +63,7 @@ const TRANSITIONS := {
 	State.AREA_TRAVEL: [State.PLAYING, State.UPGRADE, State.RESULT, State.MUTATION],
 	State.MUTATION: [State.PLAYING, State.UPGRADE, State.RESULT],
 	State.DISCOVERY: [State.PLAYING, State.UPGRADE, State.MUTATION, State.RESULT],
+	State.ENCOUNTER: [State.PLAYING, State.UPGRADE, State.MUTATION, State.RESULT],
 }
 const HISTORY_LIMIT := 64
 
@@ -99,7 +106,8 @@ func is_playing() -> bool:
 func accepts_same_frame_events() -> bool:
 	# Kills and hazard requests are accepted while PLAYING, and in the states a
 	# PLAYING physics step can enter mid-frame (UPGRADE, OASIS, AREA_TRAVEL,
-	# MUTATION, DISCOVERY): a bullet that was already resolving in that step
-	# still lands. RESULT, PAUSED and TRANSITION reject them.
+	# MUTATION, DISCOVERY, ENCOUNTER): a bullet that was already resolving in
+	# that step still lands. RESULT, PAUSED and TRANSITION reject them.
 	return state == State.PLAYING or state == State.UPGRADE or state == State.OASIS \
-		or state == State.AREA_TRAVEL or state == State.MUTATION or state == State.DISCOVERY
+		or state == State.AREA_TRAVEL or state == State.MUTATION or state == State.DISCOVERY \
+		or state == State.ENCOUNTER

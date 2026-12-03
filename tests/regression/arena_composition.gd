@@ -158,9 +158,23 @@ func _test_composition() -> void:
 	check(arena.bosses.optional_status_changed.get_connections().size() == 1, "optional boss status wired once")
 	check(gi.active_controller_lost.get_connections().size() == baseline_lost + 1 \
 		and gi.aim_source_changed.get_connections().size() == baseline_aim + 1, "one GameInput subscription per live arena")
-	# Default configuration: the authored trial encounter, bound by area id.
-	check(arena.encounters.size() == 1 and arena.encounters[0].area_id == &"cistern", "default arena binds its authored trial encounter")
-	check(arena.encounters[0].context == arena.encounter_context, "encounter received the shared EncounterContext")
+	# Default configuration: the authored trial encounter first (bound by area
+	# id), then every other authored encounter of the scene (the Forgotten
+	# Shelter). Counted from the scene, not hard-coded.
+	var authored := 0
+	for child in arena.get_node("Encounters").get_children():
+		if is_instance_of(child, load("res://scripts/run/run_encounter.gd")):
+			authored += 1
+	check(arena.encounters.size() == authored and arena.encounters[0].area_id == &"cistern",
+		"default arena binds its authored trial encounter (first) and every other authored encounter")
+	for encounter in arena.encounters:
+		check(encounter.context == arena.encounter_context, "%s received the shared EncounterContext" % encounter.name)
+	var shelter: Node = arena.get_node_or_null("Encounters/ForgottenShelter")
+	check(is_instance_of(shelter, load("res://scripts/challenges/identity_encounter.gd")) and shelter.area_id == &"surface" and arena.encounters.has(shelter),
+		"the authored Forgotten Shelter is bound to the surface")
+	check(shelter != null and is_instance_of(shelter.get_modal(), load("res://scripts/run/encounter_modal.gd")) and arena._modals.has(shelter.get_modal())
+		and shelter.get_modal().resolved.get_connections().size() == 1,
+		"the encounter's modal is registered once with the shared modal machinery")
 	check(arena.get_area_id() == &"surface" and arena.travel_block_reason() == &"" and arena.interaction_block_reason() == "" \
 		and arena.sealed_portal_caption() == "", "on the surface the trial encounter blocks nothing")
 	check(arena.debug_hooks == null and arena.combat.debug_guard == null and not arena.discovery.debug_enabled \
@@ -370,5 +384,6 @@ func _test_travel_cancelled_by_result() -> void:
 func _test_base_names_no_content() -> void:
 	# The generic Arena must not name a concrete area, encounter or boss.
 	var source := FileAccess.get_file_as_string(ARENA_SCRIPT).to_lower()
-	for word in ["cistern", "saint", "thirsting", "quicksand", "surface", "mirror", "abomination"]:
+	for word in ["cistern", "saint", "thirsting", "quicksand", "surface", "mirror", "abomination",
+			"shelter", "vulture", "scorpion"]:
 		check(not source.contains(word), "scripts/run/arena.gd does not mention '%s'" % word)

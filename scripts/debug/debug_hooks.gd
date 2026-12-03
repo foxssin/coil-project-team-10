@@ -275,6 +275,25 @@ func execute(command: StringName, value: Variant = null) -> String:
 					break
 			if not defeated_wave:
 				return reject("wait for an active challenge wave")
+		# Combat and Identity specialists: skip only cooldowns/circling. The
+		# on-screen, range and attack-budget gates of every enemy still apply.
+		&"specialist_attack":
+			var readied := 0
+			for enemy in a.enemies.get_children():
+				if enemy.has_method("debug_ready_attack") and not bool(enemy.get("is_dead")):
+					enemy.call("debug_ready_attack")
+					readied += 1
+			if readied == 0:
+				return reject("spawn a Carrion Vulture or Burrowing Scorpion first")
+		# The Forgotten Shelter: real placement, blockers, card and claim.
+		&"shelter_reveal":
+			var shelter := _identity_encounter(a)
+			if shelter == null or not shelter.debug_reveal():
+				return reject("needs the surface, no boss event and an unclaimed shelter")
+		&"shelter_visit":
+			var visited := _identity_encounter(a)
+			if visited == null or not visited.debug_visit():
+				return reject("reveal the shelter first; it must be unclaimed and unblocked")
 		_:
 			return reject("unknown command")
 	if int(a.flow_state) == FLOW_PLAYING:
@@ -307,6 +326,22 @@ func _spawn(a: Node3D, options: Dictionary) -> String:
 		if a.director.spawn_definition(definition, {}, point) != null:
 			made += 1
 	return "Spawned %d / %d (live cap and placement rules apply)" % [made, count]
+
+
+func _identity_encounter(a: Node3D) -> IdentityEncounter:
+	for encounter in a.encounters:
+		if encounter is IdentityEncounter:
+			return encounter
+	return null
+
+
+func specialist_probes(a: Node3D) -> Array:
+	# Live specialist state probes (bounded; read-only).
+	var probes: Array = []
+	for enemy in a.enemies.get_children():
+		if enemy.has_method("specialist_snapshot") and probes.size() < 12:
+			probes.append(enemy.call("specialist_snapshot"))
+	return probes
 
 
 func snapshot() -> Dictionary:
@@ -345,6 +380,8 @@ func snapshot() -> Dictionary:
 		# The first encounter keeps the historical "challenge" key.
 		"challenge": encounters.values()[0] if not encounters.is_empty() else {},
 		"encounters": encounters,
+		"specialists": specialist_probes(a),
+		"specialist_budget": a.director.attack_budget.snapshot(),
 		# Input device state and language (read-only).
 		"input": GameInput.snapshot(), "locale": GameLocale.current_locale,
 		"controller_pauses": a.controller_pauses,

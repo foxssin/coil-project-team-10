@@ -1600,3 +1600,92 @@ msgstr "Long Night"
 msgid "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
 msgstr "Survive 10:00 in a single Endless run. The time counts when the run reaches its result screen."
 
+# ------------------------------------------------ combat and identity --
+
+msgid "Carrion Vulture"
+msgstr "Carrion Vulture"
+
+msgid "Burrowing Scorpion"
+msgstr "Burrowing Scorpion"
+
+msgid "Kept Lantern"
+msgstr "Kept Lantern"
+
+#. Upper-case title form of the blessing name (reward card).
+msgid "KEPT LANTERN"
+msgstr "KEPT LANTERN"
+
+msgid "Someone kept a light burning for whoever came next."
+msgstr "Someone kept a light burning for whoever came next."
+
+msgid "Hunter's Scent"
+msgstr "Hunter's Scent"
+
+#. Upper-case title form of the blessing name (reward card).
+msgid "HUNTER'S SCENT"
+msgstr "HUNTER'S SCENT"
+
+msgid "The trail pulls you forward."
+msgstr "The trail pulls you forward."
+
+msgid "The Forgotten Shelter"
+msgstr "The Forgotten Shelter"
+
+#. Forgotten Shelter card text for a Human survivor.
+msgid "Under a torn tarp: a cold lantern, a child's drawing and a sealed ration tin. Someone meant to come back."
+msgstr "Under a torn tarp: a cold lantern, a child's drawing and a sealed ration tin. Someone meant to come back."
+
+#. Extra line shown only with Dune Sight (Insight) for a Human survivor.
+msgid "Dune Sight: tally marks on the beam count twelve days, then stop."
+msgstr "Dune Sight: tally marks on the beam count twelve days, then stop."
+
+msgid "Light the lantern and rest"
+msgstr "Light the lantern and rest"
+
+#. Forgotten Shelter card text after a mutation was chosen.
+msgid "Your changed senses catch a trail: old sweat, dried blood, the warmth of the last people who hid here. It still leads on."
+msgstr "Your changed senses catch a trail: old sweat, dried blood, the warmth of the last people who hid here. It still leads on."
+
+#. Extra line shown only with Dune Sight (Insight) after a mutation.
+msgid "Dune Sight: the trail circles back here. They never truly left."
+msgstr "Dune Sight: the trail circles back here. They never truly left."
+
+msgid "Follow the scent"
+msgstr "Follow the scent"
+
+msgid "Leave it be"
+msgstr "Leave it be"
+
+msgid "A forgotten shelter stands half-buried nearby. Approach and press {input:interact}."
+msgstr "A forgotten shelter stands half-buried nearby. Approach and press {input:interact}."
+
+msgid "Once per run."
+msgstr "Once per run."
+
+msgid "Unavailable: already taken or out of reach."
+msgstr "Unavailable: already taken or out of reach."
+
+msgid "Grounded"
+msgstr "Grounded"
+
+msgid "Defeat 25 Carrion Vultures in total. Kills count when their run reaches its result screen."
+msgstr "Defeat 25 Carrion Vultures in total. Kills count when their run reaches its result screen."
+
+msgid "Dug Out"
+msgstr "Dug Out"
+
+msgid "Defeat 25 Burrowing Scorpions in total. Kills count when their run reaches its result screen."
+msgstr "Defeat 25 Burrowing Scorpions in total. Kills count when their run reaches its result screen."
+
+msgid "Someone Was Here"
+msgstr "Someone Was Here"
+
+msgid "Accept the blessing of the Forgotten Shelter, a rare place on the desert surface."
+msgstr "Accept the blessing of the Forgotten Shelter, a rare place on the desert surface."
+
+msgid "Two Ways Home"
+msgstr "Two Ways Home"
+
+msgid "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
+msgstr "Accept the Forgotten Shelter's blessing once as a Human and once after mutating, in separate runs."
+

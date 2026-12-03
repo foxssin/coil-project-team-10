@@ -208,3 +208,5 @@ The Scarab fixture also runs the current 83-actor Cistern trial, shared Shotgun
 volley damage, post-clear doubling groups, the real 250-actor cap and Runner
 rescue at capacity, surface-cap restoration, seeded discovery odds and once-only
 portal retirement. Physics load is a smoke check, not a frame-rate benchmark.
+
+`regression/runtime_achievements.gd`: live threshold crossings, cumulative-delta deduplication, real enemy callbacks, non-completion on abandonment, taint/stale exclusion, batched saves, save failure/retry and persisted reload. The Scarab fixture now validates the 7-second interval, stronger weave, hidden banner and 1000-actor smoke load with 500 surface cap restoration.

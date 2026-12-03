@@ -34,13 +34,14 @@ extends RefCounted
 #   milestone stays committed if the player later restarts or quits: it was
 #   earned and saved already.
 #
-# KILL TALLY (run-end fact)
-#   record_kill(enemy_id) counts GENUINE kills by stable EnemyDefinition.id
-#   while ACTIVE (the Arena calls it from its accepted kill pipeline only;
-#   distance cleanup and replacement never reach it). The bounded tally is
-#   added to the frozen result as "kills_by_enemy" in finish() and is only
-#   committed with an eligible finished run; an abandoned or tainted run
-#   commits nothing. It never changes the total "kills" fact.
+# RUNTIME FACTS (immediate while eligible and ACTIVE)
+#   record_kill(enemy_id, event_token) tallies accepted deaths and dedupes the
+#   unique enemy identity. record_scheduled_boss(token) requires that accepted
+#   kill. record_elapsed(seconds) publishes new whole active Endless seconds.
+#   Cumulative snapshots let the service apply only positive deltas; RESULT
+#   reconciles remaining totals without counting already committed facts twice.
+#   Abandonment keeps accepted facts and earned achievements, but never counts
+#   as a completion or victory. After taint, new facts are excluded permanently.
 # Pure model: no autoload identifiers. The sink is the service callback
 #   func(run: ProgressRun, kind: StringName, payload: Dictionary) -> bool.
 # ---------------------------------------------------------------------------
@@ -48,6 +49,7 @@ extends RefCounted
 enum State { ACTIVE, FINISHED, ABANDONED }
 
 const KIND_MILESTONE := &"milestone"
+const KIND_RUNTIME := &"runtime"
 const KIND_RESULT := &"result"
 const KIND_ABANDON := &"abandon"
 const MAX_MILESTONES := 16
@@ -69,6 +71,11 @@ var kills_by_enemy: Dictionary = {}
 # Diagnostics.
 var committed_facts: int = 0
 var rejected_calls: int = 0
+var runtime_kills := 0
+var runtime_bosses := 0
+var runtime_seconds := 0
+var _kill_tokens: Dictionary = {}
+var _boss_tokens: Dictionary = {}
 var _sink: Callable
 
 
@@ -115,18 +122,54 @@ func record_milestone(milestone_id: StringName, subject: StringName = &"") -> bo
 	return _deliver(KIND_MILESTONE, {"id": milestone_id, "subject": subject})
 
 
-func record_kill(enemy_id: StringName) -> bool:
-	# One genuine kill of a stable enemy id (see KILL TALLY). Bounded.
-	if state != State.ACTIVE:
+func record_kill(enemy_id: StringName, event_token: int = 0) -> bool:
+	# Arena passes the unique enemy instance id. Tokenless calls remain useful
+	# for pure fact sources; repeated enemy TYPE ids are distinct genuine kills.
+	if state != State.ACTIVE or ProgressMetrics.as_id(enemy_id) == &"":
 		rejected_calls += 1
 		return false
-	var key := String(ProgressMetrics.as_id(enemy_id))
-	if key.is_empty():
+	if event_token != 0 and _kill_tokens.has(event_token):
+		rejected_calls += 1
 		return false
-	if not kills_by_enemy.has(key) and kills_by_enemy.size() >= MAX_KILL_IDS:
+	if runtime_kills >= ProgressMetrics.MAX_RUN_KILLS:
 		return false
-	kills_by_enemy[key] = mini(int(kills_by_enemy.get(key, 0)) + 1, ProgressMetrics.MAX_RUN_KILLS)
+	if event_token != 0:
+		_kill_tokens[event_token] = true
+	runtime_kills += 1
+	var key := String(enemy_id)
+	if kills_by_enemy.has(key) or kills_by_enemy.size() < MAX_KILL_IDS:
+		kills_by_enemy[key] = mini(int(kills_by_enemy.get(key, 0)) + 1, ProgressMetrics.MAX_RUN_KILLS)
+	_publish_runtime()
 	return true
+
+
+func record_scheduled_boss(event_token: int) -> bool:
+	if state != State.ACTIVE or event_token == 0 or not _kill_tokens.has(event_token) or _boss_tokens.has(event_token) \
+			or runtime_bosses >= ProgressMetrics.MAX_RUN_BOSSES:
+		rejected_calls += 1
+		return false
+	_boss_tokens[event_token] = true
+	runtime_bosses += 1
+	_publish_runtime()
+	return true
+
+
+func record_elapsed(seconds: float) -> bool:
+	if state != State.ACTIVE or not is_finite(seconds) or seconds < 0.0:
+		return false
+	var whole := int(floorf(minf(seconds, ProgressMetrics.MAX_RUN_SECONDS)))
+	if whole <= runtime_seconds:
+		return false
+	runtime_seconds = whole
+	if mode == ProgressMetrics.MODE_ENDLESS:
+		_publish_runtime()
+	return true
+
+
+func _publish_runtime() -> void:
+	if eligible:
+		_deliver(KIND_RUNTIME, {"kills": runtime_kills, "bosses_defeated": runtime_bosses,
+			"elapsed": runtime_seconds, "kills_by_enemy": kills_by_enemy.duplicate(), "mode": mode})
 
 
 func get_kills(enemy_id: StringName) -> int:
@@ -150,6 +193,11 @@ func finish(result: Dictionary) -> bool:
 	payload["mode"] = mode
 	payload["starting_map_id"] = starting_map_id
 	payload["kills_by_enemy"] = kills_by_enemy.duplicate()
+	# Final reconciliation also supports older fact sources that only supply
+	# result totals. The service subtracts runtime watermarks before awarding.
+	payload["kills"] = maxi(runtime_kills, ProgressMetrics._bounded(result.get("kills", 0), ProgressMetrics.MAX_RUN_KILLS))
+	payload["bosses_defeated"] = maxi(runtime_bosses, ProgressMetrics._bounded(result.get("bosses_defeated", 0), ProgressMetrics.MAX_RUN_BOSSES))
+	payload["elapsed"] = maxi(runtime_seconds, ProgressMetrics._bounded_seconds(result.get("elapsed", 0)))
 	return _deliver(KIND_RESULT, payload)
 
 
@@ -165,7 +213,8 @@ func snapshot() -> Dictionary:
 	return {"generation": generation, "state": State.keys()[state], "character_id": character_id,
 		"mode": mode, "starting_map_id": starting_map_id, "eligible": eligible,
 		"taint_reasons": taint_reasons, "milestones": milestones.keys(),
-		"kills_by_enemy": kills_by_enemy.duplicate(),
+		"kills_by_enemy": kills_by_enemy.duplicate(), "runtime_kills": runtime_kills,
+		"runtime_bosses": runtime_bosses, "runtime_seconds": runtime_seconds,
 		"committed_facts": committed_facts, "rejected_calls": rejected_calls}
 
 

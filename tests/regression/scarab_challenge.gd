@@ -111,9 +111,11 @@ func run() -> void:
 		enemy.set_physics_process(false)
 		var before: float = enemy.health
 		check(enemy.can_infect() and enemy.can_take_damage(), "ground Scarab infects and is always vulnerable")
+		enemy.weave_time = 0.0
 		var first: Vector3 = enemy._behavior_velocity(0.1, Vector3.FORWARD * 5.0)
 		var later: Vector3 = enemy._behavior_velocity(1.0, Vector3.FORWARD * 5.0)
-		check(not is_equal_approx(first.x, later.x) and is_equal_approx(first.length(), 3.2), "weave changes direction at bounded speed")
+		check(absf(first.x) > 2.0 and first.x * later.x < 0.0 and definition.movement_speed > 3.5, "Scarab has a strong alternating weave and outruns Runners")
+		check(not is_equal_approx(first.x, later.x) and is_equal_approx(first.length(), 4.8), "weave changes direction at bounded speed")
 		var kills: Array = []
 		enemy.defeated.connect(func(value: Node) -> void: kills.append(value.get_instance_id()))
 		var xp: float = arena.run_state.total_xp
@@ -182,7 +184,7 @@ func run() -> void:
 	paused = true
 	var scarabs_seen := 0
 	var replaced := false
-	for step in range(250):
+	for step in range(500):
 		if trial.phase == 4:
 			break
 		if arena.flow_state == 2:
@@ -210,6 +212,8 @@ func run() -> void:
 					scarabs_seen += 1
 				enemy.take_hit(enemy.health + 1.0)
 	paused = false
+	check(is_equal_approx(trial.PRESSURE_INTERVAL, 7.0), "post-clear groups arrive every seven active seconds")
+	check(not trial._banner.text.contains("swarm") and not trial._banner.text.contains("Limit"), "completion banner hides spawn countdown and cap")
 	check(trial.phase == 4 and trial.defeated == 83 and scarabs_seen == 62, "all 83 deaths including 62 Scarabs clear authored challenge")
 	check(trial.replacements == 1, "missing Scarab is requeued without free completion")
 	check(arena.run_state.get_capacity() == 2, "verified trial clear grants second run-owned Cure slot")
@@ -234,33 +238,33 @@ func run() -> void:
 	check(trial.pressure_rounds == 0, "no post-clear groups during the challenge")
 	arena.flow.request(RunFlow.State.PAUSED)
 	var pressure_time: float = trial.pressure_remaining
-	trial.advance(15.0)
+	trial.advance(7.0)
 	check(is_equal_approx(trial.pressure_remaining, pressure_time), "pause freezes escalation")
 	arena.flow.request(RunFlow.State.PLAYING)
 	await frames(2)
 	paused = true
-	for group_size in [10, 20, 40, 80, 160, 250]:
-		check(trial.pressure_next_group == group_size, "next pressure group doubles up to 250")
+	for group_size in [10, 20, 40, 80, 160, 320, 640, 1000]:
+		check(trial.pressure_next_group == group_size, "next pressure group doubles up to 1000")
 		var spawned_before: int = trial.pressure_spawned
-		trial.advance(15.0)
+		trial.advance(7.0)
 		check(trial.pressure_spawned - spawned_before <= 8, "one frame emits at most eight pressure actors")
-		for batch in range(34):
+		for batch in range(130):
 			trial.advance(0.001)
-		check(arena.director.live_enemy_count() <= 250 and trial.pressure_pending <= 250, "live actors and pending queue stay bounded")
-	check(arena.director.live_enemy_count() == 250 and trial.pressure_spawned >= 250 and arena.director.max_enemies == 250, "real director creates 250 actors without old 120 truncation")
+		check(arena.director.live_enemy_count() <= 1000 and trial.pressure_pending <= 1000, "live actors and pending queue stay bounded")
+	check(arena.director.live_enemy_count() == 1000 and trial.pressure_spawned >= 1000 and arena.director.max_enemies == 1000, "real director creates 1000 actors without old 120 truncation")
 	for enemy in arena.enemies.get_children():
 		check(enemy.definition.id in [&"runner", &"scarab"], "post-clear swarm contains only requested types")
 	# Rescue remains possible at the cap and also uses a Fast Zombie in Cistern.
-	check(arena.director.provide_rescue(false), "rescue can reserve a slot at the 250 cap")
-	check(arena.director.rescue_carrier.definition.id == &"runner" and arena.director.live_enemy_count() == 250, "Cistern rescue is a Runner, never a hidden Tank or 251st actor")
+	check(arena.director.provide_rescue(false), "rescue can reserve a slot at the 1000 cap")
+	check(arena.director.rescue_carrier.definition.id == &"runner" and arena.director.live_enemy_count() == 1000, "Cistern rescue is a Runner, never a hidden Tank or 1001st actor")
 	paused = false
 	for frame in range(5):
 		await physics_frame
-	check(arena.director.live_enemy_count() <= 250, "250 crowd runs through real physics frames within cap")
+	check(arena.director.live_enemy_count() <= 1000, "1000 crowd runs through real physics frames within cap")
 	check(arena.travel.debug_travel_now(true), "return to surface after clear")
 	await frames(8)
 	check(arena.get_area_id() == &"surface" and arena.run_state.get_capacity() == 2, "second slot survives area travel")
-	check(arena.director.max_enemies == 100, "leaving Cistern restores the surface 100 cap")
+	check(arena.director.max_enemies == 500, "leaving Cistern restores the surface 500 cap")
 	check(arena.areas.model.home_portal_retired and not arena.areas.model.has_portal(&"surface"), "verified return permanently removes quicksand for this run")
 	check(not arena.areas.get_hud_state(&"").visible and arena.areas.get_portal_point() == null, "retired portal has no HUD marker or world target")
 	check(not arena.travel.debug_travel_now(true), "even debug travel cannot revisit the cleared Cistern")

@@ -110,8 +110,8 @@ const INTERIOR_RING_WIDTH := 16.0
 
 var model: SpawnBudget
 # Live-enemy hard cap. Set from the rules in configure(); validation may
-# lower it directly (arena.director.max_enemies). Always clamped to 1..250.
-var max_enemies: int = 100:
+# lower it directly (arena.director.max_enemies). Always clamped to 1..1000.
+var max_enemies: int = 500:
 	set(value):
 		max_enemies = clampi(value, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
 var spawning_enabled := true

@@ -7,7 +7,7 @@
 script = ExtResource("1_enemy")
 id = &"scarab"
 display_name = "Scarab"
-movement_speed = 3.2
+movement_speed = 4.8
 max_health = 3
 knockback_resistance = 0.2
 radius = 0.5

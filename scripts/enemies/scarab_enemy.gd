@@ -3,10 +3,20 @@ extends "res://scripts/enemies/enemy.gd"
 # Cistern-trial exclusive ground chaser. A bounded lateral weave changes
 # approach lanes without speed bursts, invulnerability or hidden damage rules.
 # Contact, fractional damage, bleed, knockback, XP and deaths remain shared.
-const WEAVE_RATE := 1.3
-const WEAVE_STRENGTH := 0.45
+const WEAVE_RATE := 5.0
+const WEAVE_STRENGTH := 1.1
 var weave_time := 0.0
 var scarab_body: Node3D
+
+func _ready() -> void:
+	super()
+	# Reproducible per-spawn phase prevents an entire swarm moving in lockstep.
+	var rng := RandomNumberGenerator.new()
+	if behavior_seed != 0:
+		rng.seed = behavior_seed
+	else:
+		rng.randomize()
+	weave_time = rng.randf_range(0.0, TAU / WEAVE_RATE)
 
 func _behavior_velocity(delta: float, to_player: Vector3) -> Vector3:
 	weave_time = fmod(weave_time + delta, TAU / WEAVE_RATE)

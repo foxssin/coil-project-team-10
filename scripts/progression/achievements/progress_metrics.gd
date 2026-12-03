@@ -10,14 +10,14 @@ extends RefCounted
 # METRICS (kind, when it changes)
 #   runs_completed              COUNTER  run end: an eligible run reached its
 #                                        result screen (victory or defeat)
-#   enemies_defeated            COUNTER  run end: the run's kill count
-#   scheduled_bosses_defeated   COUNTER  run end: scheduled boss kills of the run
+#   enemies_defeated            COUNTER  runtime: genuine accepted kills
+#   scheduled_bosses_defeated   COUNTER  runtime: verified scheduled boss kills
 #   survival_victories          COUNTER  run end: a verified Survival win
 #   survival_victory_characters SET      run end: character ids with a
 #                                        verified Survival win
 #   completed_run_characters    SET      run end: character ids that reached a
 #                                        result screen
-#   endless_best_seconds        BEST     run end: longest Endless run (whole
+#   endless_best_seconds        BEST     runtime: longest active Endless run (whole
 #                                        seconds)
 #   cistern_trials_cleared      COUNTER  immediately: a verified cistern trial
 #                                        completion (milestone)
@@ -26,8 +26,8 @@ extends RefCounted
 #   optional_bosses_defeated    SET      immediately: the boss ids of those
 #                                        victories (for example
 #                                        "thirsting_saint")
-#   carrion_vultures_defeated   COUNTER  run end: genuine Carrion Vulture kills
-#   burrowing_scorpions_defeated COUNTER run end: genuine Burrowing Scorpion kills
+#   carrion_vultures_defeated   COUNTER  runtime: genuine Carrion Vulture kills
+#   burrowing_scorpions_defeated COUNTER runtime: genuine Burrowing Scorpion kills
 #   forgotten_shelter_completions COUNTER immediately: a verified Forgotten
 #                                        Shelter reward commit (milestone)
 #   forgotten_shelter_identities SET     immediately: the identity of those
@@ -36,10 +36,9 @@ extends RefCounted
 # in the set, otherwise 0. Without a subject it counts distinct entries.
 #
 # PER-ENEMY KILL METRICS (ENEMY_KILL_METRICS)
-# A finished run reports "kills_by_enemy" (stable EnemyDefinition.id -> genuine
-# kills, tallied by ProgressRun.record_kill). Only ids listed in
-# ENEMY_KILL_METRICS feed a COUNTER; each count is bounded by the run's total
-# "kills", which still feeds enemies_defeated exactly once (never doubled).
+# A live run reports cumulative "kills_by_enemy" facts. apply_runtime converts
+# them to deltas using the active run's watermark. Only registered enemy ids
+# feed individual counters; every genuine death feeds the total exactly once.
 # To track another enemy: add a COUNTER constant to KINDS and one
 # ENEMY_KILL_METRICS entry. No Arena or enemy code changes.
 #
@@ -148,7 +147,7 @@ static func value_of(profile: ProfileData, metric: StringName, subject: StringNa
 	return 0
 
 
-static func apply_run_result(profile: ProfileData, facts: Dictionary) -> bool:
+static func apply_run_result(profile: ProfileData, facts: Dictionary, include_runtime: bool = true) -> bool:
 	# facts: "character_id" StringName, "mode" StringName, "victory" bool,
 	# "survival_requirement_met" bool, "elapsed" float seconds, "kills" int,
 	# "bosses_defeated" int. Values are re-validated and bounded here.
@@ -160,18 +159,19 @@ static func apply_run_result(profile: ProfileData, facts: Dictionary) -> bool:
 	var bosses := _bounded(facts.get("bosses_defeated", 0), MAX_RUN_BOSSES)
 	var seconds := _bounded_seconds(facts.get("elapsed", 0.0))
 	var changed := profile.add_counter(RUNS_COMPLETED, 1)
-	changed = profile.add_counter(ENEMIES_DEFEATED, kills) or changed
-	changed = profile.add_counter(SCHEDULED_BOSSES_DEFEATED, bosses) or changed
+	if include_runtime:
+		changed = profile.add_counter(ENEMIES_DEFEATED, kills) or changed
+		changed = profile.add_counter(SCHEDULED_BOSSES_DEFEATED, bosses) or changed
 	if character_id != &"":
 		changed = profile.add_to_set(COMPLETED_RUN_CHARACTERS, character_id) or changed
-	if mode == MODE_ENDLESS:
+	if mode == MODE_ENDLESS and include_runtime:
 		changed = profile.raise_best(ENDLESS_BEST_SECONDS, seconds) or changed
 	elif mode == MODE_SURVIVAL and bool(facts.get("victory", false)) \
 			and bool(facts.get("survival_requirement_met", false)):
 		changed = profile.add_counter(SURVIVAL_VICTORIES, 1) or changed
 		if character_id != &"":
 			changed = profile.add_to_set(SURVIVAL_VICTORY_CHARACTERS, character_id) or changed
-	var by_enemy := enemy_kills(facts.get("kills_by_enemy", {}), kills)
+	var by_enemy := enemy_kills(facts.get("kills_by_enemy", {}), kills) if include_runtime else {}
 	for enemy_id: StringName in ENEMY_KILL_METRICS:
 		var count := int(by_enemy.get(String(enemy_id), 0))
 		if count > 0:
@@ -246,3 +246,28 @@ static func _bounded_seconds(value: Variant) -> int:
 	if (value is float or value is int) and is_finite(float(value)):
 		return int(floorf(clampf(float(value), 0.0, float(MAX_RUN_SECONDS))))
 	return 0
+
+
+static func apply_runtime(profile: ProfileData, facts: Dictionary, watermark: Dictionary) -> bool:
+	# Cumulative run facts become positive deltas exactly once. The service
+	# owns the watermark for its active run; persisted totals never get replayed
+	# at RESULT. No completion or victory metric can be earned from this path.
+	if profile == null:
+		return false
+	var kills := maxi(int(watermark.get("kills", 0)), _bounded(facts.get("kills", 0), MAX_RUN_KILLS))
+	var bosses := maxi(int(watermark.get("bosses_defeated", 0)), _bounded(facts.get("bosses_defeated", 0), MAX_RUN_BOSSES))
+	var changed := profile.add_counter(ENEMIES_DEFEATED, kills - int(watermark.get("kills", 0)))
+	changed = profile.add_counter(SCHEDULED_BOSSES_DEFEATED, bosses - int(watermark.get("bosses_defeated", 0))) or changed
+	var before: Dictionary = watermark.get("kills_by_enemy", {})
+	var by_enemy := enemy_kills(facts.get("kills_by_enemy", {}), kills)
+	for enemy_id: StringName in ENEMY_KILL_METRICS:
+		var key := String(enemy_id)
+		var current := maxi(int(before.get(key, 0)), int(by_enemy.get(key, 0)))
+		changed = profile.add_counter(ENEMY_KILL_METRICS[enemy_id], current - int(before.get(key, 0))) or changed
+		before[key] = current
+	watermark["kills"] = kills
+	watermark["bosses_defeated"] = bosses
+	watermark["kills_by_enemy"] = before
+	if as_id(facts.get("mode", &"")) == MODE_ENDLESS:
+		changed = profile.raise_best(ENDLESS_BEST_SECONDS, _bounded_seconds(facts.get("elapsed", 0.0))) or changed
+	return changed

@@ -60,8 +60,8 @@ const WAVES := [
 # Post-clear pressure belongs to this run encounter, not to the area visual.
 # Only active PLAYING time in the bound area advances it. Travel preserves
 # the reached tier; leaving restores the normal director cap/schedule.
-const PRESSURE_INTERVAL := 15.0
-const PRESSURE_CAP := 250
+const PRESSURE_INTERVAL := 7.0
+const PRESSURE_CAP := 1000
 const PRESSURE_BATCH := 8
 var pressure_remaining := PRESSURE_INTERVAL
 var pressure_next_group := 10
@@ -70,7 +70,7 @@ var pressure_spawned := 0
 var pressure_rounds := 0
 var _pressure_alternate := false
 var _pressure_active := false
-var _pressure_saved_cap := 100
+var _pressure_saved_cap := 500
 
 var phase: Phase = Phase.IDLE
 var wave := 0
@@ -317,7 +317,7 @@ func _complete() -> void:
 func _refresh_banner() -> void:
 	_banner.visible = is_in_bound_area() and not context.run_state.expired \
 		and not context.bosses.is_event_active() and phase != Phase.IDLE \
-		and (phase != Phase.ABORTED or _complete_seconds > 0.0)
+		and (phase not in [Phase.COMPLETE, Phase.ABORTED] or _complete_seconds > 0.0)
 	match phase:
 		Phase.INTRO:
 			_banner.text = LocText.tr_format("CISTERN TRIAL - {waves} waves - Return sealed\nBegins in {seconds}s",
@@ -329,8 +329,7 @@ func _refresh_banner() -> void:
 			_banner.text = LocText.tr_format("CISTERN TRIAL - Wave {wave}/{waves} - {count} remaining",
 				{"wave": wave, "waves": wave_plan.size(), "count": _pending.size() + _live.size()})
 		Phase.COMPLETE:
-			_banner.text = LocText.tr_format("CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}",
-				{"count": pressure_next_group, "seconds": ceili(pressure_remaining), "cap": PRESSURE_CAP})
+			_banner.text = LocText.translate("CISTERN CLEARED - Return unlocked")
 		Phase.ABORTED:
 			_banner.text = LocText.translate("CISTERN TRIAL UNAVAILABLE - Return unlocked")
 

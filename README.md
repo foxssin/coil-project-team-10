@@ -788,7 +788,7 @@ To proofread, edit only `msgstr` in `localization/de.po` or `localization/pl.po`
 
 Fading Tracks and Memory Caches are surface-only. The Echo Shrine keeps its existing area permissions. Nearby usable discovery sites show the live interaction glyph, including drawn controller symbols; blocked sites show the reason instead. Reveal notices direct players to the site without spelling out controller button names. Cosmetic cistern water draws before transparent player billboards, while retaining ordinary depth testing against walls.
 
-The regular SpawnDirector live cap is **100 enemies**, including bosses and rescue carriers. This ceiling is fixed from the start; spawn income and enemy health scale independently. Future horde events require a separately authored event budget.
+The regular Overworld SpawnDirector live cap is **500 enemies**, including bosses and rescue carriers. Post-trial Cistern pressure uses its separate **1000** live cap. Spawn income and enemy health scale independently. Future surface horde events require a separately authored event budget.
 
 The Progress screen lists earned achievements first, with a gold completion card, a checkmark and a full progress bar. Unfinished achievements retain their counters and show a partial bar. Live refresh preserves the focused achievement when ordering changes.
 
@@ -800,7 +800,7 @@ Player characters, enemies and bosses use the shared two-band, nearest-filtered 
 
 The starting pistol fires every **0.45 s** (previously 0.20 s), with **18 m** straight-flight range (previously 64 m). Bullet speed stays 32 m/s; lifetime is 0.5625 s. Quickdraw 5 gives 0.27 s, with a 0.25 s floor for combined rate effects. Long Barrel 5 raises range to 27 m. Ricochet keeps its existing bounded hop/lifetime rules; 27 m is the straight-flight cap, not a new total chain-distance cap.
 
-Split Shot changes coverage, not the primary volley damage budget: 1 damage is shared as 3 x 1/3, 5 x 1/5 or 7 x 1/7. Heavy Rounds and Mastery increase the budget before division; critical hits, Execution and existing chain rules operate on each fractional hit afterwards. A split bullet is never rounded up to 1 damage. Lower damage per target is intentional; a split fan can require multiple hits to defeat a basic zombie. Shotgun pellet damage and Scythe tuning are unchanged. These values are the first feedback-driven tuning pass and need player feedback before further adjustments.
+Split Shot changes coverage, not the primary volley damage budget: 1 damage is shared as 3 x 1/3, 5 x 1/5 or 7 x 1/7. Heavy Rounds and Mastery increase the budget before division; critical hits, Execution and existing chain rules operate on each fractional hit afterwards. A split bullet is never rounded up to 1 damage. Lower damage per target is intentional; a split fan can require multiple hits to defeat a basic zombie. Scythe tuning is unchanged. The later Shotgun volley-sharing policy is documented below. These values are the first feedback-driven tuning pass and need player feedback before further adjustments.
 
 
 ### Cistern Challenge and escalating swarms
@@ -810,21 +810,21 @@ three waves: 20 Scarabs + 12 Runners; 20 Scarabs + 6 Runners; 22 Scarabs +
 2 Runners + 1 elite Runner. Total: 62 Scarabs / 21 Runners / 83 enemies.
 Ordinary pre-clear Cistern scheduling is suspended by the trial; the map's
 fallback spawn pool and even its rescue carrier use Runners only. Surface
-spawns retain their existing variety and normal 100 cap.
+spawns retain their existing variety with a 500 live cap.
 
-Scarab base stats: 3 HP, 3.2 m/s, 20% knockback resistance, 3 XP, 0.4% cure
+Scarab base stats: 3 HP, 4.8 m/s, 20% knockback resistance, 3 XP, 0.4% cure
 roll under normal economy gates. It weaves laterally while pursuing, is
 always vulnerable and infectious on contact, and uses the common pixel shadow.
 
 After clearing the trial, remaining underground queues a new Runner/Scarab
-group every 15 active seconds: 10, 20, 40, 80, 160, then 250 repeatedly.
+group every 7 active seconds: 10, 20, 40, 80, 160, 320, 640, then 1000 repeatedly.
 Groups alternate types equally and spawn at most eight actors per frame.
 The total live population (including a Runner rescue carrier) and pending
-queue each cap at 250. Existing boss events suspend pressure. Pause, upgrade
+queue each cap at 1000. Existing boss events suspend pressure. Pause, upgrade
 modals and travel freeze it; returning to the surface restores the normal
 cap/schedule. After returning to the surface, the quicksand disappears for the rest of the
 run, preventing a second visit; travel clears pending spawns. No extra completion rewards.
-The technical ceiling is deliberately raised to 250; normal defaults stay 100.
+The technical ceiling is deliberately raised to 1000; Overworld uses 500.
 
 Trial completion grants a bonus level, a guaranteed ground Cure and a second
 carried-Cure slot for this run. The slot survives travel/snapshots and resets
@@ -844,3 +844,30 @@ There is no forced/pity spawn. Discovery RNG is separate from placement RNG.
 A successful roll retries unsafe placement without another probability roll.
 A retired entrance cannot be recreated, even by the deterministic debug hook;
 a fresh run gets a fresh discovery model. Failed travel does not retire it.
+
+
+### Immediate local achievements
+
+Genuine enemy and specialist kills, scheduled boss kills and whole active
+Endless seconds update Progress during the run. Eligible threshold crossings
+award and notify immediately, with one deferred profile save for a same-frame
+burst. Ordinary statistics checkpoint every two real seconds; abandoning the
+run, results and clean exit flush pending accepted progress. Save failures keep
+progress in memory for retry. A crash before a statistics checkpoint can lose
+those last unawarded statistics; earned grants request the next-frame save.
+
+Death, Title and Restart retain earned achievements and accepted runtime facts.
+Run-completion and verified Survival-victory achievements still require their
+actual result conditions. Duplicate enemy identities, stale runs and late
+callbacks cannot replay XP, counters, notices or rewards. Debug fixtures/bypasses
+are excluded; facts earned before later debug taint remain earned. Existing
+profiles need no schema migration. Stable locally saved achievement IDs remain
+the boundary for later Steam synchronization; no Steam SDK is introduced here.
+
+Scarabs now move at 4.8 m/s (Runner: 3.5), with a stronger alternating weave
+at 5 radians/s and per-spawn seeded phase. After the Cistern trial, hidden
+pressure groups arrive every 7 active seconds up to 1000, with at most eight
+arrivals per frame; the overall live and queued caps are both 1000. Overworld
+live cap is 500, with its income curve and per-tick spawn rate unchanged.
+The completion banner briefly confirms the unlocked return, then disappears.
+It never exposes the next swarm timer or population limit.

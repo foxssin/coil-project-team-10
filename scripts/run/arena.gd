@@ -103,7 +103,7 @@ extends Node3D
 #                 run's ProgressRun (record_kill); which ids feed which metric
 #                 is ProgressMetrics policy, never an Arena branch
 #   RESULT entry  the frozen result is committed exactly once
-#   _exit_tree    Restart/Title/Reset abandon the run: no run-end statistics
+#   _exit_tree    Restart/Title/Reset keep runtime facts but add no completion statistics
 # ---------------------------------------------------------------------------
 
 signal debug_navigation_requested(restart: bool)
@@ -675,6 +675,8 @@ func advance_frame(delta: float) -> void:
 			elapsed_time = minf(elapsed_time, limit)
 		if _check_survival_victory():
 			return
+	if progress_run != null:
+		progress_run.record_elapsed(elapsed_time)
 	# The optional fixture hook guards expiry BEFORE the model judges it.
 	if debug_hooks != null:
 		debug_hooks.guard_clock(delta)
@@ -819,10 +821,13 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 		return
 	if optional_boss.rejects_defeat(enemy):
 		return
+	# Dedupe the accepted enemy identity before XP, counters, drops or boss
+	# handling. Removal/replacement never enters this real death pipeline.
+	if not is_instance_valid(enemy) or enemy.definition == null or not enemy.is_dead:
+		return
+	if progress_run != null and not progress_run.record_kill(enemy.definition.id, enemy.get_instance_id()):
+		return
 	kill_count += 1
-	# Per-run tally by stable enemy id (generic; the total stays kill_count).
-	if progress_run != null and is_instance_valid(enemy) and enemy.definition != null:
-		progress_run.record_kill(enemy.definition.id)
 	var reward := 1
 	var drop_chance := 0.0
 	var carrier := false
@@ -858,6 +863,8 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 		# The scheduled boss's kill is THIS kill. Decide a Survival win BEFORE
 		# a level-up from this XP could open the modal.
 		boss_kills += 1
+		if progress_run != null:
+			progress_run.record_scheduled_boss(enemy.get_instance_id())
 		bosses.on_boss_defeated(enemy, elapsed_time)
 		hud.show_toast(LocText.msg("{boss} has fallen!", {"boss": LocText.msg(fallen_name)}))
 		if _check_survival_victory():

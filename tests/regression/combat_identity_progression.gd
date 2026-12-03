@@ -320,12 +320,12 @@ func _test_service_commits() -> void:
 	tainted.finish({"kills": 1})
 	await frames(2)
 	profile = gp.get_profile()
-	check(profile.get_counter(ProgressMetrics.BURROWING_SCORPIONS_DEFEATED) == 0
+	check(profile.get_counter(ProgressMetrics.BURROWING_SCORPIONS_DEFEATED) == 1
 		and profile.get_counter(ProgressMetrics.FORGOTTEN_SHELTER_COMPLETIONS) == 0,
-		"stale, abandoned and tainted runs commit no kills or milestones")
+		"abandoned run retains its accepted kill; stale and tainted facts add nothing")
 	gp.end_debug_lease()
 	gp.begin_debug_lease({"store": store})
-	check(gp.get_profile().get_counter(ProgressMetrics.CARRION_VULTURES_DEFEATED) == 25 and store.writes == 1,
+	check(gp.get_profile().get_counter(ProgressMetrics.CARRION_VULTURES_DEFEATED) == 25 and store.writes == 2,
 		"reloading the saved profile repeats nothing")
 	gp.end_debug_lease()
 
@@ -393,6 +393,6 @@ func _test_real_kills() -> void:
 	change_scene_to_file(TITLE_SCENE)
 	await frames(6)
 	check(record.state == ProgressRun.State.ABANDONED
-		and gp.get_profile().get_counter(ProgressMetrics.BURROWING_SCORPIONS_DEFEATED) == 1,
-		"an abandoned run commits no kill")
+		and gp.get_profile().get_counter(ProgressMetrics.BURROWING_SCORPIONS_DEFEATED) == 2,
+		"an abandoned run keeps its genuine runtime kill")
 	gp.end_debug_lease()

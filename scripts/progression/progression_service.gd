@@ -36,11 +36,13 @@ extends Node
 #                             eligibility. Abandons any older active run.
 #   run.record_milestone()    verified facts committed IMMEDIATELY (cistern
 #                             trial clear, optional boss reward commit)
-#   run.finish(result)        run-end statistics, committed ONCE at RESULT
-#   run.abandon()             Restart/Title/Reset/exit: nothing more counts
+#   run.record_*()           eligible live kills, bosses and active time
+#   run.finish(result)        completion statistics, committed ONCE at RESULT
+#   run.abandon()             retain live facts, never fabricate a completion
 # Every accepted change evaluates the catalog, emits achievement_earned /
 # unlock_granted, announces new achievements once and requests ONE batched
-# save at the end of the frame (call_deferred), never per frame. Tainted runs
+# save at the end of the frame for grants/results. Ordinary runtime stats
+# checkpoint every two real seconds or on abandonment/exit. Tainted runs
 # (debug fixture, debug bypass) commit nothing at all.
 #
 # DEBUG / TEST LEASES
@@ -86,6 +88,9 @@ var rejected_facts: int = 0
 var platform_requests: int = 0
 var platform_skipped: int = 0
 
+const RUNTIME_SAVE_SECONDS := 2.0
+var _runtime_save_remaining := -1.0
+var _runtime_watermark: Dictionary = {}
 var _active_run: ProgressRun
 var _run_generation: int = 0
 var _save_queued := false
@@ -347,6 +352,7 @@ func begin_run(facts: Dictionary) -> ProgressRun:
 	_run_generation += 1
 	var run := ProgressRun.new(_run_generation, facts, _on_run_fact)
 	_active_run = run
+	_runtime_watermark = {}
 	runs_started += 1
 	if run.is_tainted():
 		tainted_runs += 1
@@ -366,6 +372,15 @@ func _on_run_fact(run: ProgressRun, kind: StringName, payload: Dictionary) -> bo
 	match kind:
 		ProgressRun.KIND_ABANDON:
 			_active_run = null
+			# Accepted live facts survive Title/Restart even without an award.
+			_request_save()
+			return true
+		ProgressRun.KIND_RUNTIME:
+			if run.is_tainted() or not run.is_active():
+				rejected_facts += 1
+				return false
+			if ProgressMetrics.apply_runtime(profile, payload, _runtime_watermark):
+				_after_change(true)
 			return true
 		ProgressRun.KIND_MILESTONE:
 			if run.is_tainted():
@@ -385,14 +400,16 @@ func _on_run_fact(run: ProgressRun, kind: StringName, payload: Dictionary) -> bo
 				rejected_facts += 1
 				return false
 			results_committed += 1
-			if ProgressMetrics.apply_run_result(profile, payload):
+			var changed := ProgressMetrics.apply_runtime(profile, payload, _runtime_watermark)
+			changed = ProgressMetrics.apply_run_result(profile, payload, false) or changed
+			if changed:
 				_after_change()
 			return true
 	rejected_facts += 1
 	return false
 
 
-func _after_change() -> void:
+func _after_change(runtime_only: bool = false) -> void:
 	dirty = true
 	var grants := ProgressionRules.evaluate(profile, catalog)
 	for achievement_id: StringName in grants.achievements:
@@ -400,7 +417,20 @@ func _after_change() -> void:
 	for unlock_id: StringName in grants.unlocks:
 		unlock_granted.emit(unlock_id)
 	profile_changed.emit()
-	_request_save()
+	if not runtime_only or not grants.achievements.is_empty() or not grants.unlocks.is_empty():
+		_request_save()
+	elif _runtime_save_remaining < 0.0:
+		_runtime_save_remaining = RUNTIME_SAVE_SECONDS
+
+
+func _process(delta: float) -> void:
+	# Real-time checkpoint batching only; gameplay timers stay owned by Arena.
+	if _runtime_save_remaining < 0.0:
+		return
+	_runtime_save_remaining -= delta
+	if _runtime_save_remaining <= 0.0:
+		_runtime_save_remaining = -1.0
+		_request_save()
 
 
 func _on_achievement_granted(achievement_id: StringName) -> void:
@@ -437,6 +467,7 @@ func _request_save() -> void:
 	if _save_queued:
 		return
 	_save_queued = true
+	_runtime_save_remaining = -1.0
 	_flush_queued.call_deferred(_store_token)
 
 
@@ -463,6 +494,7 @@ func flush_now() -> bool:
 		return false
 	saves_completed += 1
 	dirty = false
+	_runtime_save_remaining = -1.0
 	_set_state(State.READY)
 	return true
 
@@ -488,6 +520,8 @@ func begin_debug_lease(options: Dictionary = {}) -> void:
 	notifications_enabled = bool(options.get("notifications", false))
 	_store_token += 1
 	_save_queued = false
+	_runtime_save_remaining = -1.0
+	_runtime_watermark = {}
 	if banner != null:
 		banner.clear()
 	state = State.UNLOADED
@@ -510,6 +544,8 @@ func end_debug_lease() -> void:
 	notifications_enabled = bool(saved.notifications)
 	_store_token += 1
 	_save_queued = false
+	_runtime_save_remaining = -1.0
+	_runtime_watermark = {}
 	_set_state(int(saved.state) as State)
 	profile_changed.emit()
 	if dirty:

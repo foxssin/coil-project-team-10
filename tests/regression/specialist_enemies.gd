@@ -278,9 +278,9 @@ func _test_spawn_tables() -> void:
 	check(trial_ids.keys().size() == 2 and trial_ids.has("runner") and trial_ids.has("scarab") and not trial_ids.has("carrion_vulture") and not trial_ids.has("burrowing_scorpion"),
 		"the scripted cistern trial includes Scarabs but no surface specialists")
 	var rules: DirectorRules = load("res://data/run/standard_director_rules.tres")
-	check(rules.max_live_enemies == 100 and is_equal_approx(rules.base_points_per_second, 1.0)
+	check(rules.max_live_enemies == 500 and is_equal_approx(rules.base_points_per_second, 1.0)
 		and is_equal_approx(rules.points_linear_per_minute, 0.4) and is_equal_approx(rules.points_quadratic_per_minute, 0.07),
-		"standard live cap is 100 and points income is unchanged")
+		"standard live cap is 500 and points income is unchanged")
 	# Seeded SpawnBudget simulation: per-type caps hold, the overall density
 	# never exceeds the live cap, and a specialist appears before 4:00.
 	var caps := {&"carrion_vulture": 2, &"burrowing_scorpion": 3}

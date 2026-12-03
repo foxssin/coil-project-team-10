@@ -584,8 +584,8 @@ msgstr "Każde cięcie zadaje większe obrażenia."
 msgid "SPLIT SHOT"
 msgstr "ROZDZIELONY STRZAŁ"
 
-msgid "Adds a symmetric pair of bullets."
-msgstr "Dodaje symetryczną parę pocisków."
+msgid "Adds a symmetric pair of bullets. Damage is shared across the volley."
+msgstr "Dodaje symetryczną parę pocisków. Obrażenia są dzielone między wszystkie pociski salwy."
 
 msgid "STOPPING POWER"
 msgstr "SIŁA OBALAJĄCA"

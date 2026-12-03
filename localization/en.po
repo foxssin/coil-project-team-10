@@ -633,8 +633,8 @@ msgstr "Each slash hits harder."
 msgid "SPLIT SHOT"
 msgstr "SPLIT SHOT"
 
-msgid "Adds a symmetric pair of bullets."
-msgstr "Adds a symmetric pair of bullets."
+msgid "Adds a symmetric pair of bullets. Damage is shared across the volley."
+msgstr "Adds a symmetric pair of bullets. Damage is shared across the volley."
 
 msgid "STOPPING POWER"
 msgstr "STOPPING POWER"

@@ -195,3 +195,9 @@ Expected summary: `CISTERN PRESENTATION checks=N failures=0`.
 `tests/visual/pixel_shadows.gd` is a headless-compatible regression and optional screenshot fixture. It checks all three player characters, the nine enemy/boss definitions, discrete opacity bands, nearest filtering, shared textures, depth policy, surface light shadow policy, buried visibility and the vulture height cue. It acquires settings/progress leases before real scenes. With a rendering device it captures three character/enemy/cactus comparisons; `-- --out=<folder>` overrides the output location.
 
 Expected summary: `PIXEL SHADOWS checks=N failures=0`.
+
+## Gunslinger balance regression
+
+`tests/regression/gunslinger_balance.gd` checks base cadence/range, Split Shot budget conservation at all ranks with Heavy Rounds, critical and chain damage, Mastery, final projectile caps, meaningful Quickdraw/Long Barrel ranks, accurate upgrade previews, unchanged Shotgun/Scythe tuning, and real emitted bullets dealing fractional damage through Enemy.take_hit. It also checks in-flight snapshots and Execution. All real scenes use settings/progress leases.
+
+Expected summary: `GUNSLINGER BALANCE checks=N failures=0`.

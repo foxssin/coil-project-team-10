@@ -217,6 +217,10 @@ func _apply_modifiers(weapon: WeaponDefinition, m: Dictionary) -> void:
 	if weapon.attack_style == WeaponDefinition.AttackStyle.PROJECTILE:
 		var count_cap := mini(weapon.max_projectiles, HARD_MAX_PROJECTILES)
 		projectile_count = clampi(weapon.projectiles + roundi(float(m["extra_projectiles"])), 1, maxi(1, count_cap))
+		# Conserve the volley damage budget after all damage upgrades and the
+		# final projectile cap. Previews and attack snapshots use this same value.
+		if weapon.share_damage_across_projectiles:
+			damage /= float(projectile_count)
 		spread_degrees = maxf(minf(weapon.min_spread_degrees, weapon.spread_degrees), weapon.spread_degrees * float(m["spread_mult"]))
 		spread_degrees = maxf(minf(HARD_MIN_SPREAD, weapon.spread_degrees), spread_degrees)
 		projectile_speed = clampf(weapon.projectile_speed * float(m["speed_mult"]), 1.0,

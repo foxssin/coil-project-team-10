@@ -768,7 +768,9 @@ func _test_controller_gameplay() -> void:
 	arena.toggle_pause()
 	for bullet in arena.bullets.get_children():
 		bullet.queue_free()
-	await physics(6)
+	# Wait beyond the actual weapon cooldown: suppression must hold even
+	# after the slower pistol is ready to attack again.
+	await physics(ceili(float(player.get_attack_interval()) * float(Engine.physics_ticks_per_second)) + 2)
 	check(arena.bullets.get_child_count() == 0, "attack held through a menu stays suppressed after Continue")
 	pad_axis(PAD, JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await frames(2)

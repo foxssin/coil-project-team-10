@@ -161,6 +161,7 @@ Weapons: [`data/weapons/*.tres`](data/weapons) ([`WeaponDefinition`](scripts/def
 - `attack_style`: `PROJECTILE` uses the Cadence, Damage and Projectiles groups. `MELEE_ARC` uses the Melee group: `melee_reach`, `arc_degrees`, bleed and whirlwind.
 - Every `max_*` / `min_*` field is a **cap** that upgrades can't pass. [`WeaponStats`](scripts/upgrades/weapon_stats.gd) also applies absolute `HARD_*` limits.
 - `spread_mode`: `FAN_STEP` widens the fan as projectiles are added (pistol). `FIXED_TOTAL` keeps the total angle and fills it in (shotgun).
+- `share_damage_across_projectiles`: when true, the modified weapon damage is one volley budget divided across the final capped projectile count. Enabled for the pistol, disabled for independent shotgun pellets. Upgrade previews and emitted bullets use the same fractional per-projectile damage.
 - The presentation fields build a code model: `model_kind` BOX (`model_size`/`model_color` block) or SCYTHE (shaft length = `model_size.z`). `swing_seconds` is the melee swing duration. The sound fields take SoundBank IDs (see [Audio](#audio)).
 
 A **genuinely new attack behavior**, such as a ground nova or a beam, needs code. You would need to:
@@ -286,7 +287,7 @@ An infected scavenger bird. It circles out of reach, marks a landing zone, dives
 | Recovery (1.9 s) | On the ground, wings spread, gold glow | **Yes** | No |
 | Lift-off (0.5 s) | Rises again, then circles; next dive after a 3.2 s cooldown | No | No |
 
-The landing point is fixed when the warning starts: the player's position then, at most 9 m away. It never follows you, and pause, menus and travel freeze every timer. A dive starts only after 0.4 s on screen, within 11 m, and with a free attack slot (one vulture dives at a time). Its body never pushes or infects you; only the landing hurts, through the normal contact rules (2 s immunity, Sand Step, cures first). Recovery fits about 9 Pistol shots, two Shotgun blasts or two Scythe swings at base cadence. Health 4, XP 4, spawn cost 4, at most 2 alive.
+The landing point is fixed when the warning starts: the player's position then, at most 9 m away. It never follows you, and pause, menus and travel freeze every timer. A dive starts only after 0.4 s on screen, within 11 m, and with a free attack slot (one vulture dives at a time). Its body never pushes or infects you; only the landing hurts, through the normal contact rules (2 s immunity, Sand Step, cures first). Recovery fits about four Pistol shots, two Shotgun blasts or two Scythe swings at base cadence. Health 4, XP 4, spawn cost 4, at most 2 alive.
 
 **Airborne invulnerability is honest.** Only the bird model rises (3 m); its collision capsule stays on the ground inside the shared Y = 0.9 weapon plane. While it is airborne, `can_take_damage()` is false, so shots pass through it to targets behind, bleed pauses and knockback is ignored.
 
@@ -794,3 +795,9 @@ The Progress screen lists earned achievements first, with a gold completion card
 ### Pixel ground shadows
 
 Player characters, enemies and bosses use the shared two-band, nearest-filtered ground-shadow texture from `scripts/presentation/pixel_shadows.gd`. The surface Sun retains lighting but does not cast soft realtime shadows; cactus artwork keeps its baked pixel shadow. Oasis decoration and the Forgotten Shelter use matching ground shadows. Vulture shadows retain their altitude-dependent size/opacity; buried scorpions and hidden bosses hide their body shadows. These are cosmetic ground-contact shadows, not physically projected silhouettes, and they add no collision or infection sources. Ground shadows draw above cosmetic water and below actor sprites with normal depth testing.
+
+### Gunslinger balance pass
+
+The starting pistol fires every **0.45 s** (previously 0.20 s), with **18 m** straight-flight range (previously 64 m). Bullet speed stays 32 m/s; lifetime is 0.5625 s. Quickdraw 5 gives 0.27 s, with a 0.25 s floor for combined rate effects. Long Barrel 5 raises range to 27 m. Ricochet keeps its existing bounded hop/lifetime rules; 27 m is the straight-flight cap, not a new total chain-distance cap.
+
+Split Shot changes coverage, not the primary volley damage budget: 1 damage is shared as 3 x 1/3, 5 x 1/5 or 7 x 1/7. Heavy Rounds and Mastery increase the budget before division; critical hits, Execution and existing chain rules operate on each fractional hit afterwards. A split bullet is never rounded up to 1 damage. Lower damage per target is intentional; a split fan can require multiple hits to defeat a basic zombie. Shotgun pellet damage and Scythe tuning are unchanged. These values are the first feedback-driven tuning pass and need player feedback before further adjustments.

@@ -26,12 +26,14 @@ extends RefCounted
 #
 # WHY FALLOFF STOPS AT 1.0 DAMAGE (balance decision)
 # Walkers and Runners, most of every wave, have exactly 1 health, and every
-# weapon deals at least 1 per projectile. A plain multiplicative falloff
+# unsplit basic weapon deals at least 1 per projectile. A plain multiplicative falloff
 # (1.0 x 0.68) would let a "piercing" bullet pass through a row of Walkers
 # without killing the second one, which reads as broken. So a chained hit
 # keeps min(base, 1.0) in full and only the BONUS damage above it falls off:
 #   pistol 1.0, any chain        -> 1.0 (still kills Walkers)
 #   Heavy Rounds 5 (2.5), keep 0.6 -> 1.0 + 1.5 x 0.6 = 1.9 on the 2nd target
+# Split Shot may produce sub-one damage: keeping min(base, 1.0) never
+# raises those fractional hits to 1.0.
 # Falloff therefore bounds upgraded damage against Tanks and bosses,
 # which is what it exists for.
 #

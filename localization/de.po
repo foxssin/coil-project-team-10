@@ -584,8 +584,8 @@ msgstr "Jeder Hieb verursacht mehr Schaden."
 msgid "SPLIT SHOT"
 msgstr "GETEILTER SCHUSS"
 
-msgid "Adds a symmetric pair of bullets."
-msgstr "Fügt ein symmetrisches Geschosspaar hinzu."
+msgid "Adds a symmetric pair of bullets. Damage is shared across the volley."
+msgstr "Fügt ein symmetrisches Paar Kugeln hinzu. Der Schaden wird auf alle Projektile der Salve verteilt."
 
 msgid "STOPPING POWER"
 msgstr "STOPPWIRKUNG"

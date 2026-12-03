@@ -1,10 +1,13 @@
 extends SceneTree
 
-# Load every authored production resource/scene and verify moved script UIDs.
-# Run after editor import, including after applying the installer to an old
-# project with an existing class/UID cache. Nothing writes player preferences.
+# Load authored production resources/scenes and validate current first-party
+# scripts and their unique UID sidecars. This permanent regression has no
+# dependency on a historical move list. Run after editor import.
+# Nothing writes player preferences or changes the UID registry.
 var checks := 0
 var failures := 0
+var script_count := 0
+var seen_uids: Dictionary = {}
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -23,25 +26,38 @@ func walk(folder: String) -> void:
 			var path := folder.path_join(filename)
 			check(ResourceLoader.load(path) != null, "resource loads: " + path)
 
+func walk_scripts(folder: String) -> void:
+	for directory in DirAccess.get_directories_at(folder):
+		if directory != "output" and not directory.begins_with("."):
+			walk_scripts(folder.path_join(directory))
+	for filename in DirAccess.get_files_at(folder):
+		if not filename.ends_with(".gd"):
+			continue
+		script_count += 1
+		var path := folder.path_join(filename)
+		var script := ResourceLoader.load(path) as Script
+		check(script != null and script.can_instantiate(), "script loads: " + path)
+		var sidecar := path + ".uid"
+		var exists := FileAccess.file_exists(sidecar)
+		check(exists, "UID sidecar exists: " + path)
+		if not exists:
+			continue
+		var id := ResourceUID.text_to_id(FileAccess.get_file_as_string(sidecar).strip_edges())
+		check(id != ResourceUID.INVALID_ID, "UID is valid: " + path)
+		if id == ResourceUID.INVALID_ID:
+			continue
+		check(not seen_uids.has(id), "UID is unique: " + path)
+		seen_uids[id] = path
+		var registered := ResourceUID.has_id(id)
+		check(registered, "UID is registered: " + path)
+		if registered:
+			check(ResourceUID.get_id_path(id) == path, "UID resolves to current script: " + path)
+
 func run() -> void:
 	walk("res://data")
 	walk("res://scenes")
-	var file := FileAccess.open("res://tools/migration/file_moves.json", FileAccess.READ)
-	check(file != null, "move manifest available in source checkout")
-	if file != null:
-		var parsed: Variant = JSON.parse_string(file.get_as_text())
-		check(parsed is Array, "move manifest is an array")
-		if parsed is Array:
-			for entry: Dictionary in parsed:
-				var old_path := "res://" + String(entry["from"])
-				var new_path := "res://" + String(entry["to"])
-				check(not FileAccess.file_exists(old_path), "old path absent: " + old_path)
-				check(FileAccess.file_exists(new_path), "new path exists: " + new_path)
-				if new_path.ends_with(".gd.uid"):
-					var uid_text := FileAccess.get_file_as_string(new_path).strip_edges()
-					var id := ResourceUID.text_to_id(uid_text)
-					check(id != ResourceUID.INVALID_ID and ResourceUID.has_id(id), "UID registered: " + new_path)
-					if id != ResourceUID.INVALID_ID and ResourceUID.has_id(id):
-						check(ResourceUID.get_id_path(id) == new_path.trim_suffix(".uid"), "UID resolves to moved script: " + new_path)
+	walk_scripts("res://scripts")
+	walk_scripts("res://tests")
+	check(script_count > 0, "first-party scripts were discovered")
 	print("RESOURCE PATHS checks=", checks, " failures=", failures)
 	quit(1 if failures else 0)

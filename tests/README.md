@@ -8,7 +8,7 @@ These are versioned test suites for Undead Dunes (Godot **4.7.2**, standard GDSc
 
 | Folder | Contents |
 |---|---|
-| `regression/` | Headless gameplay and architecture regressions: core rules, the optional boss, presentation, **arena composition**, **platform seam** |
+| `regression/` | Headless gameplay and architecture regressions: core rules, the optional boss, presentation, **arena composition**, **platform seam**, **resource paths and script UIDs** |
 | `validation/` | Headless validation of presentation, controls and rumble, and languages |
 | `audio/` | Headless PCM checks of synthesized music and SFX recipes |
 | `visual/` | Screenshot captures. They need a rendering device (not `--headless`), except where noted |
@@ -25,7 +25,7 @@ These are versioned test suites for Undead Dunes (Godot **4.7.2**, standard GDSc
    ```
    <godot_console.exe> --headless --path . --editor --import --quit
    ```
-   Do this after the coordinator has removed the old paths listed in `tools/migration/file_moves.json`. Until then the old and new copies define duplicate global classes, so an import before cleanup is expected to report duplicate-class errors.
+   Import after adding, moving or removing resources so the class and UID caches match the current checkout.
 4. Every suite exits with code **0** on success and **1** on failure, and prints one summary line.
 
 ## Headless entry points
@@ -36,6 +36,7 @@ All of these use `--headless --audio-driver Dummy`:
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/core_regression.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/arena_composition.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/platform_seam.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/resource_paths.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/saint_independent.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/presentation_independent.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/presentation_validation.gd
@@ -51,8 +52,9 @@ All of these use `--headless --audio-driver Dummy`:
 | Suite | Summary line |
 |---|---|
 | `regression/core_regression.gd` | `COORDINATOR REGRESSION PASS checks=N` (stops at the first failure) |
-| `regression/arena_composition.gd` (new) | `ARENA COMPOSITION checks=N failures=M` |
-| `regression/platform_seam.gd` (new) | `PLATFORM SEAM checks=N failures=M` |
+| `regression/arena_composition.gd` | `ARENA COMPOSITION checks=N failures=M` |
+| `regression/platform_seam.gd` | `PLATFORM SEAM checks=N failures=M` |
+| `regression/resource_paths.gd` | `RESOURCE PATHS checks=N failures=M` |
 | `regression/saint_independent.gd` | `INDEPENDENT SAINT checks=N failures=M` |
 | `regression/presentation_independent.gd` | `PRESENTATION INDEPENDENT checks=N failures=M` |
 | `validation/presentation_validation.gd` | `PRESENTATION VALIDATION passed=N failed=M` |
@@ -63,15 +65,21 @@ All of these use `--headless --audio-driver Dummy`:
 | `tools/scan_scripts.gd` | `COORDINATOR PARSER checked=N failed=M` |
 | `tools/input_dump.gd` | Input map listing (informational; no pass or fail) |
 
-### Counts after the restructure
+### Interpreting counts
 
-Check counts differ from earlier reports, because suites gained or lost checks:
-- **`core_regression`** now calls controller APIs (for example `arena.level_ups.choose()` instead of `_on_upgrade_chosen`). Its checks are the same.
-- **`scan_scripts`** counts every `.gd` under `res://scripts`. That includes the new controllers and the platform seam, plus the old files until the coordinator removes them.
+Check counts reflect assertions, not separate hardware scenarios. Counts can
+grow as resources, scripts or regression cases are added. `scan_scripts` counts
+every `.gd` under `res://scripts`; `resource_paths` discovers the current tree.
 
-Record the new baselines from the first native run after cleanup.
+Record the summary and any failures for the exact checkout being reviewed.
 
-### What the new suites cover
+### What the suites cover
+
+- **`resource_paths.gd`**
+  - Loads authored production resources and scenes, compiles first-party scripts,
+    and checks that every script has a valid, unique, registered UID resolving to
+    its current path. Generated test output and third-party addon scripts are
+    excluded. No historical move list or network connection is required.
 
 - **`arena_composition.gd`**
   - Composition: eight controllers under `Controllers`, one shared `RunFlow`, every signal connected exactly once, the default authored encounter bound, no debug hooks in a normal run, GameUI menu order.
@@ -121,4 +129,4 @@ The scan must report `failed=0`. Then run the headless suites against the same c
 
 ## Status
 
-None of these suites was executed while the restructure was written. That work used only file tools. Native results, strict-warning results and visual captures come from the coordinator's runs after the old paths are removed. Physical controllers are not covered by any suite: input is simulated.
+Record native results for each reviewed change. Physical controllers are not covered by any suite: input is simulated. The platform seam suite uses an offline provider and a test double; it does not verify a real Steam integration.

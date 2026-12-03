@@ -63,7 +63,6 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | `data/` | shared read-only tuning resources (`.tres`) |
 | `data/progression/` | Extension skeleton: `achievements/` and `unlocks/` for authored definitions; user profiles belong in `user://` |
 | `tests/` | versioned headless and visual test suites; see [`tests/README.md`](../tests/README.md). Never exported |
-| `tools/migration/` | `file_moves.json`, the move manifest for the coordinator installer. Never exported |
 | `docs/` | Versioned: this file, `STEAM_INTEGRATION_PLAN.md`, `ENGINE_UPGRADE_DECISION.md`. All other reports are local only (git-ignored) |
 | `addons/` | third-party addons with their licenses (untouched) |
 
@@ -261,26 +260,17 @@ The end of Sand Step protection replays the first three steps with zero added ti
 | `cure_economy_model.gd` stays in `scripts/economy/` | Pure balancing model with no node dependencies |
 | `scripts/challenges/` kept | Home for authored encounters; more trials go here |
 
-## 9. Old to new paths
+## 9. Maintaining resource paths
 
-Every move is listed with its baseline hash in [`tools/migration/file_moves.json`](../tools/migration/file_moves.json). In short:
+Move a script together with its `.gd.uid` file and update every scene, resource,
+preload, autoload and debug entrypoint that refers to it. Keep stable gameplay
+IDs and existing UIDs unchanged. Reimport after a path change, then run
+`tests/regression/resource_paths.gd` and the relevant gameplay suites.
 
-| Old | New |
-|---|---|
-| `scenes/arena.tscn`, `scripts/arena.gd` | `scenes/run/arena.tscn`, `scripts/run/arena.gd` (rewritten as composition root) |
-| `scenes/{title_screen,character_select,character_card,pause_menu,game_over,upgrade_menu,audio_options}.tscn` | `scenes/ui/menus/` |
-| `scenes/run_hud.tscn` | `scenes/ui/hud/` |
-| `scenes/player.tscn`, `enemy.tscn`, `bullet.tscn`, `desert_tile.tscn` | `scenes/player/`, `scenes/enemies/`, `scenes/combat/`, `scenes/areas/` |
-| `scripts/{title_screen,character_select,pause_menu,game_over,upgrade_menu,mutation_menu,oasis_reward_menu,audio_options}.gd`, `scripts/ui/controls_menu.gd`, `scripts/insight/insight_discovery_menu.gd` | `scripts/ui/menus/` |
-| `scripts/{run_hud,cure_locator}.gd` | `scripts/ui/hud/` |
-| `scripts/{bullet,melee_slash}.gd` | `scripts/combat/` |
-| `scripts/cure_pickup.gd` | `scripts/cures/` |
-| `scripts/{player,enemy}.gd` | `scripts/player/`, `scripts/enemies/` |
-| `scripts/{character_catalog,run_session,spawn_points,desert_ground}.gd` | `scripts/characters/`, `scripts/run/`, `scripts/director/`, `scripts/areas/` |
-| `scripts/data/*.gd` | `scripts/definitions/*.gd` |
-| `_validation/*`, `_coordinator_validation/*` | `tests/validation/`, `tests/regression/`, `tests/audio/`, `tests/visual/`, `tests/tools/` |
-
-`.gd.uid` files move with their scripts, so UIDs are unchanged.
+The resource-path regression scans the current `data/`, `scenes/`, `scripts/`
+and `tests/` trees. It checks resource loading, script compilation, unique UID
+sidecars and current UID resolution without requiring a historical file list.
+Completed folder transitions remain available in Git history.
 
 ## Versioned documents
 

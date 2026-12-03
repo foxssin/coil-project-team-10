@@ -52,6 +52,7 @@ var render_count: int = 0
 var _empty_label: Label
 var _row_style: StyleBoxFlat
 var _row_focus_style: StyleBoxFlat
+var _earned_row_style: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -63,6 +64,9 @@ func _ready() -> void:
 	back_button.pressed.connect(close)
 	_row_style = _make_row_style(Color(0.64, 0.47, 0.26, 0.6))
 	_row_focus_style = _make_row_style(Color(1.0, 0.77, 0.38))
+	_earned_row_style = _make_row_style(EARNED_COLOR)
+	_earned_row_style.bg_color = Color(0.25, 0.18, 0.07, 0.98)
+	_earned_row_style.border_width_left = 6
 	prompt_bar = PromptBar.new()
 	prompt_bar.set_entries([[GameInput.PROMPT_NAVIGATE, LocText.mark("Navigate")],
 		[GameInput.PROMPT_CONFIRM, LocText.mark("Select")], [GameInput.PROMPT_BACK, LocText.mark("Back")]])
@@ -128,6 +132,7 @@ func _current_tab_button() -> Button:
 func _render(reset_scroll: bool) -> void:
 	render_count += 1
 	var focused_row := _focused_row_index()
+	var focused_id: StringName = rows[focused_row].get_meta(&"row_id", &"") if focused_row >= 0 else &""
 	_render_status()
 	achievements_tab.set_pressed_no_signal(tab == Tab.ACHIEVEMENTS)
 	content_tab.set_pressed_no_signal(tab == Tab.CONTENT)
@@ -138,8 +143,14 @@ func _render(reset_scroll: bool) -> void:
 	_empty_label = null
 	if tab == Tab.ACHIEVEMENTS:
 		var views: Array[Dictionary] = GameProgress.get_achievement_views()
+		# Stable partition: earned cards first, catalog order within each group.
+		var ordered: Array[Dictionary] = []
+		for is_earned in [true, false]:
+			for view in views:
+				if bool(view.earned) == is_earned:
+					ordered.append(view)
 		var earned := 0
-		for view in views:
+		for view in ordered:
 			if bool(view.earned):
 				earned += 1
 			rows.append(_achievement_row(view))
@@ -161,7 +172,8 @@ func _render(reset_scroll: bool) -> void:
 		rows_box.add_child(_empty_label)
 	_link_focus()
 	if focused_row >= 0 and not rows.is_empty():
-		rows[mini(focused_row, rows.size() - 1)].grab_focus()
+		var retained := get_row_ids().find(focused_id)
+		rows[retained if retained >= 0 else mini(focused_row, rows.size() - 1)].grab_focus()
 	if reset_scroll:
 		scroll.scroll_vertical = 0
 
@@ -178,11 +190,26 @@ func _render_status() -> void:
 func _achievement_row(view: Dictionary) -> Control:
 	var earned := bool(view.earned)
 	var row := _make_row(StringName(view.id))
+	row.set_meta(&"earned", earned)
+	if earned:
+		row.add_theme_stylebox_override("panel", _earned_row_style)
 	var box := row.get_child(0) as VBoxContainer
 	box.add_child(_make_label(LocText.translate(String(view.name)), 19, EARNED_COLOR if earned else OPEN_COLOR))
-	var state := LocText.translate("Earned") if earned else LocText.tr_format("Progress: {value} / {goal}",
+	var state := "✓ " + LocText.translate("Earned") if earned else LocText.tr_format("Progress: {value} / {goal}",
 		{"value": int(view.value), "goal": int(view.goal)})
 	box.add_child(_make_label(state, 15, EARNED_COLOR if earned else DETAIL_COLOR))
+	var progress := ProgressBar.new()
+	progress.name = "AchievementProgress"
+	progress.custom_minimum_size.y = 8.0
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress.show_percentage = false
+	progress.max_value = maxf(1.0, float(view.goal))
+	progress.value = progress.max_value if earned else clampf(float(view.value), 0.0, progress.max_value)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = EARNED_COLOR if earned else Color(0.45, 0.58, 0.65)
+	fill.set_corner_radius_all(3)
+	progress.add_theme_stylebox_override("fill", fill)
+	box.add_child(progress)
 	var missing: PackedStringArray = view.missing
 	if not missing.is_empty():
 		box.add_child(_make_label(LocText.tr_format("Requires: {requirements}",
@@ -265,7 +292,8 @@ func _make_row_style(border: Color) -> StyleBoxFlat:
 
 func _on_row_focus(row: PanelContainer, focused: bool) -> void:
 	if is_instance_valid(row):
-		row.add_theme_stylebox_override("panel", _row_focus_style if focused else _row_style)
+		var base_style := _earned_row_style if bool(row.get_meta(&"earned", false)) else _row_style
+		row.add_theme_stylebox_override("panel", _row_focus_style if focused else base_style)
 
 
 # ------------------------------------------------------------------- focus --

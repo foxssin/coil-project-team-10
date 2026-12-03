@@ -35,7 +35,7 @@ extends Node
 # completely: no income, no ticks, no arrivals.
 #
 # HARD CAPS
-# max_enemies (default from DirectorRules.max_live_enemies, 80) is never
+# max_enemies (default from DirectorRules.max_live_enemies, 100) is never
 # exceeded, not even by the rescue carrier: at the cap the farthest ordinary
 # enemy is removed with remove_child() + queue_free() and emits NOTHING (no
 # kill, no XP, no cure drop, no death puddle), exactly like distance cleanup.
@@ -111,7 +111,7 @@ const INTERIOR_RING_WIDTH := 16.0
 var model: SpawnBudget
 # Live-enemy hard cap. Set from the rules in configure(); validation may
 # lower it directly (arena.director.max_enemies). Always clamped to 1..120.
-var max_enemies: int = 80:
+var max_enemies: int = 100:
 	set(value):
 		max_enemies = clampi(value, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
 var spawning_enabled := true

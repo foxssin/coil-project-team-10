@@ -186,6 +186,7 @@ func run() -> void:
 	gl.set_locale_now("en")
 	var outer_leases: int = int(gp.snapshot().leases)
 	await _test_title_progress_screen()
+	await _test_earned_presentation()
 	await _test_result_commit()
 	await _test_survival_victory()
 	await _test_cistern_trial()
@@ -719,5 +720,40 @@ func _test_layouts() -> void:
 	check(screen.get_row_text(locked_row).contains("Locked. Requires: Dune Survivor"), "a locked rule names its requirement")
 	gl.disable_pseudo_locale()
 	screen.close()
+	await to_title()
+	gp.end_debug_lease()
+
+
+func _test_earned_presentation() -> void:
+	lease()
+	var record: ProgressRun = gp.begin_run({"character_id": &"gunslinger", "mode": &"endless", "eligible": true})
+	record.record_milestone(ProgressMetrics.MILESTONE_FORGOTTEN_SHELTER, &"human")
+	await to_title()
+	current_scene._open_progress()
+	await frames(3)
+	var screen: Control = current_scene.progress_screen
+	check(screen.get_row_ids()[0] == &"forgotten_shelter_found", "earned achievements appear before unfinished ones")
+	var earned_row: PanelContainer = screen.rows[0]
+	check(bool(earned_row.get_meta(&"earned", false)) and screen.get_row_text(0).contains("Earned"), "earned row carries a visible completion label")
+	var bar := earned_row.get_child(0).get_node("AchievementProgress") as ProgressBar
+	check(bar.value == bar.max_value, "earned achievement shows a full progress bar")
+	var original_style := earned_row.get_theme_stylebox("panel") as StyleBoxFlat
+	screen._on_row_focus(earned_row, true)
+	screen._on_row_focus(earned_row, false)
+	check(earned_row.get_theme_stylebox("panel") == original_style and original_style.border_width_left == 6, "gold completion styling survives losing focus")
+	var unfinished: int = screen.get_row_ids().find(&"first_run_completed")
+	screen.rows[unfinished].grab_focus()
+	record.record_milestone(ProgressMetrics.MILESTONE_CISTERN_TRIAL)
+	await frames(3)
+	var focused: Control = root.gui_get_focus_owner()
+	check(focused != null and focused.get_meta(&"row_id", &"") == &"first_run_completed", "live awards preserve focused achievement when rows reorder")
+	var seen_unfinished := false
+	var ordered := true
+	for row: Control in screen.rows:
+		if not bool(row.get_meta(&"earned", false)):
+			seen_unfinished = true
+		elif seen_unfinished:
+			ordered = false
+	check(ordered, "all earned cards form the first group after live refresh")
 	await to_title()
 	gp.end_debug_lease()

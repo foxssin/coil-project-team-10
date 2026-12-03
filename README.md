@@ -786,3 +786,7 @@ To proofread, edit only `msgstr` in `localization/de.po` or `localization/pl.po`
 ### Discovery and cistern readability
 
 Fading Tracks and Memory Caches are surface-only. The Echo Shrine keeps its existing area permissions. Nearby usable discovery sites show the live interaction glyph, including drawn controller symbols; blocked sites show the reason instead. Reveal notices direct players to the site without spelling out controller button names. Cosmetic cistern water draws before transparent player billboards, while retaining ordinary depth testing against walls.
+
+The regular SpawnDirector live cap is **100 enemies**, including bosses and rescue carriers. This ceiling is fixed from the start; spawn income and enemy health scale independently. Future horde events require a separately authored event budget.
+
+The Progress screen lists earned achievements first, with a gold completion card, a checkmark and a full progress bar. Unfinished achievements retain their counters and show a partial bar. Live refresh preserves the focused achievement when ordering changes.

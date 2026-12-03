@@ -100,7 +100,7 @@ extends Resource
 
 @export_group("Limits")
 # Live enemy hard cap (the rescue carrier counts too). Clamped to 1..120.
-@export var max_live_enemies: int = 80
+@export var max_live_enemies: int = 100
 
 @export_group("Difficulty level")
 # The HUD "Difficulty" number: 1 + floor(active seconds / this). It keeps

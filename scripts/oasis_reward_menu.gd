@@ -23,6 +23,14 @@ extends Control
 #   - keyboard: the first enabled card gets focus, Up/Down/Tab move between
 #     cards (disabled cards are skipped), Enter/Space accept.
 #
+# PACKAGE 11: LANGUAGE AND CONTROLLER
+# Option titles/lines arrive as LocText descriptors or source messages (see
+# scripts/localization/loc_text.gd) and are rendered in the CURRENT language
+# here. A language change re-renders the SAME stored options and token
+# (refresh_texts): no reroll, no new arming, no extra present_count. Held
+# controller buttons/triggers count as "held" too (GameInput). Up/Down wrap
+# between enabled cards only, and a PromptBar shows the live buttons.
+#
 # LAYOUT
 # Built in code (no extra scene file) in the existing brown/gold style of
 # the upgrade menu with an oasis-cyan heading. Cards are 500 x 78 px minimum
@@ -55,8 +63,14 @@ var selection_submitted := false
 # Diagnostics for validation.
 var present_count: int = 0
 var rejected_unarmed: int = 0
+var refresh_count: int = 0
 var _armed_after_msec: int = 0
 var _waiting_for_release := false
+# Package 11: what is shown, kept for re-rendering in another language.
+var heading_source: Variant = LocText.mark("THE OASIS OFFERS A GIFT")
+var info_source: Variant = LocText.mark("Choose ONE gift. The oasis dries up afterwards.\nThe run is paused.")
+var shown_options: Array = []
+var prompt_bar: PromptBar
 
 
 func _ready() -> void:
@@ -69,10 +83,31 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_viewport)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
+	# Rendered text only: the script translates, the labels must not again.
+	heading.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	info_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	for button in choices:
+		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	prompt_bar = PromptBar.new()
+	prompt_bar.set_entries(_prompt_entries())
+	choices[choices.size() - 1].add_sibling(prompt_bar)
+	_render_static()
 	hide()
+	GameLocale.locale_changed.connect(_on_locale_changed)
 	# Hover/arrow-key blips only (programmatic grab_focus stays silent). The
 	# open chime and the accepted-gift sounds are played by arena.gd.
 	GameAudio.connect_ui_sounds(self)
+
+
+func _exit_tree() -> void:
+	if GameLocale.locale_changed.is_connected(_on_locale_changed):
+		GameLocale.locale_changed.disconnect(_on_locale_changed)
+
+
+func _prompt_entries() -> Array:
+	# Overridden by menus that also allow Back (Insight discoveries).
+	return [[GameInput.PROMPT_NAVIGATE, LocText.mark("Choose")],
+		[GameInput.PROMPT_CONFIRM, LocText.mark("Confirm")]]
 
 
 func _fit_viewport() -> void:
@@ -93,29 +128,64 @@ func present(options: Array, token: int) -> void:
 	# options: OasisRewardModel.options (kind, title, lines, enabled).
 	selection_submitted = false
 	offer_token = token
-	offer_kinds.clear()
 	present_count += 1
-	var first_available: Button = null
-	for index in range(choices.size()):
-		var button := choices[index]
-		if index >= options.size():
-			button.disabled = true
-			button.hide()
-			continue
-		var option: Dictionary = options[index]
-		offer_kinds.append(StringName(option.get("kind", &"")))
-		button.show()
-		# A disabled gift stays visible so the player can read why.
-		button.disabled = not bool(option.get("enabled", false))
-		button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
-		button.text = _card_text(option)
-		if first_available == null and not button.disabled:
-			first_available = button
+	shown_options = options.duplicate()
+	var first_available := _render_options()
+	_render_static()
 	show()
+	# Focus links need visible controls (hidden ones are skipped).
+	MenuFocus.link_vertical(choices)
 	_armed_after_msec = Time.get_ticks_msec() + ARMING_DELAY_MSEC
 	_waiting_for_release = _confirm_input_held()
 	if first_available != null:
 		first_available.grab_focus()
+
+
+func refresh_texts() -> void:
+	# Re-render the SAME stored options in the current language. Never
+	# re-arms, never changes the token and never counts as a new present.
+	if not visible:
+		_render_static()
+		return
+	refresh_count += 1
+	var had_focus: Control = get_viewport().gui_get_focus_owner()
+	var first_available := _render_options()
+	_render_static()
+	if (had_focus == null or not had_focus.is_visible_in_tree()) and first_available != null:
+		first_available.grab_focus()
+
+
+func _on_locale_changed(_locale: String) -> void:
+	refresh_texts()
+
+
+func _render_static() -> void:
+	if heading != null:
+		heading.text = LocText.render(heading_source)
+	if info_label != null:
+		info_label.text = LocText.render(info_source)
+
+
+func _render_options() -> Button:
+	offer_kinds.clear()
+	var first_available: Button = null
+	for index in range(choices.size()):
+		var button := choices[index]
+		if index >= shown_options.size():
+			button.disabled = true
+			button.hide()
+			continue
+		var option: Dictionary = shown_options[index]
+		offer_kinds.append(StringName(option.get("kind", &"")))
+		button.show()
+		# A disabled gift stays visible so the player can read why.
+		button.disabled = selection_submitted or not bool(option.get("enabled", false))
+		button.text = _card_text(option)
+		if first_available == null and not button.disabled:
+			first_available = button
+	MenuFocus.sync_disabled(choices)
+	MenuFocus.link_vertical(choices)
+	return first_available
 
 
 func is_armed() -> bool:
@@ -124,9 +194,9 @@ func is_armed() -> bool:
 
 func _card_text(option: Dictionary) -> String:
 	var lines := PackedStringArray()
-	lines.append(String(option.get("title", "")))
-	for line in option.get("lines", PackedStringArray()):
-		lines.append(String(line))
+	lines.append(LocText.render(option.get("title", "")))
+	for line: Variant in option.get("lines", PackedStringArray()):
+		lines.append(LocText.render(line))
 	return "\n".join(lines)
 
 
@@ -145,9 +215,9 @@ func _choose(slot: int) -> void:
 
 
 func _confirm_input_held() -> bool:
-	if Input.is_action_pressed(&"ui_accept") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		return true
-	return InputMap.has_action(&"shoot") and Input.is_action_pressed(&"shoot")
+	# Mouse button, ui_accept and every gameplay button (attack, dash,
+	# interact) on keyboard OR the active controller (see GameInput).
+	return GameInput.is_confirm_or_attack_held()
 
 
 # ------------------------------------------------------------------ build --
@@ -178,15 +248,17 @@ func _build() -> void:
 	margin.add_child(column)
 	heading = Label.new()
 	heading.name = "Heading"
-	heading.text = "THE OASIS OFFERS A GIFT"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.custom_minimum_size.x = 500
 	heading.add_theme_font_size_override("font_size", 26)
 	heading.add_theme_color_override("font_color", HEADING_COLOR)
 	column.add_child(heading)
 	info_label = Label.new()
 	info_label.name = "Info"
-	info_label.text = "Choose ONE gift. The oasis dries up afterwards.\nThe run is paused."
 	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_label.custom_minimum_size.x = 500
 	info_label.add_theme_font_size_override("font_size", 15)
 	info_label.add_theme_color_override("font_color", INFO_COLOR)
 	column.add_child(info_label)

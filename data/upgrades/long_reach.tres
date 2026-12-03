@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"long_reach"
 display_name = "LONG REACH"
-description = "The blade reaches further."
+description = "The scythe reaches further."
 category = 1
 character_tags = PackedStringArray("desert_reaper")
 max_rank = 5

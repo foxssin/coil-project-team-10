@@ -79,16 +79,19 @@ func choose(id: StringName, interval: float, floor_interval: float) -> bool:
 
 
 func options(interval: float, floor_interval: float) -> Array:
+	# Package 11: titles/descriptions are SOURCE messages (resource text),
+	# rendered in the current language by the menu; the description stays
+	# one catalog entry (its line break is part of the message).
 	var result: Array = []
 	for definition: MutationDefinition in DEFINITIONS:
 		var enabled := can_choose(definition.id, interval, floor_interval)
-		var lines := definition.description.split("\n")
+		var lines: Array = [LocText.msg(definition.description)]
 		if not enabled:
-			lines.append("Unavailable: attack rate already capped")
-		result.append({"kind": definition.id, "title": definition.display_name,
+			lines.append(LocText.msg("Unavailable: attack rate already capped"))
+		result.append({"kind": definition.id, "title": LocText.msg(definition.display_name),
 			"lines": lines, "enabled": enabled})
-	result.append({"kind": HUMAN, "title": "Remain Human",
-		"lines": ["Keep your humanity. No bonus or penalty.", "No further mutation offers this run."],
+	result.append({"kind": HUMAN, "title": LocText.msg("Remain Human"),
+		"lines": [LocText.msg("Keep your humanity. No bonus or penalty."), LocText.msg("No further mutation offers this run.")],
 		"enabled": has_pending_choice()})
 	return result
 

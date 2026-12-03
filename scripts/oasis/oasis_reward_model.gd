@@ -213,32 +213,36 @@ func _reject(reason: StringName) -> Dictionary:
 
 
 func _drink_option(state: RunState) -> Dictionary:
-	var lines := PackedStringArray()
+	# Package 11: titles/lines are LocText descriptors (frozen numbers,
+	# translated when the menu draws), never pre-translated strings.
+	var lines: Array = []
 	var enabled := state != null and state.can_collect_cure()
 	var mode := &""
 	if state != null and state.is_infected():
 		mode = OUTCOME_HEALED
-		lines.append("Cleanse the infection now")
-		lines.append("+%ss hit immunity, like a cure" % _seconds(state.rules.hit_immunity_seconds))
+		lines.append(LocText.msg("Cleanse the infection now"))
+		lines.append(LocText.msg("+{seconds}s hit immunity, like a cure",
+			{"seconds": _seconds(state.rules.hit_immunity_seconds)}))
 	elif enabled:
 		mode = OUTCOME_STORED
-		lines.append("+1 cure flask (pouch %d -> %d of %d)" % [state.cures, state.cures + 1, state.get_capacity()])
+		lines.append(LocText.msg("+1 cure flask (pouch {before} -> {after} of {capacity})",
+			{"before": state.cures, "after": state.cures + 1, "capacity": state.get_capacity()}))
 	else:
 		var cures := state.cures if state != null else 0
 		var capacity := state.get_capacity() if state != null else 0
-		lines.append("Your cure pouch is full (%d/%d)" % [cures, capacity])
-		lines.append("Choose another gift")
-	return {"kind": KIND_DRINK, "title": "DRINK DEEPLY", "lines": lines, "enabled": enabled, "mode": mode}
+		lines.append(LocText.msg("Your cure pouch is full ({cures}/{capacity})", {"cures": cures, "capacity": capacity}))
+		lines.append(LocText.msg("Choose another gift"))
+	return {"kind": KIND_DRINK, "title": LocText.msg("DRINK DEEPLY"), "lines": lines, "enabled": enabled, "mode": mode}
 
 
 func _supplies_option(state: RunState) -> Dictionary:
 	var amount := supplies_xp_for(state, rules) if state != null else rules.supplies_min_xp
-	var lines := PackedStringArray()
-	lines.append("+%d XP (%d%% of level %d's requirement)" % [amount, roundi(rules.supplies_xp_fraction * 100.0),
-		state.level if state != null else 1])
+	var lines: Array = []
+	lines.append(LocText.msg("+{xp} XP ({percent}% of level {level}'s requirement)", {"xp": amount,
+		"percent": roundi(rules.supplies_xp_fraction * 100.0), "level": state.level if state != null else 1}))
 	if state != null and state.xp + amount >= state.xp_to_next_level():
-		lines.append("Enough for a level-up!")
-	return {"kind": KIND_SUPPLIES, "title": "SCAVENGE SUPPLIES", "lines": lines,
+		lines.append(LocText.msg("Enough for a level-up!"))
+	return {"kind": KIND_SUPPLIES, "title": LocText.msg("SCAVENGE SUPPLIES"), "lines": lines,
 		"enabled": state != null and not state.expired, "xp": amount}
 
 
@@ -250,17 +254,24 @@ func _blessing_option(blessing_state: BlessingState, context: Dictionary) -> Dic
 	# to multiply its current effect a second time.
 	var pool := _effective_blessings(context)
 	var definition: BlessingDefinition = pool[rng.randi_range(0, pool.size() - 1)]
-	var lines := PackedStringArray()
-	lines.append(definition.describe_effect())
-	var preview := preview_line(definition, context)
-	if preview != "":
+	var lines: Array = []
+	lines.append(definition.describe_effect_msg())
+	var preview := preview_msg(definition, context)
+	if not preview.is_empty():
 		lines.append(preview)
 	if blessing_state != null and blessing_state.is_active():
 		if blessing_state.get_active_id() == definition.id:
-			lines.append("Refreshes your blessing to %ds (no stacking)" % roundi(definition.duration_seconds))
+			lines.append(LocText.msg("Refreshes your blessing to {seconds}s (no stacking)",
+				{"seconds": roundi(definition.duration_seconds)}))
 		else:
-			lines.append("Replaces %s (%ds left)" % [blessing_state.active.display_name, ceili(blessing_state.remaining)])
-	return {"kind": KIND_BLESSING, "title": "DESERT BLESSING: %s" % definition.display_name.to_upper(),
+			lines.append(LocText.msg("Replaces {blessing} ({seconds}s left)", {
+				"blessing": LocText.msg(blessing_state.active.display_name),
+				"seconds": ceili(blessing_state.remaining)}))
+	# Letter case belongs to the translator, so the upper-case title uses its
+	# own catalog entry per blessing name ("SWIFT SANDS", "SUN'S FURY")
+	# instead of upper-casing a translated name in code.
+	return {"kind": KIND_BLESSING, "title": LocText.msg("DESERT BLESSING: {blessing}",
+		{"blessing": LocText.msg(definition.display_name.to_upper())}),
 		"lines": lines, "enabled": true, "blessing": definition}
 
 
@@ -285,18 +296,26 @@ func _effective_blessings(context: Dictionary) -> Array[BlessingDefinition]:
 
 
 static func preview_line(definition: BlessingDefinition, context: Dictionary) -> String:
-	# Real before/after numbers for the current character, if known.
+	# Rendered (current language) form of preview_msg(); "" when unknown.
+	var descriptor := preview_msg(definition, context)
+	return "" if descriptor.is_empty() else LocText.render(descriptor)
+
+
+static func preview_msg(definition: BlessingDefinition, context: Dictionary) -> Dictionary:
+	# Real before/after numbers for the current character, if known, as a
+	# frozen LocText descriptor ({} when there is nothing to preview).
 	if definition.kind == BlessingDefinition.KIND_MOVE_SPEED and context.has("walk_speed"):
 		var speed := float(context["walk_speed"])
-		return "Walk speed %.1f -> %.1f (Sand Step unchanged)" % [speed, speed * definition.get_multiplier()]
+		return LocText.msg("Walk speed {before} -> {after} (Sand Step unchanged)",
+			{"before": "%.1f" % speed, "after": "%.1f" % (speed * definition.get_multiplier())})
 	if definition.kind == BlessingDefinition.KIND_ATTACK_RATE and context.has("interval"):
 		var interval := float(context["interval"])
 		var floor_value := float(context.get("interval_floor", 0.0))
 		var after := BlessingState.blessed_interval(interval, definition.get_multiplier(), floor_value)
 		if is_equal_approx(after, interval):
-			return "Attack interval %.2fs (already at the weapon's limit)" % interval
-		return "Attack interval %.2fs -> %.2fs" % [interval, after]
-	return ""
+			return LocText.msg("Attack interval {interval}s (already at the weapon's limit)", {"interval": "%.2f" % interval})
+		return LocText.msg("Attack interval {before}s -> {after}s", {"before": "%.2f" % interval, "after": "%.2f" % after})
+	return {}
 
 
 static func _seconds(value: float) -> String:

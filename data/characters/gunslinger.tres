@@ -12,3 +12,4 @@ menu_order = 0
 body_color = Color(0.12, 0.38, 0.65, 1)
 style_text = "Strength: Precision and range\nWeakness: One starting projectile"
 weapon = ExtResource("2_weapon")
+uses_scene_sprite = true

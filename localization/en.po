@@ -1,0 +1,1370 @@
+# Undead Dunes - ENGLISH SOURCE CATALOG (authoritative baseline).
+#
+# Every msgid is the English source text used in the game; msgstr repeats it.
+# Godot loads this file directly (no import step) through Project Settings >
+# Localization > Translations. To add a language, copy this file to
+# localization/<locale>.po, set "Language:" in the header, translate the
+# msgstr lines and register the file in the same project setting (see
+# README "Localization"). Keep every {placeholder} unchanged; you may move it.
+# {input:action} is replaced by the live button prompt ([E], [A], [Cross]).
+# "{{" and "}}" are literal braces. msgctxt "input" marks button/key names.
+msgid ""
+msgstr ""
+"Project-Id-Version: Undead Dunes\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. The language's own name, shown in Options > Language. Translate it into
+#. the language itself (for example "Deutsch").
+msgctxt "language name"
+msgid "English"
+msgstr "English"
+
+msgid "Automatic (system language)"
+msgstr "Automatic (system language)"
+
+# ---------------------------------------------------------------- title --
+
+msgid "COIL PROJECT  /  TEAM 10"
+msgstr "COIL PROJECT  /  TEAM 10"
+
+msgid "UNDEAD DUNES"
+msgstr "UNDEAD DUNES"
+
+msgid "The sands are restless. So are the dead."
+msgstr "The sands are restless. So are the dead."
+
+msgid "Mode"
+msgstr "Mode"
+
+msgid "Start Game"
+msgstr "Start Game"
+
+msgid "Options"
+msgstr "Options"
+
+msgid "Quit"
+msgstr "Quit"
+
+msgid "Endless"
+msgstr "Endless"
+
+msgid "Survive 5 Min"
+msgstr "Survive 5 Min"
+
+# ------------------------------------------------- prompt bar verbs --
+
+msgid "Navigate"
+msgstr "Navigate"
+
+msgid "Select"
+msgstr "Select"
+
+msgid "Back"
+msgstr "Back"
+
+msgid "Choose"
+msgstr "Choose"
+
+msgid "Play"
+msgstr "Play"
+
+msgid "Continue"
+msgstr "Continue"
+
+msgid "Confirm"
+msgstr "Confirm"
+
+msgid "Leave"
+msgstr "Leave"
+
+msgid "Move"
+msgstr "Move"
+
+msgid "Aim"
+msgstr "Aim"
+
+msgid "Attack"
+msgstr "Attack"
+
+msgid "Pause"
+msgstr "Pause"
+
+# -------------------------------------------------------------- options --
+
+msgid "OPTIONS"
+msgstr "OPTIONS"
+
+msgid "Music"
+msgstr "Music"
+
+msgid "SFX"
+msgstr "SFX"
+
+msgid "Language"
+msgstr "Language"
+
+msgid "Controls"
+msgstr "Controls"
+
+#. A percentage value; keep {value}.
+msgid "{value}%"
+msgstr "{value}%"
+
+# ------------------------------------------------------------- controls --
+
+msgid "CONTROLS"
+msgstr "CONTROLS"
+
+msgid "Button prompts"
+msgstr "Button prompts"
+
+msgid "Menu confirm button"
+msgstr "Menu confirm button"
+
+msgid "Movement deadzone"
+msgstr "Movement deadzone"
+
+msgid "Aim deadzone"
+msgstr "Aim deadzone"
+
+msgid "Aim smoothing"
+msgstr "Aim smoothing"
+
+msgid "Rumble"
+msgstr "Rumble"
+
+msgid "Action"
+msgstr "Action"
+
+msgid "Keyboard / mouse"
+msgstr "Keyboard / mouse"
+
+msgid "Controller"
+msgstr "Controller"
+
+msgid "Pause / back"
+msgstr "Pause / back"
+
+msgid "Reset to defaults"
+msgstr "Reset to defaults"
+
+msgid "Move up"
+msgstr "Move up"
+
+msgid "Move down"
+msgstr "Move down"
+
+msgid "Move left"
+msgstr "Move left"
+
+msgid "Move right"
+msgstr "Move right"
+
+msgid "Sand Step (dash)"
+msgstr "Sand Step (dash)"
+
+msgid "Interact / examine"
+msgstr "Interact / examine"
+
+msgid "Automatic"
+msgstr "Automatic"
+
+msgid "Xbox"
+msgstr "Xbox"
+
+msgid "PlayStation"
+msgstr "PlayStation"
+
+msgid "Nintendo"
+msgstr "Nintendo"
+
+msgid "Steam"
+msgstr "Steam"
+
+msgid "Generic"
+msgstr "Generic"
+
+msgid "Bottom face button"
+msgstr "Bottom face button"
+
+msgid "Right face button"
+msgstr "Right face button"
+
+msgid "Instant"
+msgstr "Instant"
+
+msgid "Off"
+msgstr "Off"
+
+msgid "Select a binding to change it."
+msgstr "Select a binding to change it."
+
+msgid "Press a key or mouse button for {action}. Escape cancels."
+msgstr "Press a key or mouse button for {action}. Escape cancels."
+
+msgid "Press a controller button or trigger for {action}. Start or Escape cancels."
+msgstr "Press a controller button or trigger for {action}. Start or Escape cancels."
+
+#. {hint} is one of the "... cancels." sentences.
+msgid "That input is reserved or belongs to the other column. {hint}"
+msgstr "That input is reserved or belongs to the other column. {hint}"
+
+msgid "That input cannot be bound. {hint}"
+msgstr "That input cannot be bound. {hint}"
+
+#. {action} is an action name, {input} a button prompt such as [RT].
+msgid "{action} is now bound to {input}."
+msgstr "{action} is now bound to {input}."
+
+msgid "Escape cancels."
+msgstr "Escape cancels."
+
+msgid "Start or Escape cancels."
+msgstr "Start or Escape cancels."
+
+msgid "Binding unchanged."
+msgstr "Binding unchanged."
+
+msgid "No input received. Binding unchanged."
+msgstr "No input received. Binding unchanged."
+
+msgid "All controls were reset to their defaults."
+msgstr "All controls were reset to their defaults."
+
+#. {name} is the controller name reported by the system, {family} a prompt style.
+msgid "Active input: controller {name} (prompts: {family})"
+msgstr "Active input: controller {name} (prompts: {family})"
+
+msgid "Active input: keyboard and mouse"
+msgstr "Active input: keyboard and mouse"
+
+msgid "Controller disconnected. Reconnect it, or keep using keyboard and mouse."
+msgstr "Controller disconnected. Reconnect it, or keep using keyboard and mouse."
+
+# ----------------------------------------------------- character select --
+
+msgid "CHOOSE YOUR SURVIVOR"
+msgstr "CHOOSE YOUR SURVIVOR"
+
+msgid "Choose a weapon. Shape your run."
+msgstr "Choose a weapon. Shape your run."
+
+msgid "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
+msgstr "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
+
+msgid "Choose a weapon. Shape your run. A boss rises every five minutes."
+msgstr "Choose a weapon. Shape your run. A boss rises every five minutes."
+
+msgid "Selected: {character} / {weapon}"
+msgstr "Selected: {character} / {weapon}"
+
+msgid "Gunslinger"
+msgstr "Gunslinger"
+
+msgid "Desert Reaper"
+msgstr "Desert Reaper"
+
+msgid "Scattergunner"
+msgstr "Scattergunner"
+
+msgid "Gunslinger\nPistol (Easy)"
+msgstr "Gunslinger\nPistol (Easy)"
+
+msgid "Desert Reaper\nScythe (Hard)"
+msgstr "Desert Reaper\nScythe (Hard)"
+
+msgid "Scattergunner\nShotgun (Medium)"
+msgstr "Scattergunner\nShotgun (Medium)"
+
+msgid "Strength: Precision and range\nWeakness: One starting projectile"
+msgstr "Strength: Precision and range\nWeakness: One starting projectile"
+
+msgid "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
+msgstr "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
+
+msgid "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
+msgstr "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
+
+msgid "Pistol"
+msgstr "Pistol"
+
+msgid "Scythe"
+msgstr "Scythe"
+
+msgid "Shotgun"
+msgstr "Shotgun"
+
+# ---------------------------------------------------------------- pause --
+
+msgid "PAUSED"
+msgstr "PAUSED"
+
+msgid "Restart"
+msgstr "Restart"
+
+msgid "Back to the Title Screen"
+msgstr "Back to the Title Screen"
+
+msgid "Controller disconnected. The run is paused. Reconnect it, or continue with keyboard and mouse."
+msgstr "Controller disconnected. The run is paused. Reconnect it, or continue with keyboard and mouse."
+
+msgid "Input is back. Press {input:menu_confirm} on Continue when you are ready."
+msgstr "Input is back. Press {input:menu_confirm} on Continue when you are ready."
+
+# --------------------------------------------------------------- result --
+
+msgid "VICTORY"
+msgstr "VICTORY"
+
+msgid "GAME OVER"
+msgstr "GAME OVER"
+
+msgid "You survived the dunes!"
+msgstr "You survived the dunes!"
+
+msgid "You survived the dunes, still infected!"
+msgstr "You survived the dunes, still infected!"
+
+msgid "You survived the dunes and slew the Dune Abomination!"
+msgstr "You survived the dunes and slew the Dune Abomination!"
+
+msgid "You survived the dunes and slew the Dune Abomination, still infected!"
+msgstr "You survived the dunes and slew the Dune Abomination, still infected!"
+
+msgid "One bite too many. The infection took you. Try again?"
+msgstr "One bite too many. The infection took you. Try again?"
+
+msgid "The infection took you. Try again?"
+msgstr "The infection took you. Try again?"
+
+msgid "The undead caught you. Try again?"
+msgstr "The undead caught you. Try again?"
+
+#. {time} is MM:SS.
+msgid "Time survived: {time}"
+msgstr "Time survived: {time}"
+
+msgid "Zombies defeated: {count}"
+msgstr "Zombies defeated: {count}"
+
+msgid "Level reached: {level}"
+msgstr "Level reached: {level}"
+
+msgid "Cures used: {count}"
+msgstr "Cures used: {count}"
+
+msgid "Bosses slain: {count}"
+msgstr "Bosses slain: {count}"
+
+msgid "The Thirsting Saint answered and fell"
+msgstr "The Thirsting Saint answered and fell"
+
+# --------------------------------------------------------- upgrade menu --
+
+msgid "WEAPON UPGRADE"
+msgstr "WEAPON UPGRADE"
+
+msgid "Level {level} reached!"
+msgstr "Level {level} reached!"
+
+msgid "Choose one upgrade. The run is paused."
+msgstr "Choose one upgrade. The run is paused."
+
+msgid "Level-up choices still waiting: {count}"
+msgstr "Level-up choices still waiting: {count}"
+
+msgid "Upgrades left to offer: {count}"
+msgstr "Upgrades left to offer: {count}"
+
+#. Card heading: upgrade name, two spaces, rank badge.
+msgid "{name}  {rank}"
+msgstr "{name}  {rank}"
+
+msgid "[rank {rank}]"
+msgstr "[rank {rank}]"
+
+msgid "[{rank}/{max}]"
+msgstr "[{rank}/{max}]"
+
+#. Upgrade preview: stat name, value now, value after the upgrade.
+msgid "{stat}: {before} -> {after}"
+msgstr "{stat}: {before} -> {after}"
+
+msgid "Insight stage"
+msgstr "Insight stage"
+
+msgid "Attack interval"
+msgstr "Attack interval"
+
+msgid "Damage per hit"
+msgstr "Damage per hit"
+
+msgid "Projectiles"
+msgstr "Projectiles"
+
+msgid "Spread"
+msgstr "Spread"
+
+msgid "Bullet speed"
+msgstr "Bullet speed"
+
+msgid "Range"
+msgstr "Range"
+
+msgid "Critical chance"
+msgstr "Critical chance"
+
+msgid "Extra targets pierced"
+msgstr "Extra targets pierced"
+
+msgid "Damage kept per pierce"
+msgstr "Damage kept per pierce"
+
+msgid "Ricochets"
+msgstr "Ricochets"
+
+msgid "Execute below health"
+msgstr "Execute below health"
+
+msgid "Execute damage"
+msgstr "Execute damage"
+
+msgid "Knockback"
+msgstr "Knockback"
+
+msgid "Double Blast chance"
+msgstr "Double Blast chance"
+
+msgid "Reach"
+msgstr "Reach"
+
+msgid "Arc"
+msgstr "Arc"
+
+msgid "Bleed stacks"
+msgstr "Bleed stacks"
+
+msgid "Bleed per stack"
+msgstr "Bleed per stack"
+
+msgid "Whirlwind"
+msgstr "Whirlwind"
+
+msgid "Dash distance"
+msgstr "Dash distance"
+
+msgid "Dash cooldown"
+msgstr "Dash cooldown"
+
+#. A stat that is not active yet.
+msgid "off"
+msgstr "off"
+
+#. Seconds; {value} is a number such as 0.20.
+msgid "{value}s"
+msgstr "{value}s"
+
+msgid "{value} deg"
+msgstr "{value} deg"
+
+msgid "{value} m"
+msgstr "{value} m"
+
+msgid "{value}/s"
+msgstr "{value}/s"
+
+msgid "{value}% of hit"
+msgstr "{value}% of hit"
+
+msgid "x{value}"
+msgstr "x{value}"
+
+#. {count} is always 2 or more.
+msgid "every {count} swings"
+msgstr "every {count} swings"
+
+# ------------------------------------------------------------- upgrades --
+
+msgid "BLEEDING EDGE"
+msgstr "BLEEDING EDGE"
+
+msgid "Survivors bleed over 2 seconds. Stacks are capped."
+msgstr "Survivors bleed over 2 seconds. Stacks are capped."
+
+msgid "BREACH SHOT"
+msgstr "BREACH SHOT"
+
+msgid "Pellets punch through, losing damage each time."
+msgstr "Pellets punch through, losing damage each time."
+
+msgid "BUCKSHOT"
+msgstr "BUCKSHOT"
+
+msgid "Each pellet hits harder."
+msgstr "Each pellet hits harder."
+
+msgid "DEADEYE"
+msgstr "DEADEYE"
+
+msgid "Chance for a critical hit (double damage)."
+msgstr "Chance for a critical hit (double damage)."
+
+msgid "DOUBLE BLAST"
+msgstr "DOUBLE BLAST"
+
+msgid "Chance to fire one weaker follow-up volley."
+msgstr "Chance to fire one weaker follow-up volley."
+
+msgid "DUNE MASTERY"
+msgstr "DUNE MASTERY"
+
+msgid "Every other upgrade is maxed. Modest extra damage."
+msgstr "Every other upgrade is maxed. Modest extra damage."
+
+msgid "DUNE SIGHT"
+msgstr "DUNE SIGHT"
+
+msgid "Reveal fading tracks, hidden XP caches, then an Echo Shrine granting one bonus level per run."
+msgstr "Reveal fading tracks, hidden XP caches, then an Echo Shrine granting one bonus level per run."
+
+msgid "EXECUTION"
+msgstr "EXECUTION"
+
+msgid "Bonus damage to wounded enemies. Never an instant kill."
+msgstr "Bonus damage to wounded enemies. Never an instant kill."
+
+msgid "EXTRA PELLETS"
+msgstr "EXTRA PELLETS"
+
+msgid "More pellets inside the same spread."
+msgstr "More pellets inside the same spread."
+
+msgid "FAST PUMP"
+msgstr "FAST PUMP"
+
+msgid "Shorter pump cycle; the pump sound stays in time."
+msgstr "Shorter pump cycle; the pump sound stays in time."
+
+msgid "HEAVY ROUNDS"
+msgstr "HEAVY ROUNDS"
+
+msgid "Each bullet hits harder."
+msgstr "Each bullet hits harder."
+
+msgid "HEAVY SLASH"
+msgstr "HEAVY SLASH"
+
+msgid "Slashes push survivors further back."
+msgstr "Slashes push survivors further back."
+
+msgid "LONG BARREL"
+msgstr "LONG BARREL"
+
+msgid "Faster bullets that reach further."
+msgstr "Faster bullets that reach further."
+
+msgid "LONG REACH"
+msgstr "LONG REACH"
+
+msgid "The scythe reaches further."
+msgstr "The scythe reaches further."
+
+msgid "LONG SHELLS"
+msgstr "LONG SHELLS"
+
+msgid "Pellets fly further before fading."
+msgstr "Pellets fly further before fading."
+
+msgid "PIERCING ROUNDS"
+msgstr "PIERCING ROUNDS"
+
+msgid "Bullets pass through enemies, losing some damage."
+msgstr "Bullets pass through enemies, losing some damage."
+
+msgid "QUICKDRAW"
+msgstr "QUICKDRAW"
+
+msgid "Shorter pause between shots."
+msgstr "Shorter pause between shots."
+
+msgid "RICOCHET"
+msgstr "RICOCHET"
+
+msgid "Spent bullets bounce to a new nearby enemy."
+msgstr "Spent bullets bounce to a new nearby enemy."
+
+msgid "SAND STEP"
+msgstr "SAND STEP"
+
+#. {input:dash} becomes the live dash button, e.g. [Space] or [LT].
+msgid "Dash with {input:dash}. Brief contact protection."
+msgstr "Dash with {input:dash}. Brief contact protection."
+
+msgid "SHARPENED EDGE"
+msgstr "SHARPENED EDGE"
+
+msgid "Each slash hits harder."
+msgstr "Each slash hits harder."
+
+msgid "SPLIT SHOT"
+msgstr "SPLIT SHOT"
+
+msgid "Adds a symmetric pair of bullets."
+msgstr "Adds a symmetric pair of bullets."
+
+msgid "STOPPING POWER"
+msgstr "STOPPING POWER"
+
+msgid "Pellets shove survivors back."
+msgstr "Pellets shove survivors back."
+
+msgid "SWIFT CUTS"
+msgstr "SWIFT CUTS"
+
+msgid "Shorter pause between swings."
+msgstr "Shorter pause between swings."
+
+msgid "TIGHT CHOKE"
+msgstr "TIGHT CHOKE"
+
+msgid "Narrower spread puts more pellets on one target."
+msgstr "Narrower spread puts more pellets on one target."
+
+msgid "WHIRLWIND"
+msgstr "WHIRLWIND"
+
+msgid "Every Nth swing hits all around you."
+msgstr "Every Nth swing hits all around you."
+
+msgid "WIDE SWEEP"
+msgstr "WIDE SWEEP"
+
+msgid "Wider frontal arc."
+msgstr "Wider frontal arc."
+
+# ---------------------------------------------------------------- oasis --
+
+msgid "THE OASIS OFFERS A GIFT"
+msgstr "THE OASIS OFFERS A GIFT"
+
+msgid "Choose ONE gift. The oasis dries up afterwards.\nThe run is paused."
+msgstr "Choose ONE gift. The oasis dries up afterwards.\nThe run is paused."
+
+msgid "DRINK DEEPLY"
+msgstr "DRINK DEEPLY"
+
+msgid "Cleanse the infection now"
+msgstr "Cleanse the infection now"
+
+msgid "+{seconds}s hit immunity, like a cure"
+msgstr "+{seconds}s hit immunity, like a cure"
+
+msgid "+1 cure flask (pouch {before} -> {after} of {capacity})"
+msgstr "+1 cure flask (pouch {before} -> {after} of {capacity})"
+
+msgid "Your cure pouch is full ({cures}/{capacity})"
+msgstr "Your cure pouch is full ({cures}/{capacity})"
+
+msgid "Choose another gift"
+msgstr "Choose another gift"
+
+msgid "SCAVENGE SUPPLIES"
+msgstr "SCAVENGE SUPPLIES"
+
+msgid "+{xp} XP ({percent}% of level {level}'s requirement)"
+msgstr "+{xp} XP ({percent}% of level {level}'s requirement)"
+
+msgid "Enough for a level-up!"
+msgstr "Enough for a level-up!"
+
+#. {blessing} is an upper-case blessing name such as SWIFT SANDS.
+msgid "DESERT BLESSING: {blessing}"
+msgstr "DESERT BLESSING: {blessing}"
+
+msgid "Refreshes your blessing to {seconds}s (no stacking)"
+msgstr "Refreshes your blessing to {seconds}s (no stacking)"
+
+msgid "Replaces {blessing} ({seconds}s left)"
+msgstr "Replaces {blessing} ({seconds}s left)"
+
+msgid "Walk speed {before} -> {after} (Sand Step unchanged)"
+msgstr "Walk speed {before} -> {after} (Sand Step unchanged)"
+
+msgid "Attack interval {interval}s (already at the weapon's limit)"
+msgstr "Attack interval {interval}s (already at the weapon's limit)"
+
+msgid "Attack interval {before}s -> {after}s"
+msgstr "Attack interval {before}s -> {after}s"
+
+msgid "+{percent}% walk speed for {seconds}s"
+msgstr "+{percent}% walk speed for {seconds}s"
+
+msgid "+{percent}% attack rate for {seconds}s"
+msgstr "+{percent}% attack rate for {seconds}s"
+
+msgid "+{percent}% walk speed"
+msgstr "+{percent}% walk speed"
+
+msgid "+{percent}% attack rate"
+msgstr "+{percent}% attack rate"
+
+#. HUD blessing line: name, effect, remaining seconds.
+msgid "{blessing}: {effect} ({seconds}s)"
+msgstr "{blessing}: {effect} ({seconds}s)"
+
+msgid "Swift Sands"
+msgstr "Swift Sands"
+
+msgid "Sun's Fury"
+msgstr "Sun's Fury"
+
+msgid "SWIFT SANDS"
+msgstr "SWIFT SANDS"
+
+msgid "SUN'S FURY"
+msgstr "SUN'S FURY"
+
+msgid "The dunes carry your feet."
+msgstr "The dunes carry your feet."
+
+msgid "The noon heat quickens your hands."
+msgstr "The noon heat quickens your hands."
+
+# ------------------------------------------------------------ mutations --
+
+msgid "ADAPT OR REMAIN HUMAN"
+msgstr "ADAPT OR REMAIN HUMAN"
+
+msgid "You survived the infection. Choose once for this run.\nCures heal infection, but do not remove a mutation."
+msgstr "You survived the infection. Choose once for this run.\nCures heal infection, but do not remove a mutation."
+
+msgid "Infected Arm"
+msgstr "Infected Arm"
+
+msgid "+25% weapon hit damage\n-10% walking speed"
+msgstr "+25% weapon hit damage\n-10% walking speed"
+
+msgid "Mutated Legs"
+msgstr "Mutated Legs"
+
+msgid "+20% walking speed\nFurther infected hits cost 7s instead of 5s"
+msgstr "+20% walking speed\nFurther infected hits cost 7s instead of 5s"
+
+msgid "Fevered Body"
+msgstr "Fevered Body"
+
+msgid "+20% attack rate (existing cap applies)\nNew infection timers are 20% shorter; minimum 5s"
+msgstr "+20% attack rate (existing cap applies)\nNew infection timers are 20% shorter; minimum 5s"
+
+msgid "Unavailable: attack rate already capped"
+msgstr "Unavailable: attack rate already capped"
+
+msgid "Remain Human"
+msgstr "Remain Human"
+
+msgid "Keep your humanity. No bonus or penalty."
+msgstr "Keep your humanity. No bonus or penalty."
+
+msgid "No further mutation offers this run."
+msgstr "No further mutation offers this run."
+
+msgid "Human"
+msgstr "Human"
+
+# -------------------------------------------------------------- insight --
+
+msgid "The run is paused."
+msgstr "The run is paused."
+
+msgid "Fading Tracks"
+msgstr "Fading Tracks"
+
+msgid "Footprints with no living owner. Sharper sight may reveal what remains."
+msgstr "Footprints with no living owner. Sharper sight may reveal what remains."
+
+msgid "The tracks turn toward you. Something recognises the change in your blood."
+msgstr "The tracks turn toward you. Something recognises the change in your blood."
+
+msgid "Memory Cache"
+msgstr "Memory Cache"
+
+msgid "A traveller's memory clings to these supplies. You can learn from what was left behind."
+msgstr "A traveller's memory clings to these supplies. You can learn from what was left behind."
+
+msgid "The memory recoils, then lets you near. It remembers being human too."
+msgstr "The memory recoils, then lets you near. It remembers being human too."
+
+msgid "Echo Shrine"
+msgstr "Echo Shrine"
+
+msgid "The echo calls you a traveller. Accept its memory, or leave it undisturbed."
+msgstr "The echo calls you a traveller. Accept its memory, or leave it undisturbed."
+
+msgid "The echo calls you kin. Its memory is offered freely, even to what you have become."
+msgstr "The echo calls you kin. Its memory is offered freely, even to what you have become."
+
+msgid "Mirrored Oasis"
+msgstr "Mirrored Oasis"
+
+msgid "Still water that reflects a sky you cannot see. Something kneels in the reflection, waiting to be called. Answering is optional."
+msgstr "Still water that reflects a sky you cannot see. Something kneels in the reflection, waiting to be called. Answering is optional."
+
+msgid "The reflection shows you as you were. The kneeling shape beneath it thirsts for what you became. Answering is optional."
+msgstr "The reflection shows you as you were. The kneeling shape beneath it thirsts for what you became. Answering is optional."
+
+msgid "An optional boss fight. A marked warning shows where it rises."
+msgstr "An optional boss fight. A marked warning shows where it rises."
+
+msgid "Victory: +1 level with a normal upgrade choice and a Cure on the ground."
+msgstr "Victory: +1 level with a normal upgrade choice and a Cure on the ground."
+
+msgid "Unavailable: already answered, out of reach, or the discovery ledger is full."
+msgstr "Unavailable: already answered, out of reach, or the discovery ledger is full."
+
+msgid "Unavailable right now."
+msgstr "Unavailable right now."
+
+msgid "Summon the Thirsting Saint"
+msgstr "Summon the Thirsting Saint"
+
+msgid "Leave the water still"
+msgstr "Leave the water still"
+
+msgid "Nothing happens. You may return later."
+msgstr "Nothing happens. You may return later."
+
+msgid "+1 level with a normal upgrade choice (once per run)"
+msgstr "+1 level with a normal upgrade choice (once per run)"
+
+msgid "+{xp} XP (once in this area)"
+msgstr "+{xp} XP (once in this area)"
+
+msgid "Unavailable: claimed, unreachable, or discovery ledger full."
+msgstr "Unavailable: claimed, unreachable, or discovery ledger full."
+
+msgid "Accept the memory"
+msgstr "Accept the memory"
+
+msgid "Leave undisturbed"
+msgstr "Leave undisturbed"
+
+msgid "No reward. You may examine it again later."
+msgstr "No reward. You may examine it again later."
+
+#. In-world hint above a site; {input:interact} is the interact button.
+msgid "{input:interact} Examine"
+msgstr "{input:interact} Examine"
+
+#. {site} is a site name such as Memory Cache.
+msgid "Dune Sight reveals a {site}. Approach and press {input:interact}."
+msgstr "Dune Sight reveals a {site}. Approach and press {input:interact}."
+
+msgid "Finish the boss first"
+msgstr "Finish the boss first"
+
+msgid "Finish the cistern trial first"
+msgstr "Finish the cistern trial first"
+
+#. Shown on its own line below "Unavailable right now."
+msgid "Finish the cistern trial first."
+msgstr "Finish the cistern trial first."
+
+msgid "The run is over."
+msgstr "The run is over."
+
+msgid "Victory is at hand."
+msgstr "Victory is at hand."
+
+msgid "The reflection is broken."
+msgstr "The reflection is broken."
+
+msgid "The Saint already answered this run."
+msgstr "The Saint already answered this run."
+
+msgid "Another boss fight is underway."
+msgstr "Another boss fight is underway."
+
+msgid "A scheduled boss is arriving first."
+msgstr "A scheduled boss is arriving first."
+
+# ---------------------------------------------------------------- toasts --
+
+msgid "The oasis cleansed the infection!"
+msgstr "The oasis cleansed the infection!"
+
+msgid "The oasis filled a cure flask (+1 cure)"
+msgstr "The oasis filled a cure flask (+1 cure)"
+
+msgid "Supplies found: +{xp} XP"
+msgstr "Supplies found: +{xp} XP"
+
+#. Blessing toast: name and effect sentence.
+msgid "{blessing}: {effect}"
+msgstr "{blessing}: {effect}"
+
+msgid "The desert blessing fades"
+msgstr "The desert blessing fades"
+
+msgid "The reflection shattered."
+msgstr "The reflection shattered."
+
+msgid "Something rises to answer the mirror..."
+msgstr "Something rises to answer the mirror..."
+
+msgid "The echo grants a level"
+msgstr "The echo grants a level"
+
+msgid "Memory recovered: +{xp} XP"
+msgstr "Memory recovered: +{xp} XP"
+
+msgid "The Saint's reflection fades away. No reward."
+msgstr "The Saint's reflection fades away. No reward."
+
+msgid "The mirror cracked - the Saint cannot answer this run."
+msgstr "The mirror cracked - the Saint cannot answer this run."
+
+#. {boss} is a boss name in upper case.
+msgid "{boss} has fallen!"
+msgstr "{boss} has fallen!"
+
+msgid "{boss} has fallen."
+msgstr "{boss} has fallen."
+
+msgid "{boss} has fallen! Bonus level + Cure."
+msgstr "{boss} has fallen! Bonus level + Cure."
+
+msgid "Quicksand is forming nearby... wait for it to settle"
+msgstr "Quicksand is forming nearby... wait for it to settle"
+
+msgid "The quicksand is open: stand in it to sink below"
+msgstr "The quicksand is open: stand in it to sink below"
+
+msgid "The way is blocked - the sand collapsed"
+msgstr "The way is blocked - the sand collapsed"
+
+msgid "Sand Step {input:dash}: READY"
+msgstr "Sand Step {input:dash}: READY"
+
+msgid "Sand Step: {seconds}s"
+msgstr "Sand Step: {seconds}s"
+
+msgid "Whirlwind: next swing"
+msgstr "Whirlwind: next swing"
+
+#. {count} is always 2 or more.
+msgid "Whirlwind in {count} swings"
+msgstr "Whirlwind in {count} swings"
+
+# ------------------------------------------------ areas, bosses, enemies --
+
+msgid "The Desert Dunes"
+msgstr "The Desert Dunes"
+
+msgid "The Sunken Cistern"
+msgstr "The Sunken Cistern"
+
+msgid "Desert Dunes"
+msgstr "Desert Dunes"
+
+msgid "Sunken Cistern"
+msgstr "Sunken Cistern"
+
+msgid "QUICKSAND"
+msgstr "QUICKSAND"
+
+msgid "RETURN"
+msgstr "RETURN"
+
+msgid "RETURN - SEALED"
+msgstr "RETURN - SEALED"
+
+msgid "THE DUNE ABOMINATION"
+msgstr "THE DUNE ABOMINATION"
+
+msgid "THE THIRSTING SAINT"
+msgstr "THE THIRSTING SAINT"
+
+msgid "Burrowing Charge"
+msgstr "Burrowing Charge"
+
+msgid "Plague Slam"
+msgstr "Plague Slam"
+
+msgid "Mirror Lunge"
+msgstr "Mirror Lunge"
+
+msgid "Weeping Pools"
+msgstr "Weeping Pools"
+
+msgid "BOSS"
+msgstr "BOSS"
+
+msgid "Walker"
+msgstr "Walker"
+
+msgid "Runner"
+msgstr "Runner"
+
+msgid "Tank"
+msgstr "Tank"
+
+msgid "Infected Jackal"
+msgstr "Infected Jackal"
+
+msgid "Bloated Zombie"
+msgstr "Bloated Zombie"
+
+msgid "The Dune Abomination"
+msgstr "The Dune Abomination"
+
+msgid "The Thirsting Saint"
+msgstr "The Thirsting Saint"
+
+msgid "EMERGING"
+msgstr "EMERGING"
+
+msgid "CHARGE INCOMING - leave the lane"
+msgstr "CHARGE INCOMING - leave the lane"
+
+msgid "SLAM INCOMING - leave the marked circles"
+msgstr "SLAM INCOMING - leave the marked circles"
+
+msgid "ATTACKING"
+msgstr "ATTACKING"
+
+msgid "STAGGERED - strike now"
+msgstr "STAGGERED - strike now"
+
+msgid "BURROWING"
+msgstr "BURROWING"
+
+msgid "RISING FROM THE MIRROR"
+msgstr "RISING FROM THE MIRROR"
+
+msgid "REFLECTION - see where it will strike"
+msgstr "REFLECTION - see where it will strike"
+
+msgid "LUNGE INCOMING - leave the lane"
+msgstr "LUNGE INCOMING - leave the lane"
+
+msgid "POOLS FORMING - step back out of the circles"
+msgstr "POOLS FORMING - step back out of the circles"
+
+msgid "STRIKING"
+msgstr "STRIKING"
+
+msgid "PARCHED - strike now"
+msgstr "PARCHED - strike now"
+
+msgid "SINKING INTO THE SAND"
+msgstr "SINKING INTO THE SAND"
+
+# ------------------------------------------------------- cistern trial --
+
+msgid "Cistern cleared! Bonus level + Cure."
+msgstr "Cistern cleared! Bonus level + Cure."
+
+msgid "Cistern trial unavailable. Return unlocked."
+msgstr "Cistern trial unavailable. Return unlocked."
+
+msgid "CISTERN TRIAL - {waves} waves - Return sealed\nBegins in {seconds}s"
+msgstr "CISTERN TRIAL - {waves} waves - Return sealed\nBegins in {seconds}s"
+
+msgid "CISTERN TRIAL - Wave {wave}/{waves} cleared\nNext wave in {seconds}s"
+msgstr "CISTERN TRIAL - Wave {wave}/{waves} cleared\nNext wave in {seconds}s"
+
+msgid "CISTERN TRIAL - Wave {wave}/{waves} - {count} remaining"
+msgstr "CISTERN TRIAL - Wave {wave}/{waves} - {count} remaining"
+
+msgid "CISTERN CLEARED - Return unlocked"
+msgstr "CISTERN CLEARED - Return unlocked"
+
+msgid "CISTERN TRIAL UNAVAILABLE - Return unlocked"
+msgstr "CISTERN TRIAL UNAVAILABLE - Return unlocked"
+
+# ------------------------------------------------------------------ HUD --
+
+msgid "SURVIVE 5 MIN + SLAY THE BOSS"
+msgstr "SURVIVE 5 MIN + SLAY THE BOSS"
+
+msgid "ENDLESS"
+msgstr "ENDLESS"
+
+msgid "OVERTIME +{time}"
+msgstr "OVERTIME +{time}"
+
+msgid "Remaining: {time}"
+msgstr "Remaining: {time}"
+
+msgid "Time: {time}"
+msgstr "Time: {time}"
+
+msgid "Difficulty: {level}"
+msgstr "Difficulty: {level}"
+
+msgid "Level {level}"
+msgstr "Level {level}"
+
+msgid "XP: {xp} / {required}"
+msgstr "XP: {xp} / {required}"
+
+msgid "Cures: {cures} / {capacity}"
+msgstr "Cures: {cures} / {capacity}"
+
+msgid "INFECTED: {remaining}s / {total}s"
+msgstr "INFECTED: {remaining}s / {total}s"
+
+msgid "INFECTED: {remaining}s / {total}s  (immune {immune}s)"
+msgstr "INFECTED: {remaining}s / {total}s  (immune {immune}s)"
+
+msgid "Immune: {seconds}s"
+msgstr "Immune: {seconds}s"
+
+msgid "{character} / {weapon}"
+msgstr "{character} / {weapon}"
+
+msgid "Dune Sight: {rank} / {max}"
+msgstr "Dune Sight: {rank} / {max}"
+
+msgid "{boss}  -  STAGE {stage}"
+msgstr "{boss}  -  STAGE {stage}"
+
+msgid "{boss} BURROWS TOWARDS YOU  {seconds}s"
+msgstr "{boss} BURROWS TOWARDS YOU  {seconds}s"
+
+msgid "{boss} ANSWERS THE MIRROR  {seconds}s\nIt rises at the marked sand"
+msgstr "{boss} ANSWERS THE MIRROR  {seconds}s\nIt rises at the marked sand"
+
+msgid "{boss} AWAKENS  {seconds}s\nIt rises at the marked sand"
+msgstr "{boss} AWAKENS  {seconds}s\nIt rises at the marked sand"
+
+msgid "OPTIONAL FIGHT - scheduled bosses wait for it"
+msgstr "OPTIONAL FIGHT - scheduled bosses wait for it"
+
+msgid "OVERTIME: DEFEAT THE BOSS TO WIN"
+msgstr "OVERTIME: DEFEAT THE BOSS TO WIN"
+
+msgid "Defeat the boss AND survive to win"
+msgstr "Defeat the boss AND survive to win"
+
+msgid "Boss slain - hold out until the end!"
+msgstr "Boss slain - hold out until the end!"
+
+msgid "Boss arrives in {time}"
+msgstr "Boss arrives in {time}"
+
+msgid "BOSS FIGHT"
+msgstr "BOSS FIGHT"
+
+msgid "BOSS FIGHT - stage {stage}"
+msgstr "BOSS FIGHT - stage {stage}"
+
+msgid "A boss is coming!"
+msgstr "A boss is coming!"
+
+msgid "Next boss in {time}"
+msgstr "Next boss in {time}"
+
+msgid "Drinking from the oasis... {percent}%"
+msgstr "Drinking from the oasis... {percent}%"
+
+msgid "Oasis: cure pouch full ({cures}/{capacity})"
+msgstr "Oasis: cure pouch full ({cures}/{capacity})"
+
+msgid "OASIS {distance}m - stand in its ring for a gift (dries in {seconds}s)"
+msgstr "OASIS {distance}m - stand in its ring for a gift (dries in {seconds}s)"
+
+#. Edge arrow tag: {label} is QUICKSAND or RETURN.
+msgid "{label} {distance}m"
+msgstr "{label} {distance}m"
+
+msgid "OASIS {distance}m"
+msgstr "OASIS {distance}m"
+
+msgid "OASIS"
+msgstr "OASIS"
+
+msgid "+ CURE"
+msgstr "+ CURE"
+
+# ------------------------------------------- button and key names (input) --
+
+msgctxt "input"
+msgid "Cross"
+msgstr "Cross"
+
+msgctxt "input"
+msgid "Circle"
+msgstr "Circle"
+
+msgctxt "input"
+msgid "Square"
+msgstr "Square"
+
+msgctxt "input"
+msgid "Triangle"
+msgstr "Triangle"
+
+msgctxt "input"
+msgid "Bottom button"
+msgstr "Bottom button"
+
+msgctxt "input"
+msgid "Right button"
+msgstr "Right button"
+
+msgctxt "input"
+msgid "Left button"
+msgstr "Left button"
+
+msgctxt "input"
+msgid "Top button"
+msgstr "Top button"
+
+msgctxt "input"
+msgid "Left stick press"
+msgstr "Left stick press"
+
+msgctxt "input"
+msgid "Right stick press"
+msgstr "Right stick press"
+
+msgctxt "input"
+msgid "Left bumper"
+msgstr "Left bumper"
+
+msgctxt "input"
+msgid "Right bumper"
+msgstr "Right bumper"
+
+msgctxt "input"
+msgid "Minus"
+msgstr "Minus"
+
+msgctxt "input"
+msgid "Plus"
+msgstr "Plus"
+
+msgctxt "input"
+msgid "Touchpad"
+msgstr "Touchpad"
+
+msgctxt "input"
+msgid "Quick Access"
+msgstr "Quick Access"
+
+msgctxt "input"
+msgid "D-pad"
+msgstr "D-pad"
+
+msgctxt "input"
+msgid "D-pad Up"
+msgstr "D-pad Up"
+
+msgctxt "input"
+msgid "D-pad Down"
+msgstr "D-pad Down"
+
+msgctxt "input"
+msgid "D-pad Left"
+msgstr "D-pad Left"
+
+msgctxt "input"
+msgid "D-pad Right"
+msgstr "D-pad Right"
+
+msgctxt "input"
+msgid "Left Stick"
+msgstr "Left Stick"
+
+msgctxt "input"
+msgid "Right Stick"
+msgstr "Right Stick"
+
+msgctxt "input"
+msgid "Left Mouse"
+msgstr "Left Mouse"
+
+msgctxt "input"
+msgid "Right Mouse"
+msgstr "Right Mouse"
+
+msgctxt "input"
+msgid "Middle Mouse"
+msgstr "Middle Mouse"
+
+msgctxt "input"
+msgid "Mouse Button 4"
+msgstr "Mouse Button 4"
+
+msgctxt "input"
+msgid "Mouse Button 5"
+msgstr "Mouse Button 5"
+
+msgctxt "input"
+msgid "Mouse"
+msgstr "Mouse"
+
+msgctxt "input"
+msgid "Arrows"
+msgstr "Arrows"
+
+msgctxt "input"
+msgid "Arrow keys"
+msgstr "Arrow keys"
+
+msgctxt "input"
+msgid "Unbound"
+msgstr "Unbound"
+
+msgctxt "input"
+msgid "Space"
+msgstr "Space"
+
+msgctxt "input"
+msgid "Enter"
+msgstr "Enter"
+
+msgctxt "input"
+msgid "Escape"
+msgstr "Escape"
+
+msgctxt "input"
+msgid "Tab"
+msgstr "Tab"
+
+msgctxt "input"
+msgid "Shift"
+msgstr "Shift"
+
+msgctxt "input"
+msgid "Ctrl"
+msgstr "Ctrl"
+
+msgctxt "input"
+msgid "Alt"
+msgstr "Alt"
+
+msgctxt "input"
+msgid "Backspace"
+msgstr "Backspace"
+
+msgctxt "input"
+msgid "Up"
+msgstr "Up"
+
+msgctxt "input"
+msgid "Down"
+msgstr "Down"
+
+msgctxt "input"
+msgid "Left"
+msgstr "Left"
+
+msgctxt "input"
+msgid "Right"
+msgstr "Right"

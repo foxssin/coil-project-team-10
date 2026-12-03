@@ -12,8 +12,16 @@ const TITLE_PATH := "res://scenes/title_screen.tscn"
 # meaning Reaper and 2 meaning Scattergunner even though the middle/right
 # cards are displayed in Easy/Medium/Hard order. The order and the two-line
 # card titles now come from each CharacterDefinition (menu_order, card_title).
+#
+# PACKAGE 11: CONTROLLER AND LANGUAGE
+#   - Card texts are English SOURCE messages from the CharacterDefinition
+#     resources. The labels translate them automatically, so a language
+#     change refreshes the cards without rebuilding them.
+#   - Confirm selects the focused card, Start (the pause button) plays,
+#     Back/Escape returns to the title. Focus neighbours are rebuilt whenever
+#     the grid switches between three columns and the narrow one-column list.
 
-# Optional card artwork, indexed by gameplay ID (0=Pistol, 1=Sabre,
+# Optional card artwork, indexed by gameplay ID (0=Pistol, 1=Scythe,
 # 2=Shotgun). Empty entries fall back to CharacterDefinition.portrait, and
 # when that is empty too the framed placeholder stays empty. Artists can
 # assign these textures in the Inspector without changing gameplay code.
@@ -26,10 +34,13 @@ const TITLE_PATH := "res://scenes/title_screen.tscn"
 @onready var selected_label: Label = $MarginContainer/VBoxContainer/SelectedLabel
 @onready var play_button: Button = $MarginContainer/VBoxContainer/Actions/PlayButton
 @onready var back_button: Button = $MarginContainer/VBoxContainer/Actions/BackButton
+@onready var hint_label: Label = $MarginContainer/VBoxContainer/Hint
 # cards is in display order; card_by_id maps gameplay ID -> its card.
 var cards: Array[Button] = []
 var card_by_id: Array[Button] = []
 var selected_id: int = 0
+var leaving := false
+var prompt_bar: PromptBar
 
 
 func _ready() -> void:
@@ -46,8 +57,13 @@ func _ready() -> void:
 		var portrait := _portrait_for(character, definition)
 		if portrait != null:
 			contents.get_node("PortraitFrame/Portrait").texture = portrait
-		contents.get_node("NameLabel").text = definition.get_card_title()
-		contents.get_node("StyleLabel").text = definition.style_text
+		# Source messages: translated by the labels at display time.
+		var name_label := contents.get_node("NameLabel") as Label
+		name_label.text = definition.get_card_title()
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var style_label := contents.get_node("StyleLabel") as Label
+		style_label.text = definition.style_text
+		style_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.button_group = group
 		card.pressed.connect(_on_card_pressed.bind(character))
 		card.focus_entered.connect(_reveal_card.bind(card))
@@ -56,16 +72,25 @@ func _ready() -> void:
 	# Package 3: state the run goal of the chosen mode under the heading.
 	var instructions := get_node_or_null("MarginContainer/VBoxContainer/Instructions") as Label
 	if instructions != null:
+		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if RunSession.selected_mode == RunSession.Mode.SURVIVAL:
-			instructions.text = "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
+			instructions.text = LocText.mark("Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00).")
 		else:
-			instructions.text = "Choose a weapon. Shape your run. A boss rises every five minutes."
+			instructions.text = LocText.mark("Choose a weapon. Shape your run. A boss rises every five minutes.")
+	selected_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	selected_id = clampi(RunSession.selected_character, 0, CHARACTERS.count() - 1)
 	_select_character(selected_id)
 	_card_for_id(selected_id).grab_focus()
 	play_button.pressed.connect(_play)
 	back_button.pressed.connect(_back)
 	get_viewport().size_changed.connect(_update_columns)
+	prompt_bar = PromptBar.new()
+	prompt_bar.set_entries([[GameInput.PROMPT_NAVIGATE, LocText.mark("Choose")],
+		[GameInput.PROMPT_CONFIRM, LocText.mark("Select")], [GameInput.PAUSE_ACTION, LocText.mark("Play")],
+		[GameInput.PROMPT_BACK, LocText.mark("Back")]])
+	hint_label.add_sibling(prompt_bar)
+	hint_label.hide()
+	GameLocale.locale_changed.connect(_on_locale_changed)
 	_update_columns()
 	# The title theme keeps playing across Title <-> Selection: play_music()
 	# ignores a request for the cue that is already running, so it neither
@@ -74,6 +99,24 @@ func _ready() -> void:
 	# changes caused by navigation keys, never programmatic focus.
 	GameAudio.play_music(&"title")
 	GameAudio.connect_ui_sounds(self)
+
+
+func _exit_tree() -> void:
+	if GameLocale.locale_changed.is_connected(_on_locale_changed):
+		GameLocale.locale_changed.disconnect(_on_locale_changed)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Back/Escape returns to the title; Start (pause action) plays. GUI
+	# controls get the event first, so an open popup is never bypassed.
+	if leaving or event.is_echo():
+		return
+	if event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_back()
+	elif event.is_action_pressed(GameInput.PAUSE_ACTION):
+		get_viewport().set_input_as_handled()
+		_play()
 
 
 func _portrait_for(character: int, definition: CharacterDefinition) -> Texture2D:
@@ -89,8 +132,35 @@ func _update_columns() -> void:
 	# canvas_items stretch keeps a virtual 1280-wide canvas even when the
 	# real window is narrower. Use physical window width for this decision.
 	cards_grid.columns = 3 if get_window().size.x >= 1000 else 1
+	_link_focus()
 	if not cards.is_empty():
 		_reveal_card(_card_for_id(selected_id))
+
+
+func _link_focus() -> void:
+	# Grid neighbours follow the CURRENT column count: Left/Right inside a row,
+	# Up/Down inside a column, the last row leads down to Play, and Play/Back
+	# lead back up to the selected card. Nothing wraps into empty space.
+	var columns := maxi(1, cards_grid.columns)
+	var count := cards.size()
+	for index in range(count):
+		var card := cards[index]
+		var row_start := index - index % columns
+		var left: Control = cards[index - 1] if index > row_start else card
+		var right: Control = cards[index + 1] if index + 1 < count and index + 1 < row_start + columns else card
+		var up: Control = cards[index - columns] if index - columns >= 0 else card
+		var down: Control = cards[index + columns] if index + columns < count else play_button
+		MenuFocus.link_pair(card, SIDE_LEFT, left)
+		MenuFocus.link_pair(card, SIDE_RIGHT, right)
+		MenuFocus.link_pair(card, SIDE_TOP, up)
+		MenuFocus.link_pair(card, SIDE_BOTTOM, down)
+	MenuFocus.link_row([back_button, play_button])
+	var selected_card: Button = null
+	if not card_by_id.is_empty():
+		selected_card = _card_for_id(selected_id)
+	for button: Button in [back_button, play_button]:
+		MenuFocus.link_pair(button, SIDE_TOP, selected_card if selected_card != null else button)
+		MenuFocus.link_pair(button, SIDE_BOTTOM, button)
 
 
 func _reveal_card(card: Control) -> void:
@@ -116,8 +186,22 @@ func _select_character(character: int) -> void:
 	# Keep selection and keyboard focus aligned. The scroll container
 	# follows focus when cards form a vertical list on narrow windows.
 	_card_for_id(character).grab_focus()
-	var definition := CHARACTERS.get_definition(character)
-	selected_label.text = "Selected: %s / %s" % [definition.display_name, definition.weapon.display_name]
+	_render_selected_label()
+	_link_focus()
+
+
+func _render_selected_label() -> void:
+	# Names are translated individually and inserted into one translatable
+	# sentence pattern (never glued fragments).
+	var definition := CHARACTERS.get_definition(selected_id)
+	selected_label.text = LocText.tr_format("Selected: {character} / {weapon}", {
+		"character": LocText.msg(definition.display_name),
+		"weapon": LocText.msg(definition.weapon.display_name if definition.weapon != null else ""),
+	})
+
+
+func _on_locale_changed(_locale: String) -> void:
+	_render_selected_label()
 
 
 func _card_for_id(character: int) -> Button:
@@ -127,11 +211,15 @@ func _card_for_id(character: int) -> Button:
 
 
 func _play() -> void:
+	if leaving:
+		return
 	GameAudio.play_sfx(&"ui_start")
 	_change_scene(ARENA_PATH)
 
 
 func _back() -> void:
+	if leaving:
+		return
 	GameAudio.play_sfx(&"ui_back")
 	_change_scene(TITLE_PATH)
 
@@ -139,12 +227,14 @@ func _back() -> void:
 func _change_scene(path: String) -> void:
 	# Disable every action during the request to avoid duplicate transitions.
 	# Both selected mode and character remain in the autoload across scenes.
+	leaving = true
 	play_button.disabled = true
 	back_button.disabled = true
 	for card in cards:
 		card.disabled = true
 	var error := get_tree().change_scene_to_file(path)
 	if error != OK:
+		leaving = false
 		play_button.disabled = false
 		back_button.disabled = false
 		for card in cards:

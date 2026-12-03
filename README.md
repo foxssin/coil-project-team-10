@@ -3,7 +3,8 @@
 A **Bullet Heaven** (survivor-like) game made as a university team project in Godot 4. You fight waves of desert zombies on an endless sand plain. The world is top-down 3D: the player and enemies are `CharacterBody3D` nodes on the X/Z plane, viewed from a tilted camera.
 
 - **Modes:** *Endless* with recurring boss events, and *Survive 5 Min*. In Survive 5 Min you win only when at least 300 s have passed **and** the Dune Abomination is dead. Its event is scheduled for 4:00; a live cistern wave can delay it until the intermission. If it is still alive at 5:00, the run goes into overtime.
-- **Characters**, in menu order: Gunslinger (Pistol, Easy), Scattergunner (Shotgun, Medium), Desert Reaper (Sabre, Hard).
+- **Characters**, in menu order: Gunslinger (Pistol, Easy), Scattergunner (Shotgun, Medium), Desert Reaper (Scythe, Hard).
+- **Input and language:** keyboard/mouse and PC gamepads (Xbox, PlayStation, Nintendo, Steam-style or generic button prompts), rebindable controls, and an English text catalog prepared for more languages. See [Controllers and input](#controllers-and-input) and [Localization](#localization).
 - **Infection instead of HP:** the first zombie hit starts a 30 s countdown. Each later infection in the same run starts 3 s shorter, down to 5 s. Another hit while infected removes 5 s. Every accepted hit gives 2 s of immunity. You can carry **1 Cure**. A carried Cure is used automatically by the hit that would infect you. Picking one up while infected heals you at once.
 - **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards.
 - **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run grants one bonus level (a real upgrade choice) and a guaranteed Cure.
@@ -11,7 +12,7 @@ A **Bullet Heaven** (survivor-like) game made as a university team project in Go
 
 ## Contents
 
-[Setup](#setup) · [Controls](#controls) · [Project layout](#project-layout) · [Add or edit a character](#add-or-edit-a-character) · [Weapons and abilities](#weapons-and-abilities) · [Upgrades](#upgrades) · [Enemies](#enemies) · [Debug arena](#debug-arena) · [Audio](#audio) · [Git and team practice](#git-and-team-practice) · [Current limitations](#current-limitations)
+[Setup](#setup) · [Controls](#controls) · [Controllers and input](#controllers-and-input) · [Localization](#localization) · [Project layout](#project-layout) · [Add or edit a character](#add-or-edit-a-character) · [Weapons and abilities](#weapons-and-abilities) · [Upgrades](#upgrades) · [Enemies](#enemies) · [Debug arena](#debug-arena) · [Audio](#audio) · [Windows export](#windows-export) · [Git and team practice](#git-and-team-practice) · [Current limitations](#current-limitations)
 
 ## Setup
 
@@ -28,25 +29,84 @@ Terminal examples below assume the Godot executable is available as `godot` on y
 
 ## Controls
 
-| Action | Input |
-|---|---|
-| Move | WASD or arrow keys |
-| Aim | Mouse (crosshair cursor) |
-| Attack | **Hold** left mouse button. Attacks repeat at the weapon's interval toward the cursor |
-| Sand Step dash | Space. Only works after the Desert Reaper has taken the *Sand Step* upgrade |
-| Pause (Continue / Restart / Title) | Esc during play. Esc also closes the title-screen Options. Use the buttons to resolve upgrade, oasis, mutation and discovery choices |
-| Examine Insight discovery | E within 3 m of a revealed cache or shrine |
-| Menus | Mouse, or arrow keys + Enter |
+Default bindings. Labels on the controller follow the active prompt family (the table shows Xbox / PlayStation names).
 
-Input actions (`move_*`, `shoot`, `dash`) are defined in [`project.godot`](project.godot) under *Project Settings → Input Map*.
+| Action | Keyboard and mouse | Controller |
+|---|---|---|
+| Move | WASD (rebindable) or arrow keys | Left stick or D-pad |
+| Aim | Mouse (crosshair cursor) | Right stick (keeps the last direction when released) |
+| Attack | **Hold** left mouse button (rebindable) | **Hold** right trigger RT / R2 (rebindable) |
+| Sand Step dash | Space (rebindable). Desert Reaper with *Sand Step* only | Left trigger LT / L2 (rebindable) |
+| Examine Insight discovery | E within 3 m of a revealed site (rebindable) | A / Cross (rebindable) |
+| Pause (Continue / Options / Restart / Title) | Esc | Menu / Options (Start) |
+| Menus | Mouse, or arrows + Enter; Esc = Back | D-pad or left stick, A / Cross = confirm, B / Circle = back |
+
+Holding the aim stick never attacks on its own. Upgrade, oasis and mutation choices are mandatory (no Back); the Insight discovery card treats Back as **Leave**. Options and Controls are reachable from the title screen and from the pause menu.
+
+Input actions (`move_*`, `shoot`, `dash`, `interact`, `pause`, `aim_*`) are defined in [`project.godot`](project.godot) under *Project Settings → Input Map*. The first keyboard/mouse event and the first joypad event of a rebindable action are its defaults; further events (arrow keys, D-pad) are fixed fallbacks.
+
+## Controllers and input
+
+**Owner:** the [`GameInput`](scripts/input/input_service.gd) autoload. It is narrowly scoped to input presentation and preferences: it owns no run state and no game flow. [`InputSettings`](scripts/input/input_settings.gd) holds the validated preferences, [`PromptCatalog`](scripts/input/prompt_catalog.gd) names and draws buttons per family, [`PromptGlyph`](scripts/ui/prompt_glyph.gd) and [`PromptBar`](scripts/ui/prompt_bar.gd) display them, and the [Controls menu](scripts/ui/controls_menu.gd) edits everything.
+
+**Device mode (explicit state machine).** `KEYBOARD_MOUSE`, `CONTROLLER` and `CONTROLLER_LOST`. A controller button press, or a stick/trigger beyond half travel, selects the controller; a key press, a mouse click or a long mouse movement selects keyboard/mouse. Analog noise below the threshold never switches anything, so drifting sticks cannot make prompts flicker. A mouse movement within 0.6 s of controller input keeps controller prompts. This covers mixed use such as a Steam trackpad acting as a mouse.
+
+**One active controller.** In controller mode every joypad event in the InputMap, including the built-in `ui_*` menu actions, belongs to the active controller only. A second connected controller cannot move the player or press menu buttons twice. Its first meaningful press makes it the active controller, and that one press is consumed. Device IDs are never hard-coded to 0. Keyboard and mouse always keep working.
+
+**Aiming.** The last meaningful *aiming* input decides: mouse movement uses the original mouse ray; the right stick is mapped through the camera onto the ground plane (stick up = away from the camera). When the stick rests, the last direction is kept; before any stick input, the player attacks in the movement direction. A small ground arrow shows the stick direction, and the mouse cursor hides while the stick aims.
+
+**Held buttons.** When any menu returns to play, Attack, Dash and Interact are ignored until they have been released once. The button that closed a menu therefore cannot fire, dash or reopen a site. Menus themselves wait until Confirm/Attack is released before accepting a choice.
+
+**Controller disconnected.** If the active controller disconnects during play, the run enters the normal pause menu at once. Infection, boss phases and timers are frozen, and the menu says what happened. If an upgrade, oasis, mutation, discovery or travel screen is open, it is not replaced; the pause happens the moment play would resume without a controller. Result screens are never replaced. Reconnecting never resumes automatically: choose *Continue* with the controller, the keyboard or the mouse.
+
+**Options › Controls** (applied live, saved when the menu closes):
+- *Button prompts*: Automatic, Xbox, PlayStation, Nintendo, Steam, Generic.
+- *Menu confirm button*: bottom face button (default: Xbox A, PlayStation Cross, Nintendo B) or right face button (Nintendo A, Circle). Back uses the other one. The prompts follow the choice automatically.
+- *Movement deadzone* and *Aim deadzone* (radial, separate), *Aim smoothing* (0 = instant), *Rumble* (0 = off). Rumble plays only on the active controller (hits, cure saves) and stops under every menu.
+- *Bindings*: one keyboard/mouse slot for Move up/down/left/right, Attack, Sand Step and Interact; one controller slot for Attack, Sand Step and Interact. Select a slot, then press the new input. Escape cancels a keyboard capture; Start or Escape cancels a controller capture, and the capture also gives up after 6 s. Taking an input used by another action **swaps** the two. Reserved, never rebindable: Escape, Start/Menu, the Guide button, the D-pad, both sticks and all menu navigation. *Reset to defaults* restores everything.
+
+Preferences live in `user://input_settings.cfg` (versioned; every value is type- and range-checked; a broken file falls back to defaults per entry). This file is separate from audio, language and any run data.
+
+**Automatic prompt detection: limits.** Godot only reports a controller name, a GUID and sometimes vendor/product IDs, so *Automatic* is a best-effort guess. **Steam Input usually presents a virtual Xbox controller**, so under Steam a PlayStation or Nintendo pad may show Xbox labels; pick the family manually in Controls. The *Steam* family is an explicit art choice (A/B/X/Y with L1/R1/L2/R2). It is chosen automatically only when the device name says "Steam Deck" or "Steam Controller"; it does not read Steam Input action origins, and no Steam SDK is used. Unknown controllers use the *Generic* family (positional symbols).
+
+**Add a controller family:** add a `FAMILY_*` constant to `InputSettings.FAMILIES`, a label table to `PromptCatalog.PAD_BUTTONS`/`TRIGGERS`, a detection rule in `PromptCatalog.detect_family()` and a name in `ControlsMenu.FAMILY_NAMES`. Glyphs are drawn in code, so no image files are needed.
+
+**Add a gameplay action:** add it to the Input Map with its keyboard event first and its controller event next. Read it through `GameInput.gameplay_pressed()` / `gameplay_just_pressed()` so held-button suppression applies. To make it rebindable, append it to `InputSettings.KEY_REBINDABLE` / `PAD_REBINDABLE` and to `ControlsMenu.ACTION_NAMES`, and add the name to the catalog. Use `{input:action_name}` in any translatable text to show its live button.
+
+## Localization
+
+**Pipeline.** Godot's own translation system, no external packages or network services. The English text in the game is the message id (gettext style). [`localization/en.po`](localization/en.po) is the maintained, authoritative **English source catalog** (msgstr = msgid). PO files are loaded directly by Godot, with no import step, and are registered in *Project Settings → Localization → Translations*. If a catalog is missing, the English id is shown, so the game never shows empty text.
+
+**Language choice.** *Options › Language* lists **only languages with a registered catalog**, today English, plus *Automatic (system language)*. The choice is applied live and saved in `user://locale_settings.cfg`, which is versioned and separate from audio, input and run data. The [`GameLocale`](scripts/localization/locale_service.gd) autoload owns only this choice. Static scene texts refresh automatically; dynamic texts (HUD, cards, toasts, results, prompts) re-render from their stored state. Frozen offers (upgrade cards, oasis gifts, Insight cards, mutations) are **never rerolled** by a language change.
+
+**Writing translatable code** ([`LocText`](scripts/localization/loc_text.gd)):
+- Static text in a `.tscn`: write English; Godot translates it.
+- Immediate text: `LocText.tr_format("Level {level} reached!", {"level": 4})` or `tr("Quit")`.
+- Text a model stores and a menu draws later: `LocText.msg("+{xp} XP (once in this area)", {"xp": 12})`, rendered with `LocText.render()`.
+- A literal translated later elsewhere: `LocText.mark("BURROWING")`.
+- Placeholders are **named** (`{level}`). Translators may move them but must keep them. `{input:dash}` inserts the live button prompt, and `{{` / `}}` are literal braces. Formatting is one safe pass: inserted values are never re-parsed. Never glue sentence fragments: write one complete sentence per case (see the result screen messages). Avoid plurals by phrasing (`Upgrades left to offer: {count}`); if a language needs plural forms later, PO plural entries with `tr_n` are supported by Godot.
+- Short ambiguous ids (button and key names) use `msgctxt "input"`.
+- Resource display names and descriptions in `data/**/*.tres` are English source messages translated at display. Resources are never modified at runtime.
+- **Not translated:** stable IDs, stat keys, save/config keys, node paths, enum names, input action names, recipe IDs, debug-arena UI and developer logs or the cistern `configuration_error` (developer-facing, English by design).
+
+**Add a language** (no script edits):
+1. Copy `localization/en.po` to `localization/<locale>.po`, for example `de.po`. Set `"Language: de\n"` and a suitable `Plural-Forms` in the header.
+2. Translate every `msgstr`, keeping every `{placeholder}`. Translate msgctxt `"language name"` / `"English"` into the language's own name (`Deutsch`); this is what the language list shows.
+3. Add the file to *Project Settings → Localization → Translations*. The language now appears in Options. An untranslated entry falls back to English.
+4. Check layouts in the game, especially at 640×480. A new script, for example CJK or Arabic, may need a font with those glyphs. Godot falls back to installed system fonts where it can; otherwise assign a font with the needed coverage to the UI theme. Coverage for every script and system is **not** guaranteed. Numbers use the `0.00` format in every language today.
+5. CSV catalogs also work in Godot (one `keys` column plus locale columns, imported as `.translation`), but the shipped baseline is PO.
+
+**Developer pseudo locale.** `godot --path . -- --pseudo-locale` (debug builds only) builds an accented, bracketed and about 35 % longer copy of the English catalog in memory (`en_XA`). It reveals untranslated text, clipped layouts and broken placeholders. It is never listed for players and never saved.
 
 ## Project layout
 
 | Path | Contents |
 |---|---|
-| [`project.godot`](project.godot) | Engine settings, input map, autoloads `RunSession` and `GameAudio` |
+| [`project.godot`](project.godot) | Engine settings, input map, translations, autoloads `RunSession`, `GameAudio`, `GameLocale` (language choice) and `GameInput` (input devices, bindings, prompts) |
+| `localization/` | `en.po`, the English source catalog; future `<locale>.po` files go here |
+| [`export_presets.cfg`](export_presets.cfg) | Portable Windows Desktop export preset (see [Windows export](#windows-export)) |
 | `scenes/` | Title, character select, [`arena.tscn`](scenes/arena.tscn) (one run), `areas/` visuals, `enemies/` variant scenes, `debug/` |
-| `scripts/` | All GDScript. `data/` holds the Resource classes (`*Definition`, `*Rules`). Logic lives in `upgrades/`, `director/`, `boss/`, `areas/`, `challenges/`, `audio/`, `debug/` and others |
+| `scripts/` | All GDScript. `data/` holds the Resource classes (`*Definition`, `*Rules`). Logic lives in `upgrades/`, `director/`, `boss/`, `areas/`, `challenges/`, `audio/`, `debug/`, `input/` (GameInput, settings, prompt catalog), `localization/` (GameLocale, LocText), `ui/` (prompt glyphs, Controls menu, focus helper) and others |
 | `data/` | Tuning resources (`.tres`): `characters/`, `weapons/`, `upgrades/`, `enemies/`, `bosses/`, `hazards/`, `maps/`, `areas/`, `blessings/`, `run/` |
 | `assets/` | Tiles, shaders, UI crosshair |
 | `addons/AsepriteWizard/` | Third-party editor plugin (keep its LICENSE) |
@@ -55,7 +115,7 @@ Input actions (`move_*`, `shoot`, `dash`) are defined in [`project.godot`](proje
 - Everything in `data/` is **shared and read-only at runtime**. Godot caches each `.tres` once, so never modify a loaded definition from code. Changing values in the Inspector is fine.
 - Per-run state lives in objects that the [`Arena`](scripts/arena.gd) creates fresh for each run: weapon ranks in `UpgradeState`, level, XP, cures and infection in `RunState`, plus several other models. Restart or going back to Title throws them all away. Area travel keeps the **same** Arena; the `AreaController` only swaps the visual scene inside `Areas/AreaRoot`.
 - The `RunSession` autoload holds the selected mode, character index and a one-shot debug-entry flag, in memory.
-- The game saves music/SFX preferences from Title → Options to `user://audio_settings.cfg`. There is no save game or meta progression; engine caches and logs are separate from player progress.
+- The game saves music/SFX preferences from Options to `user://audio_settings.cfg`, the language to `user://locale_settings.cfg` and controls to `user://input_settings.cfg`. These are three separate files, each written when its menu closes. There is no save game or meta progression; engine caches and logs are separate from player progress.
 
 ## Add or edit a character
 
@@ -69,6 +129,8 @@ To edit an existing character, open its `.tres` in the FileSystem dock and chang
    - `display_name`, `card_title`: two lines, for example `Dust Ranger\nRifle (Medium)`.
    - `style_text`: the strength and weakness lines.
    - `body_color`, `menu_order`, `weapon`.
+   - *Presentation*: leave `uses_scene_sprite` off to use the coloured capsule and the visible weapon model. Assign your own `sprite_frames` (with `walk_up/down/left/right`) for sprite art; `hide_weapon_with_sprite` hides the code-built weapon when the art draws one. Only the Gunslinger uses the shared scene's sprite sheet today.
+   - Add the new display texts to `localization/en.po` (see [Localization](#localization)).
 3. **Append** a `preload(...)` line to the end of `CharacterCatalog.DEFINITIONS`. Never insert in the middle or reorder. The array index is the gameplay ID stored in `RunSession.selected_character` (0 Gunslinger, 1 Desert Reaper, 2 Scattergunner).
 4. On-screen order comes from `menu_order` (`get_menu_order()` currently returns `[0, 2, 1]`); ties retain catalog order.
 5. Give the character upgrades (see [Upgrades](#upgrades)). Cards are filtered by character `id`, not by weapon. A new character with no tagged cards only gets the shared *Dune Mastery* card.
@@ -80,10 +142,12 @@ The selection screen builds one card per catalog entry automatically. The portra
 
 Weapons: [`data/weapons/*.tres`](data/weapons) ([`WeaponDefinition`](scripts/data/weapon_definition.gd)). **Numeric variants need no code.** Duplicate `pistol.tres`, `shotgun.tres` or `saber.tres`, change the values, and point a character's `weapon` at the new file.
 
+**The Desert Reaper's Scythe (Package 11).** It replaces the old saber placeholder and keeps the stable character ID `desert_reaper`, catalog index 1, the melee pipeline and all eight Reaper upgrades plus Dune Mastery. The file keeps its historical path **`data/weapons/saber.tres`**, so no scene, catalog or save reference changes; only its content is the Scythe. Tuning (small, deliberate): reach **2.8 → 3.0 m**, cap **4.4 → 4.6 m** so all five *Long Reach* ranks stay effective (max 4.5 m). Arc 120° (*Wide Sweep* to 195°), interval 0.65 s, damage 2, bleed, Whirlwind and Sand Step are unchanged. The Reaper stays the slow close-range sweeper next to the precise Gunslinger and the bursty Scattergunner. The model is built in code (`model_kind = SCYTHE`: wooden shaft, metal collar, curved blade). Its swing rotates from +arc/2 to −arc/2 around the hands in `swing_seconds` (0.18 s). The ground sector, with a bright rim at the reach, shows exactly the reach and arc of the one hit test ([`MeleeArc`](scripts/upgrades/melee_arc.gd)). Wide bosses still add their surface bonus: Dune Abomination +0.65 m, Thirsting Saint +0.45 m. The swing plays the new `scythe_swing` sound; `saber_swing` remains in the SoundBank for compatibility.
+
 - `attack_style`: `PROJECTILE` uses the Cadence, Damage and Projectiles groups. `MELEE_ARC` uses the Melee group: `melee_reach`, `arc_degrees`, bleed and whirlwind.
 - Every `max_*` / `min_*` field is a **cap** that upgrades can't pass. [`WeaponStats`](scripts/upgrades/weapon_stats.gd) also applies absolute `HARD_*` limits.
 - `spread_mode`: `FAN_STEP` widens the fan as projectiles are added (pistol). `FIXED_TOTAL` keeps the total angle and fills it in (shotgun).
-- The presentation fields (`model_size`, `model_color`) build a placeholder box. The sound fields take SoundBank IDs (see [Audio](#audio)).
+- The presentation fields build a code model: `model_kind` BOX (`model_size`/`model_color` block) or SCYTHE (shaft length = `model_size.z`). `swing_seconds` is the melee swing duration. The sound fields take SoundBank IDs (see [Audio](#audio)).
 
 A **genuinely new attack behavior**, such as a ground nova or a beam, needs code. You would need to:
 - add an enum value to `WeaponDefinition.AttackStyle`;
@@ -237,7 +301,7 @@ The run can still be completed without taking it.
 | 3 | Echo Shrine | One bonus level with a normal upgrade choice, once per run across all areas |
 | 3 | Mirrored Oasis (surface only) | An **optional** boss summon, the Thirsting Saint (see below). Victory: one bonus level + one Cure on the ground, once per run |
 
-Approach within **3 m** and press **E** to examine a cache/shrine. A paused,
+Approach within **3 m** and press **Interact** (E / A / Cross by default) to examine a cache/shrine. A paused,
 quietened menu shows the exact reward and offers **Accept the memory** or
 **Leave undisturbed**. Leaving consumes nothing; returning later creates a new
 offer token. A cache freezes its XP amount when opened (rounded up, capped at
@@ -304,7 +368,7 @@ samples. New retro reveal/open/claim cues use the existing bounded audio pool.
 
 **Playing.** With Dune Sight rank 3, a **Mirrored Oasis** appears on the desert
 surface (never in the cistern): a still pool with a kneeling reflection. Walk
-within 3 m and press **E**. The run pauses and offers **Summon the Thirsting
+within 3 m and press **Interact** (E / A). The run pauses and offers **Summon the Thirsting
 Saint** or **Leave the water still**. Leaving changes nothing; you can come back.
 Nothing ever forces this fight, and refusing it has no penalty.
 
@@ -407,8 +471,9 @@ priority work as for the normal boss.
 - Commands go through the real game systems. *Grant XP* opens the real upgrade modal, and all caps still apply. Most commands need active play and are refused while a menu is open.
 - Hovering the panel/top bar blocks firing and dashing. A focused panel control also blocks movement, so typing or keyboard navigation does not move the character. Click the game world to release GUI focus.
 - Clock jumps advance **only the run clocks**, in 0.1 s steps. They are not a full physics simulation, and they stop at boss warnings, menus and results.
-- Leaving the fixture restores the previous mode/character, time scale and audio levels. Audio settings are never saved while the fixture runs.
-- Release builds never construct it: the code checks `OS.is_debug_build()` at runtime. For an export, also consider exclude filters for `scenes/debug/*` and `scripts/debug/*`. No export preset is committed, and an export with those filters hasn't been tested.
+- Leaving the fixture restores the previous mode/character, time scale and audio levels. Audio, language and input settings are never saved while the fixture runs. Input and language changes made inside the fixture are reverted on exit, through the leases of `GameInput` and `GameLocale`. Inspect also shows the input device state and the locale.
+- Mouse-only blocks (the panel and the top bar) do not block stick aim.
+- Release builds never construct it: the code checks `OS.is_debug_build()` at runtime. The committed Windows preset also excludes `scenes/debug/*` and `scripts/debug/*` (see [Windows export](#windows-export)).
 
 **Manual smoke test for new content:** F6 the fixture, pick the character, spawn the enemy or apply the upgrade rank, and watch the Inspect tab and the Output panel for errors.
 
@@ -421,19 +486,30 @@ All sound is **synthesized in code**. There are no audio files.
 - Valid music cues are listed in `SoundBank.MUSIC_CUES`. A brand-new track needs a composition, a branch in `render_music()`, and its exact sample-frame length in `get_music_loop_frames()`. Append its cue to the list to preserve the existing background-prefetch priority.
 - Route playback through `GameAudio`, rather than creating another music owner. SFX recipes define `volume_db`, voice groups and throttling; follow a similar existing entry to avoid overlapping enemy sounds. After editing recipes, stop and relaunch the game (F8, then F5/F6) to rebuild the cached audio; in-game Restart keeps the autoload alive. Title-screen Options changes the live Music/SFX bus volumes.
 
+## Windows export
+
+[`export_presets.cfg`](export_presets.cfg) contains one portable **Windows Desktop** preset. It has no local paths, no signing identity and no secrets, so set the output path in the Export dialog. It exports all resources and always includes `localization/*.po`. It **excludes** `_validation/*`, `_coordinator_validation/*` (temporary test harnesses), `docs/*`, `scenes/debug/*` and `scripts/debug/*`. Because of these exclusions, the `--debug-arena` route cannot work in an export made from this preset; run the debug arena from the editor (F6). Matching export templates for the exact engine version (4.7.2 here) must be installed in the editor. Opening the Export dialog may add default option keys; that is expected. The coordinator exported the resource pack and tested all three characters from it (19 checks). The standalone Windows EXE export was blocked by missing 4.7.2 templates; that export remains unverified. The preset does not claim Steam Deck compatibility.
+
+Command line (after installing templates): `godot --headless --path . --export-release "Windows Desktop" <output.exe>`.
+
 ## Git and team practice
 
 - `.gitignore` excludes `.godot/` (the editor cache), `/android/` and `/docs/`. Local docs aren't part of a clean clone.
-- **Do commit:** `.tscn`, `.tres`, `.gd` **with their `.gd.uid` files**, `.gdshader.uid` and `*.import` metadata (e.g. `icon.svg.import`, `*.png.import`). **Don't commit** `.godot/`.
+- **Do commit:** `.tscn`, `.tres`, `.gd` **with their `.gd.uid` files**, `.gdshader.uid`, `*.import` metadata (e.g. `icon.svg.import`, `*.png.import`), `localization/*.po` and `export_presets.cfg`. **Don't commit** `.godot/` or exported builds.
 - Move and rename files **inside the Godot FileSystem dock** so references and UIDs stay valid.
 - After tuning a resource, start a fresh run or reset the debug fixture; existing actors and cached weapon stats may still contain their previous snapshots.
 - Line endings are normalized to LF by `.gitattributes`.
 - Keep commits small, with Conventional Commit messages and code comments in English. For example: `feat(enemies): add sand wraith`, `fix(upgrades): correct long_reach ranks`, `docs: update README`.
 - There is **no automated test suite or CI** in this repo. As a quick import/parse smoke check, run `godot --headless --path . --editor --import --quit` and inspect the errors. This is not exhaustive runtime validation, especially for dynamically loaded scenes/scripts. Then do the manual F6 smoke test above.
+- Presentation smoke tests: run with `-- --pseudo-locale` to find untranslated or clipped text. Try the game at 640×480, with a controller (connect, disconnect mid-run, a second controller) and with keyboard/mouse.
+- New player-facing text must be in `localization/en.po`. When English text changes, change the msgid in the code/resource **and** in every catalog; existing translations of the old text no longer match until updated.
 
 ## Current limitations
 
-- Characters and weapons still use capsule/box placeholders, portrait frames are empty, and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
-- There is no save game or meta progression. Only the volume settings persist.
+- The Gunslinger has sprite art; the Desert Reaper and the Scattergunner still use capsule placeholders with code-built weapons (Scythe, box). Portrait frames are empty and the UI is a prototype. Desert textures are already included. Aseprite Wizard is installed but no shipped content currently needs Aseprite source-file imports.
+- There is no save game or meta progression. Only the volume, language and control settings persist.
+- **Controllers:** behaviour was validated with simulated input events only. No physical Xbox, PlayStation, Nintendo, Steam Deck or generic controller, no Steam Input configuration and no hotplug on real hardware have been tested. This is not a Steam Deck Verified claim. Automatic prompt detection has the limits described in [Controllers and input](#controllers-and-input). There is no Steam SDK integration; Steam action-origin glyphs are not read.
+- **Localization:** only English ships. The pseudo locale is a developer tool, not a language. Number formats are not localized. Font coverage for non-Latin scripts depends on the OS fallback or a replacement font.
+- **Export:** the coordinator exported the resource pack and passed a 19-check packaged smoke test. The final standalone Windows EXE is deliberately deferred until the user feedback, fixes and remaining assets are integrated; matching Godot 4.7.2 export templates will be required.
 - The game has two areas, one scheduled boss and one optional Insight boss (the Thirsting Saint). Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
 - Insight tracks, memory caches, the Echo Shrine and the optional Thirsting Saint are implemented. Human/mutated flavor exists, but identity-specific gameplay encounters remain future work. The Saint's visuals are code-built placeholders.

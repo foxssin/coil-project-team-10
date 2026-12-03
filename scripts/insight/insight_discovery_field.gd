@@ -15,7 +15,9 @@ extends Node3D
 # older sites unchanged (each site derives them from its own index/id).
 # The site hides itself through InsightVisibility once its activation id is
 # recorded, so a used mirror cannot be examined again on a return trip.
-signal notice(text: String)
+# Package 11: the payload is a LocText descriptor (rendered by the HUD in the
+# current language), no longer a pre-built English string.
+signal notice(message: Dictionary)
 
 const DEFINITIONS := [
 	preload("res://data/insight/traces.tres"),
@@ -109,19 +111,28 @@ func advance() -> void:
 		var distance := player.global_position.distance_to(gate.global_position)
 		var label := gate.get_node("Hint") as Label3D
 		label.visible = distance <= 8.0
-		label.text = definition.display_name
+		# Package 11: translated name plus the LIVE interact prompt ([E],
+		# [A], [Cross] ...) instead of a hard-coded "[E]"; the block hint is
+		# a source message from Arena. Rendered every PLAYING frame, so a
+		# device or language change shows up immediately.
+		var text := LocText.translate(definition.display_name)
 		if distance <= InsightDiscoveryModel.INTERACT_DISTANCE and definition.reward_kind != "none":
-			label.text += "\n[E] Examine" if block_hint.is_empty() else "\n" + block_hint
+			if block_hint.is_empty():
+				text += "\n" + LocText.tr_format("{input:interact} Examine")
+			else:
+				text += "\n" + LocText.translate(block_hint)
+		label.text = text
 		if definition.reward_kind == "none":
 			if distance <= 4.0 and state.insight.try_discover(definition.claim_id(area), definition.required_rank):
 				GameAudio.play_sfx(&"insight_reveal")
-				notice.emit(definition.describe(state.mutations.is_human()))
+				notice.emit(LocText.msg(definition.describe(state.mutations.is_human())))
 		elif distance <= 10.0:
 			var seen_key := String(area) + ":" + String(id)
 			if not _seen.has(seen_key):
 				_seen[seen_key] = true
 				GameAudio.play_sfx(&"insight_reveal")
-				notice.emit("Dune Sight reveals a %s. Approach and press E." % definition.display_name)
+				notice.emit(LocText.msg("Dune Sight reveals a {site}. Approach and press {input:interact}.",
+					{"site": LocText.msg(definition.display_name)}))
 
 
 func nearest() -> StringName:
@@ -174,7 +185,9 @@ func _build_site(definition: InsightDiscoveryDefinition, point: Vector3) -> void
 		_build_placeholder(gate, definition.visual_kind)
 	var label := Label3D.new()
 	label.name = "Hint"
-	label.text = definition.display_name
+	# advance() writes already translated text every frame.
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	label.text = LocText.translate(definition.display_name)
 	label.position.y = 2.0
 	label.pixel_size = 0.008
 	label.font_size = 28

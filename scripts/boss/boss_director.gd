@@ -439,16 +439,18 @@ func _spawn_failed(delta: float) -> void:
 func optional_block_reason(elapsed: float) -> String:
 	# "" when an optional event may begin NOW (see OPTIONAL EVENTS); otherwise
 	# a short player-facing reason (shown on the disabled Summon card).
+	# Package 11: each reason is a COMPLETE source sentence, translated where
+	# it is displayed; it is never glued into another sentence.
 	if not accepting or schedule == null:
-		return "the run is over"
+		return LocText.mark("The run is over.")
 	if not is_optional_definition_valid():
-		return "the reflection is broken"
+		return LocText.mark("The reflection is broken.")
 	if optional_status != OptionalStatus.DORMANT:
-		return "the Saint already answered this run"
+		return LocText.mark("The Saint already answered this run.")
 	if phase != Phase.IDLE or is_boss_alive() or _live_boss_count() > 0:
-		return "another boss fight is underway"
+		return LocText.mark("Another boss fight is underway.")
 	if schedule.is_due(elapsed):
-		return "a scheduled boss is arriving first"
+		return LocText.mark("A scheduled boss is arriving first.")
 	return ""
 
 

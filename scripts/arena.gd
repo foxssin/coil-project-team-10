@@ -473,8 +473,34 @@ var oasis_choice_pending: bool:
 #     a result: no reward (status toasts come from optional_status_changed).
 #   - Same-frame kills in UPGRADE/OASIS/AREA_TRAVEL/MUTATION/DISCOVERY are
 #     accepted exactly like other kills; RESULT preempts.
+#
+# CONTROLLER DISCONNECT AND HELD INPUT (package 11)
+# GameInput owns the device-mode state machine; this arena only decides what
+# a lost ACTIVE controller means for the run. No new flow state is added:
+#   - PLAYING: the run enters the normal PAUSED state at once (infection,
+#     boss phases, timers all freeze with the tree) and the pause menu says
+#     why. Reconnecting never resumes automatically; Continue (any device)
+#     or the pause button resumes explicitly.
+#   - UPGRADE / OASIS / MUTATION / DISCOVERY / AREA_TRAVEL / PAUSED: those
+#     screens already pause the game and must not be replaced. The request
+#     is remembered (_controller_pause_pending); if the controller is STILL
+#     lost when the flow next returns to PLAYING (e.g. a travel fade ending
+#     on its own), _set_flow enters PAUSED in the same call, so not one
+#     unpaused gameplay frame runs without a controller.
+#   - RESULT / TRANSITION: ignored; results are never overwritten.
+# Keyboard and mouse always keep working, so there is no softlock.
+# Every return to PLAYING calls GameInput.suppress_held_gameplay_actions():
+# a button still held from closing a modal (Confirm, Attack, Interact) can
+# neither fire, dash nor reopen a site until it is released once.
+# Interaction uses the semantic `interact` action (E, pad A by default).
+# While the stick aims, the mouse cursor is hidden during PLAYING; any mouse
+# movement switches back to mouse aim and shows the crosshair again.
 # ---------------------------------------------------------------------------
 var run_state: RunState
+# Package 11 (see CONTROLLER DISCONNECT AND HELD INPUT).
+var _controller_pause_pending := false
+var _controller_pause_requested := false
+var controller_pauses: int = 0
 # The run model owns identity; this UI only presents its once-per-run choice.
 var mutation_menu: Control
 var mutation_rejections := 0
@@ -696,6 +722,35 @@ func _ready() -> void:
 		GameAudio.play_music(map_cue)
 	else:
 		GameAudio.stop_music(0.6)
+	# Package 11: controller loss and aim-source cursor (see CONTROLLER
+	# DISCONNECT AND HELD INPUT). Disconnected again in _exit_tree.
+	GameInput.active_controller_lost.connect(_on_active_controller_lost)
+	GameInput.aim_source_changed.connect(_on_aim_source_changed)
+	# The button that started the run (Play) must be released before it can
+	# act as Attack/Interact in this new arena.
+	GameInput.suppress_held_gameplay_actions()
+	_apply_gameplay_cursor()
+
+
+func _on_active_controller_lost(_device: int) -> void:
+	if flow_state == Flow.PLAYING:
+		_controller_pause_requested = true
+		if _set_flow(Flow.PAUSED):
+			controller_pauses += 1
+	elif flow_state != Flow.RESULT and flow_state != Flow.TRANSITION:
+		_controller_pause_pending = true
+
+
+func _on_aim_source_changed(_source: int) -> void:
+	_apply_gameplay_cursor()
+
+
+func _apply_gameplay_cursor() -> void:
+	# Hidden only while PLAYING with stick aim; every other case shows it.
+	if DisplayServer.get_name() == "headless":
+		return
+	var hide_cursor: bool = flow_state == Flow.PLAYING and GameInput.is_stick_aim()
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if hide_cursor else Input.MOUSE_MODE_VISIBLE
 
 
 func _set_flow(next: Flow) -> bool:
@@ -711,6 +766,14 @@ func _set_flow(next: Flow) -> bool:
 	if flow_history.size() > FLOW_HISTORY_LIMIT:
 		flow_history.remove_at(0)
 	_enter_flow(next, previous)
+	# Package 11: a controller lost behind a modal pauses the run the moment
+	# play would resume without it (see CONTROLLER DISCONNECT AND HELD INPUT).
+	if next == Flow.PLAYING and flow_state == Flow.PLAYING and _controller_pause_pending:
+		_controller_pause_pending = false
+		if GameInput.is_controller_lost():
+			_controller_pause_requested = true
+			if _set_flow(Flow.PAUSED):
+				controller_pauses += 1
 	return true
 
 
@@ -721,9 +784,12 @@ func can_enter_flow(next: Flow) -> bool:
 func _enter_flow(state: Flow, previous: Flow) -> void:
 	# Entry effects per state. Keep these idempotent: PAUSED can be entered
 	# from PLAYING (Escape) or from TRANSITION (a failed scene change).
+	# Package 11: no rumble may continue under any menu or result.
+	if state != Flow.PLAYING:
+		GameInput.stop_rumble()
 	match state:
 		Flow.PLAYING:
-			pause_menu.hide()
+			pause_menu.hide_menu()
 			upgrade_menu.hide()
 			oasis_menu.hide()
 			mutation_menu.hide()
@@ -733,6 +799,9 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			# Bring the music back to full level as the fight resumes.
 			GameAudio.set_music_ducked(false)
 			get_tree().paused = false
+			# Package 11: whatever closed the menu must be released first.
+			GameInput.suppress_held_gameplay_actions()
+			_apply_gameplay_cursor()
 		Flow.PAUSED:
 			player.combat_enabled = false
 			Input.set_custom_mouse_cursor(null)
@@ -740,7 +809,9 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			if previous == Flow.PLAYING:
 				GameAudio.stop_gameplay_sfx()
 				GameAudio.set_music_ducked(true)
-			pause_menu.present()
+			pause_menu.present(_controller_pause_requested)
+			_controller_pause_requested = false
+			_apply_gameplay_cursor()
 		Flow.UPGRADE:
 			discovery_menu.hide()
 			mutation_menu.hide()
@@ -821,6 +892,8 @@ func _enter_flow(state: Flow, previous: Flow) -> void:
 			GameAudio.play_sfx(&"quicksand_sink")
 			GameAudio.set_music_ducked(true)
 			_travel_fade_out.call_deferred(_travel_generation)
+	# Package 11: every state shows the cursor except PLAYING with stick aim.
+	_apply_gameplay_cursor()
 
 
 func _toggle_pause() -> void:
@@ -969,7 +1042,8 @@ func _update_hud() -> void:
 	hud.update_condition(run_state.is_infected(), run_state.infection_remaining,
 		run_state.get_infection_duration(), run_state.immunity_remaining,
 		run_state.get_warning_level(), run_state.cures, run_state.get_capacity(), elapsed_time)
-	var identity := "Human"
+	# Package 11: source messages; the HUD translates them.
+	var identity := LocText.mark("Human")
 	var mutation := MutationState.get_definition(run_state.mutations.get_id())
 	if mutation != null:
 		identity = mutation.display_name
@@ -1028,21 +1102,23 @@ func _check_survival_victory() -> bool:
 func _update_ability_hud() -> void:
 	# Ability lines come from stats, not from character IDs: any character
 	# that owns a dash or a Whirlwind period gets the same feedback.
+	# Package 11: translated each frame; {input:dash} shows the LIVE dash
+	# binding ([Space], [LT], a rebound key ...) instead of a fixed "[Space]".
 	var lines := PackedStringArray()
 	var dash_ratio := -1.0
 	if player.has_dash():
 		var total: float = maxf(player.get_dash_cooldown_total(), 0.001)
 		var remaining: float = player.dash_cooldown_remaining
 		if remaining <= 0.0:
-			lines.append("Sand Step [Space]: READY")
+			lines.append(LocText.tr_format("Sand Step {input:dash}: READY"))
 		else:
-			lines.append("Sand Step: %.1fs" % remaining)
+			lines.append(LocText.tr_format("Sand Step: {seconds}s", {"seconds": "%.1f" % remaining}))
 		dash_ratio = clampf(1.0 - remaining / total, 0.0, 1.0)
 	var swings: int = player.get_whirlwind_swings_left()
 	if swings == 0:
-		lines.append("Whirlwind: next swing")
+		lines.append(LocText.translate("Whirlwind: next swing"))
 	elif swings > 0:
-		lines.append("Whirlwind in %d swings" % (swings + 1))
+		lines.append(LocText.tr_format("Whirlwind in {count} swings", {"count": swings + 1}))
 	hud.update_abilities("\n".join(lines), dash_ratio)
 
 
@@ -1097,7 +1173,6 @@ func _perform_melee(origin: Vector3, direction: Vector3, payload: AttackPayload,
 	var slash := MELEE_SLASH.new()
 	effects.add_child(slash)
 	slash.configure(origin, direction, reach, arc, payload.is_whirlwind)
-	var minimum_dot := cos(deg_to_rad(arc * 0.5))
 	for enemy in enemies.get_children():
 		if enemy.is_dead or absf(enemy.global_position.y - player.global_position.y) > 1.0:
 			continue
@@ -1106,14 +1181,15 @@ func _perform_melee(origin: Vector3, direction: Vector3, payload: AttackPayload,
 		# neutral for every package 0-2 enemy).
 		if not enemy.can_take_damage():
 			continue
-		var target_reach: float = reach + enemy.get_hit_radius_bonus()
+		# Package 11: the sector test lives in MeleeArc (same maths as before:
+		# centre distance <= reach + radius bonus, angle <= arc/2, the centre
+		# itself always hit, Whirlwind skips the angle).
+		if not MeleeArc.contains(player.global_position, direction, enemy.global_position, reach, arc,
+				enemy.get_hit_radius_bonus()):
+			continue
 		var offset: Vector3 = enemy.global_position - player.global_position
 		offset.y = 0.0
-		if offset.length_squared() > target_reach * target_reach:
-			continue
 		var away := offset.normalized()
-		if not payload.is_whirlwind and offset.length_squared() > 0.001 and direction.dot(away) < minimum_dot:
-			continue
 		var amount := payload.hit_damage(enemy, critical)
 		var killed: bool = enemy.take_hit(amount)
 		# Surviving targets retreat briefly; dead targets keep their squash.
@@ -1220,19 +1296,24 @@ func _try_contact_hit(enemy: Node3D) -> bool:
 	oases.interrupt()
 	# Package 5: ... and a portal channel (the same shared pipeline).
 	areas.interrupt_channel()
+	# Package 11: optional controller rumble mirrors the hit severity. It is
+	# scaled/disabled by the player's setting and stopped by every menu.
 	if result == RunState.HIT_CURED:
 		# The bite still lands (sound and flash), but the carried cure
 		# removes the infection at once: heal cue and green flash.
 		GameAudio.play_sfx(&"infection_hit")
 		GameAudio.play_sfx(&"cure_heal")
 		hud.flash(&"cure")
+		GameInput.rumble(0.25, 0.3, 0.15)
 	elif result == RunState.HIT_INFECTED:
 		GameAudio.play_sfx(&"infection_hit")
 		hud.flash(&"hit")
 		_warning_cooldown = 0.0
+		GameInput.rumble(0.5, 0.7, 0.3)
 	elif result == RunState.HIT_WORSENED:
 		GameAudio.play_sfx(&"infection_hit", WORSENED_HIT_PITCH)
 		hud.flash(&"hit")
+		GameInput.rumble(0.5, 0.8, 0.3)
 	elif result == RunState.HIT_FATAL:
 		GameAudio.play_sfx(&"infection_hit", WORSENED_HIT_PITCH)
 		hud.flash(&"hit")
@@ -1352,26 +1433,27 @@ func _on_oasis_reward_chosen(offer_token: int, kind: StringName) -> void:
 		oasis_heals += 1
 		GameAudio.play_sfx(&"oasis_heal")
 		hud.flash(&"cure")
-		hud.show_toast("The oasis cleansed the infection!")
+		hud.show_toast(LocText.msg("The oasis cleansed the infection!"))
 		_on_infection_cleared()
 	elif outcome == OasisRewardModel.OUTCOME_STORED:
 		oasis_cures_stored += 1
 		GameAudio.play_sfx(&"oasis_heal")
-		hud.show_toast("The oasis filled a cure flask (+1 cure)")
+		hud.show_toast(LocText.msg("The oasis filled a cure flask (+1 cure)"))
 	elif outcome == OasisRewardModel.OUTCOME_SUPPLIES:
 		oasis_supplies += 1
 		# ui_confirm (UI group), not upgrade_choose: an upgrade modal may
 		# follow at once and its unlock jingle shares the upgrade group's
 		# throttle, which would otherwise swallow it.
 		GameAudio.play_sfx(&"ui_confirm")
-		hud.show_toast("Supplies found: +%d XP" % int(result.get("xp", 0)))
+		hud.show_toast(LocText.msg("Supplies found: +{xp} XP", {"xp": int(result.get("xp", 0))}))
 	elif outcome == OasisRewardModel.OUTCOME_BLESSING:
 		oasis_blessings += 1
 		_apply_blessing_modifiers()
 		GameAudio.play_sfx(&"blessing_gain")
 		var blessing: BlessingDefinition = result.get("blessing", null)
 		if blessing != null:
-			hud.show_toast("%s: %s" % [blessing.display_name, blessing.describe_effect()])
+			hud.show_toast(LocText.msg("{blessing}: {effect}", {"blessing": LocText.msg(blessing.display_name),
+				"effect": blessing.describe_effect_msg()}))
 	_update_hud()
 	if _try_open_mutation():
 		return
@@ -1396,7 +1478,7 @@ func _advance_blessing(delta: float) -> void:
 	# PLAYING frames only (from _process): menus freeze the blessing time.
 	if blessings.advance(delta) == BlessingState.EVENT_EXPIRED:
 		_apply_blessing_modifiers()
-		hud.show_toast("The desert blessing fades")
+		hud.show_toast(LocText.msg("The desert blessing fades"))
 
 
 func get_economy_telemetry() -> Dictionary:
@@ -1627,28 +1709,31 @@ func _on_mutation_chosen(token: int, id: StringName) -> void:
 
 # ------------------------------------------------------- Insight discoveries --
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	# E is deliberate interaction, never automatic on contact. GUI text
-	# controls receive the event first; held-key echoes cannot reopen a menu.
-	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo:
+func _unhandled_input(event: InputEvent) -> void:
+	# The `interact` action (E, pad A by default; rebindable) is deliberate
+	# interaction, never automatic on contact. GUI controls receive the event
+	# first; held-key echoes and a button still held from closing a modal
+	# (GameInput suppression) cannot reopen a menu.
+	if event.is_echo() or not event.is_action_pressed(&"interact"):
 		return
-	if key.physical_keycode == KEY_E or key.keycode == KEY_E:
-		if _try_discovery_interaction():
-			get_viewport().set_input_as_handled()
+	if GameInput.is_suppressed(&"interact"):
+		return
+	if _try_discovery_interaction():
+		get_viewport().set_input_as_handled()
 
 
 func _discovery_block_reason() -> String:
+	# Source messages (translated where shown: site hint and toast).
 	if bosses.is_event_active() or bosses.is_boss_alive():
-		return "Finish the boss first"
+		return LocText.mark("Finish the boss first")
 	if cistern_challenge != null and cistern_challenge.blocks_return():
-		return "Finish the cistern trial first"
+		return LocText.mark("Finish the cistern trial first")
 	return ""
 
 
-func _on_insight_notice(text: String) -> void:
+func _on_insight_notice(message: Dictionary) -> void:
 	if flow_state == Flow.PLAYING:
-		hud.show_toast(text)
+		hud.show_toast(message)
 
 
 func _try_discovery_interaction(id: StringName = &"", from_debug: bool = false) -> bool:
@@ -1667,7 +1752,7 @@ func _try_discovery_interaction(id: StringName = &"", from_debug: bool = false) 
 		return false
 	var reason := _discovery_block_reason()
 	if not reason.is_empty():
-		hud.show_toast(reason)
+		hud.show_toast(LocText.msg(reason))
 		return false
 	var point: Variant = discoveries.get_point(selected)
 	if not (point is Vector3):
@@ -1701,12 +1786,13 @@ func _present_discovery_menu() -> void:
 func _optional_summon_block_reason() -> String:
 	# The Arena-level part of the summon permission (see OPTIONAL INSIGHT
 	# BOSS); BossDirector.optional_block_reason() owns the event rules.
+	# Package 11: complete source sentences, shown on their own card line.
 	if run_state.expired:
-		return "the run is over"
+		return LocText.mark("The run is over.")
 	if is_survival and bosses.survival_requirement_met(elapsed_time):
-		return "victory is at hand"
+		return LocText.mark("Victory is at hand.")
 	if cistern_challenge != null and cistern_challenge.blocks_return():
-		return "finish the cistern trial first"
+		return LocText.mark("Finish the cistern trial first.")
 	return bosses.optional_block_reason(elapsed_time)
 
 
@@ -1726,7 +1812,7 @@ func _on_discovery_chosen(token: int, kind: StringName) -> void:
 			# Defensive (unreachable with can_claim's capacity check): the
 			# activation was recorded but no completion slot could be held, so
 			# no fight starts. Close the modal instead of showing a dead offer.
-			hud.show_toast("The reflection shattered.")
+			hud.show_toast(LocText.msg("The reflection shattered."))
 			_resume_after_discovery()
 			return
 		# Redraw the same frozen token/reward; Leave always remains available.
@@ -1741,14 +1827,16 @@ func _on_discovery_chosen(token: int, kind: StringName) -> void:
 		if bosses.begin_optional_event(elapsed_time, result.get("point", player.global_position),
 				StringName(result.get("id", &"")), run_state.insight):
 			optional_summons_started += 1
-			hud.show_toast("Something rises to answer the mirror...")
+			hud.show_toast(LocText.msg("Something rises to answer the mirror..."))
 		else:
 			run_state.insight.release_slot()
-			hud.show_toast("The reflection shattered.")
+			hud.show_toast(LocText.msg("The reflection shattered."))
 	else:
 		GameAudio.play_sfx(&"insight_claim")
-		hud.show_toast("The echo grants a level" if bool(result.get("level", false)) \
-			else "Memory recovered: +%d XP" % int(result.get("xp", 0)))
+		if bool(result.get("level", false)):
+			hud.show_toast(LocText.msg("The echo grants a level"))
+		else:
+			hud.show_toast(LocText.msg("Memory recovered: +{xp} XP", {"xp": int(result.get("xp", 0))}))
 	_resume_after_discovery()
 
 
@@ -1770,9 +1858,9 @@ func _on_optional_status_changed(status: int) -> void:
 	if flow_state == Flow.RESULT:
 		return
 	if status == BOSS_DIRECTOR.OptionalStatus.LOST:
-		hud.show_toast("The Saint's reflection fades away. No reward.")
+		hud.show_toast(LocText.msg("The Saint's reflection fades away. No reward."))
 	elif status == BOSS_DIRECTOR.OptionalStatus.ABORTED:
-		hud.show_toast("The mirror cracked - the Saint cannot answer this run.")
+		hud.show_toast(LocText.msg("The mirror cracked - the Saint cannot answer this run."))
 
 
 func debug_visit_discovery(id: StringName) -> bool:
@@ -1960,7 +2048,7 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
 		# current event (fallen_name), so the toast always names THIS boss.
 		boss_kills += 1
 		bosses.on_boss_defeated(enemy, elapsed_time)
-		hud.show_toast("%s has fallen!" % fallen_name)
+		hud.show_toast(LocText.msg("{boss} has fallen!", {"boss": LocText.msg(fallen_name)}))
 		if _check_survival_victory():
 			return
 	_update_hud()
@@ -1976,14 +2064,14 @@ func _grant_optional_reward(origin: Vector3, fallen_name: String) -> void:
 	# capacity is unchanged). A refused commit grants nothing at all.
 	if not bosses.commit_optional_reward():
 		optional_reward_rejections += 1
-		hud.show_toast("%s has fallen." % fallen_name)
+		hud.show_toast(LocText.msg("{boss} has fallen.", {"boss": LocText.msg(fallen_name)}))
 		return
 	optional_rewards_granted += 1
 	run_state.grant_bonus_level()
 	var point := areas.find_safe_point_near(origin, 1.5)
 	_spawn_cure(point, false, true, CureEconomyModel.SOURCE_INSIGHT)
 	GameAudio.play_sfx(&"insight_claim")
-	hud.show_toast("%s has fallen! Bonus level + Cure." % fallen_name)
+	hud.show_toast(LocText.msg("{boss} has fallen! Bonus level + Cure.", {"boss": LocText.msg(fallen_name)}))
 
 
 func _check_level_up() -> void:
@@ -2100,9 +2188,9 @@ func _advance_areas(delta: float) -> void:
 	# _process, PLAYING only: discovery, forming, cooldown, portal visuals.
 	var event: StringName = areas.advance(delta)
 	if event == AreaTravelModel.EVENT_DISCOVERED:
-		hud.show_toast("Quicksand is forming nearby... wait for it to settle")
+		hud.show_toast(LocText.msg("Quicksand is forming nearby... wait for it to settle"))
 	elif event == AreaTravelModel.EVENT_PORTAL_OPEN:
-		hud.show_toast("The quicksand is open: stand in it to sink below")
+		hud.show_toast(LocText.msg("The quicksand is open: stand in it to sink below"))
 	areas.update_portal_visual(_portal_block_reason())
 
 
@@ -2205,7 +2293,7 @@ func _perform_area_swap(target_id: StringName) -> bool:
 		# no softlock. The finish step returns to PLAYING / UPGRADE.
 		areas.fail_travel(target_id)
 		travel_failures += 1
-		hud.show_toast("The way is blocked - the sand collapsed")
+		hud.show_toast(LocText.msg("The way is blocked - the sand collapsed"))
 		return false
 	# Point of no return.
 	_clear_transient_actors()
@@ -2229,7 +2317,7 @@ func _perform_area_swap(target_id: StringName) -> bool:
 	else:
 		GameAudio.stop_music(0.6)
 	GameAudio.play_sfx(&"area_arrival")
-	hud.show_toast(areas.get_display_name())
+	hud.show_toast(LocText.msg(areas.get_display_name()))
 	if cistern_challenge != null:
 		cistern_challenge.on_area_entered()
 		areas.update_portal_visual(_portal_block_reason())
@@ -2436,3 +2524,12 @@ func _exit_tree() -> void:
 	# Scene changes must not leave the gameplay cursor in the title menu.
 	# Mouse cursor settings belong to Input and outlive individual scenes.
 	Input.set_custom_mouse_cursor(null)
+	# Package 11: leave no hidden cursor, rumble or autoload connection
+	# behind (Restart/Title/debug Reset create a fresh arena).
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GameInput.stop_rumble()
+	if GameInput.active_controller_lost.is_connected(_on_active_controller_lost):
+		GameInput.active_controller_lost.disconnect(_on_active_controller_lost)
+	if GameInput.aim_source_changed.is_connected(_on_aim_source_changed):
+		GameInput.aim_source_changed.disconnect(_on_aim_source_changed)

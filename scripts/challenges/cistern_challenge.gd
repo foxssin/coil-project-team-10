@@ -75,6 +75,9 @@ func configure(arena: Node3D) -> void:
 	_banner.offset_bottom = 90
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Package 11: the banner text is rendered (translated) by _refresh_banner
+	# every PLAYING frame, so a language change appears on the next frame.
+	_banner.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_banner.add_theme_font_size_override("font_size", 18)
 	_banner.add_theme_color_override("font_color", Color(1.0, 0.8, 0.35))
 	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -230,7 +233,7 @@ func _complete() -> void:
 	var pickup: Node3D = _arena.call("_spawn_cure", point, false, true, CureEconomyModel.SOURCE_CHALLENGE)
 	if pickup != null:
 		reward_pickup = weakref(pickup)
-	_arena.get("hud").call("show_toast", "Cistern cleared! Bonus level + Cure.")
+	_arena.get("hud").call("show_toast", LocText.msg("Cistern cleared! Bonus level + Cure."))
 	_arena.call("_check_level_up")
 
 
@@ -238,15 +241,18 @@ func _refresh_banner() -> void:
 	_banner.visible = _arena.call("get_area_id") == &"cistern" and not _arena.get("run_state").get("expired") and not _arena.get("bosses").call("is_event_active") and phase != Phase.IDLE and (phase not in [Phase.COMPLETE, Phase.ABORTED] or _complete_seconds > 0.0)
 	match phase:
 		Phase.INTRO:
-			_banner.text = "CISTERN TRIAL - %d waves - Return sealed\nBegins in %ds" % [wave_plan.size(), ceili(remaining)]
+			_banner.text = LocText.tr_format("CISTERN TRIAL - {waves} waves - Return sealed\nBegins in {seconds}s",
+				{"waves": wave_plan.size(), "seconds": ceili(remaining)})
 		Phase.REST:
-			_banner.text = "CISTERN TRIAL - Wave %d/%d cleared\nNext wave in %ds" % [wave, wave_plan.size(), ceili(remaining)]
+			_banner.text = LocText.tr_format("CISTERN TRIAL - Wave {wave}/{waves} cleared\nNext wave in {seconds}s",
+				{"wave": wave, "waves": wave_plan.size(), "seconds": ceili(remaining)})
 		Phase.WAVE:
-			_banner.text = "CISTERN TRIAL - Wave %d/%d - %d remaining" % [wave, wave_plan.size(), _pending.size() + _live.size()]
+			_banner.text = LocText.tr_format("CISTERN TRIAL - Wave {wave}/{waves} - {count} remaining",
+				{"wave": wave, "waves": wave_plan.size(), "count": _pending.size() + _live.size()})
 		Phase.COMPLETE:
-			_banner.text = "CISTERN CLEARED - Return unlocked"
+			_banner.text = LocText.translate("CISTERN CLEARED - Return unlocked")
 		Phase.ABORTED:
-			_banner.text = "CISTERN TRIAL UNAVAILABLE - Return unlocked"
+			_banner.text = LocText.translate("CISTERN TRIAL UNAVAILABLE - Return unlocked")
 
 
 func snapshot() -> Dictionary:
@@ -324,7 +330,9 @@ func _abort(reason: String) -> void:
 	_arena.get("director").set("spawning_enabled", _saved_spawning)
 	_arena.get("areas").get("model").set("cooldown_remaining", 0.0)
 	_arena.get("areas").call("update_portal_visual", _arena.call("_portal_block_reason"))
-	_arena.get("hud").call("show_toast", "Cistern trial unavailable. Return unlocked.")
+	# configuration_error above stays English: it is developer data shown only
+	# in the debug inspector. The player-facing toast is translated.
+	_arena.get("hud").call("show_toast", LocText.msg("Cistern trial unavailable. Return unlocked."))
 	_refresh_banner()
 
 

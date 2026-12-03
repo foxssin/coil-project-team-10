@@ -29,7 +29,13 @@ const COLOR_OUTLINE := Color(0.05, 0.1, 0.03, 0.9)
 
 # Arrow colour and tag text (package 3; defaults = the cure arrow).
 var arrow_color: Color = COLOR_RESCUE
-var label_text: String = "+ CURE"
+var label_text: String = LocText.mark("+ CURE")
+
+
+func _notification(what: int) -> void:
+	# Package 11: redraw the tag in the new language.
+	if what == NOTIFICATION_TRANSLATION_CHANGED and target_active:
+		queue_redraw()
 
 var target_active := false
 var target_screen := Vector2.ZERO
@@ -79,7 +85,9 @@ func _draw() -> void:
 	draw_polyline(outline, COLOR_OUTLINE, 2.0)
 	# A small "+ CURE" tag on the inner side of the arrow.
 	var font := ThemeDB.fallback_font
-	var text := label_text
+	# Package 11: tags are source messages ("+ CURE", "BOSS") or text the HUD
+	# already translated ("OASIS 14m"); tr() leaves translated text unchanged.
+	var text := tr(label_text)
 	var font_size := 14
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	# Longer tags ("OASIS 14m") sit a little farther inside the screen; the

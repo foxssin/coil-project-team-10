@@ -292,10 +292,11 @@ func apply(id: StringName) -> bool:
 
 
 func describe_rank(id: StringName) -> String:
-	# Card badge: "[2/5]" for finite cards, "[Mastery 3]" style for uncapped.
+	# Card badge: "[2/5]" for finite cards, "[rank 3]" style for uncapped.
+	# Package 11: rendered in the current language at display time.
 	var definition := get_definition(id)
 	if definition == null:
 		return ""
 	if definition.is_uncapped():
-		return "[rank %d]" % get_rank(id)
-	return "[%d/%d]" % [get_rank(id), definition.max_rank]
+		return LocText.tr_format("[rank {rank}]", {"rank": get_rank(id)})
+	return LocText.tr_format("[{rank}/{max}]", {"rank": get_rank(id), "max": definition.max_rank})

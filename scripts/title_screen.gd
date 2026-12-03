@@ -17,10 +17,15 @@ var quitting := false
 @onready var options_button: Button = $MarginContainer/VBoxContainer/MenuButtons/OptionsButton
 @onready var quit_button: Button = $MarginContainer/VBoxContainer/MenuButtons/QuitButton
 @onready var audio_options: Control = $AudioOptions
+@onready var menu_root: Control = $MarginContainer
+@onready var navigation_hint: Label = $MarginContainer/VBoxContainer/NavigationHint
 
 # OptionButton is a dropdown. Its item IDs match RunSession.Mode values,
 # so menu order can change without changing the meaning of a saved choice.
 @onready var mode_selector: OptionButton = $MarginContainer/VBoxContainer/MenuButtons/ModeRow/ModeSelector
+
+# Package 11: device-aware hint row replacing the fixed "Arrow keys" text.
+var prompt_bar: PromptBar
 
 
 func _ready() -> void:
@@ -33,12 +38,14 @@ func _ready() -> void:
 	# Build the mode choices once. Restore the previous selection when
 	# returning from the arena; a fresh game process defaults to Endless.
 	# select() expects an item index, while get_item_index() resolves an ID.
+	# Package 11: item texts are English SOURCE messages; Godot translates
+	# them at display, so get_item_text() keeps returning the stable source.
 	mode_selector.clear()
-	mode_selector.add_item("Endless", RunSession.Mode.ENDLESS)
+	mode_selector.add_item(LocText.mark("Endless"), RunSession.Mode.ENDLESS)
 	# Package 3: Survival is no longer "just survive". The finale boss
 	# arrives at 4:00 and must be slain; the run is won once BOTH the five
 	# minutes are over and the boss is dead (it can go into overtime).
-	mode_selector.add_item("Survive 5 Min", RunSession.Mode.SURVIVAL)
+	mode_selector.add_item(LocText.mark("Survive 5 Min"), RunSession.Mode.SURVIVAL)
 	# Keep the mode labels short and leave their hover tooltips empty.
 	# The Survival rules still belong to the arena; this is presentation only.
 	mode_selector.select(mode_selector.get_item_index(RunSession.selected_mode))
@@ -51,6 +58,14 @@ func _ready() -> void:
 
 	options_button.pressed.connect(_open_options)
 	audio_options.closed.connect(_close_options)
+	# Package 11: Left/Right cycles the mode without opening the popup.
+	mode_selector.gui_input.connect(_cycle_mode)
+	_link_focus()
+	prompt_bar = PromptBar.new()
+	prompt_bar.set_entries([[GameInput.PROMPT_NAVIGATE, LocText.mark("Navigate")],
+		[GameInput.PROMPT_CONFIRM, LocText.mark("Select")]])
+	navigation_hint.add_sibling(prompt_bar)
+	navigation_hint.hide()
 
 	# Give the Start button keyboard focus when the title screen opens.
 	# This lets the player activate it immediately with ui_accept
@@ -71,13 +86,37 @@ func _ready() -> void:
 	mode_selector.item_selected.connect(_on_mode_selected)
 
 
+func _link_focus() -> void:
+	# Explicit wrap-around order (mode -> start -> options -> quit), so the
+	# D-pad and arrows never depend on geometric guesses.
+	MenuFocus.link_vertical([mode_selector, start_button, options_button, quit_button])
+
+
+func _cycle_mode(event: InputEvent) -> void:
+	if quitting or mode_selector.disabled or not mode_selector.has_focus():
+		return
+	var step := 0
+	if event.is_action_pressed(&"ui_left", true):
+		step = -1
+	elif event.is_action_pressed(&"ui_right", true):
+		step = 1
+	if step == 0:
+		return
+	mode_selector.accept_event()
+	mode_selector.select(wrapi(mode_selector.selected + step, 0, mode_selector.item_count))
+	_on_mode_selected(mode_selector.selected)
+
+
 func _open_options() -> void:
 	if quitting:
 		return
 	# Disable the underlying menu for both keyboard and mouse interaction.
 	# The fullscreen overlay also blocks clicks outside its centered panel.
+	# Package 11: the menu behind also becomes unfocusable, so a controller
+	# cannot navigate out of the modal into these disabled buttons.
 	for button in [start_button, options_button, quit_button, mode_selector]:
 		button.disabled = true
+	MenuFocus.set_branch_focus(menu_root, false)
 	GameAudio.play_sfx(&"ui_select")
 	audio_options.present()
 
@@ -85,6 +124,8 @@ func _open_options() -> void:
 func _close_options() -> void:
 	for button in [start_button, options_button, quit_button, mode_selector]:
 		button.disabled = false
+	MenuFocus.set_branch_focus(menu_root, true)
+	_link_focus()
 	options_button.grab_focus()
 
 
@@ -134,6 +175,7 @@ func _quit_game() -> void:
 	# the audio mixer time to release playback references before shutdown;
 	# quitting on the same frame can leave AudioStreamPlaybackWAV warnings.
 	GameAudio.stop_all_sfx()
+	GameInput.stop_rumble()
 	GameAudio.play_sfx(&"ui_back")
 	GameAudio.stop_music(0.12)
 	await get_tree().create_timer(0.24, true).timeout

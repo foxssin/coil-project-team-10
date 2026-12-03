@@ -3,7 +3,7 @@ extends CharacterBody3D
 # Character and weapon data come from CharacterDefinition/WeaponDefinition
 # resources (data/characters, data/weapons) listed by the catalog. Player
 # no longer contains "if this is the Scattergunner" branches: every difference
-# between the pistol, saber and shotgun is a value in a .tres file.
+# between the pistol, scythe and shotgun is a value in a .tres file.
 # Signals request gameplay objects from the arena; they are not parented
 # to the moving player, so projectiles and slashes stay in world space.
 #
@@ -22,6 +22,33 @@ extends CharacterBody3D
 # Since package 1 the choices come from endless character LEVELS (kill XP,
 # owned by the arena's RunState), not from fixed kill milestones. Player
 # still owns only the weapon ranks; the character level is not stored here.
+#
+# CONTROLLER AIM AND INPUT (package 11)
+# Movement, attack and dash are read through the GameInput autoload:
+#   - movement: GameInput.get_move_vector() (WASD/arrows unchanged, left
+#     stick with the player's radial move deadzone);
+#   - aim: the LAST MEANINGFUL AIMING INPUT decides (GameInput aim source).
+#     MOUSE keeps the original camera-ray aim. STICK maps the right stick
+#     from SCREEN space onto the horizontal XZ plane through the live camera
+#     basis (stick up = away from the camera on screen). Inside the aim
+#     deadzone the last valid stick direction is retained; before the first
+#     stick input the last movement direction is used, so a pad player can
+#     attack without ever touching the right stick. Optional smoothing
+#     (InputSettings.aim_response) turns the aim towards the stick instead
+#     of snapping. A small ground arrow shows the stick aim direction;
+#   - attack/dash: GameInput.gameplay_pressed / gameplay_just_pressed, which
+#     ignore a button still held from closing a menu (see GameInput).
+# Holding the aim stick never fires by itself: attacking needs the attack
+# action (right trigger by default), exactly like the mouse button.
+#
+# PRESENTATION (package 11)
+# CharacterDefinition decides whether the shared scene's sprite art is used
+# (uses_scene_sprite / sprite_frames). Without art the coloured capsule and
+# the weapon model stay visible. WeaponDefinition.model_kind chooses the
+# code-built weapon: BOX (pistol, shotgun) or SCYTHE (Desert Reaper). A
+# scythe swing rotates the model across the payload's REAL arc, centred on
+# the aim, in WeaponDefinition.swing_seconds; the ground sector drawn by the
+# arena shows the exact reach and arc of the one hit test.
 const CHARACTERS := preload("res://scripts/character_catalog.gd")
 signal shot_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
 signal melee_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
@@ -164,6 +191,18 @@ var body_mesh: MeshInstance3D
 var body_sprite: AnimatedSprite3D
 var _last_facing := "down"
 
+# Package 11 controller aim state (see CONTROLLER AIM AND INPUT). The stick
+# direction belongs to this Player, so every new run starts without one.
+var stick_aim_direction := Vector3.ZERO
+var aim_indicator: MeshInstance3D
+# Last aim direction used this physics step (validation reads it).
+var current_aim_direction := Vector3.ZERO
+const AIM_INDICATOR_DISTANCE := 1.35
+# Aim smoothing: response 1.0 turns at AIM_SMOOTH_MIN_RATE (rad/s-like
+# exponential rate); response 0.0 snaps instantly.
+const AIM_SMOOTH_MIN_RATE := 6.0
+const AIM_SMOOTH_MAX_RATE := 40.0
+
 
 func _ready() -> void:
 	character_id = clampi(RunSession.selected_character, 0, CHARACTERS.count() - 1)
@@ -182,37 +221,174 @@ func _ready() -> void:
 		body_material = StandardMaterial3D.new()
 		body_material.albedo_color = character.body_color
 		body_mesh.material_override = body_material
-	body_sprite = get_node_or_null("AnimatedSprite3D") as AnimatedSprite3D
-	_build_weapon_placeholder()
+	# Merge integration (preflight) generalized in Package 11: the shared
+	# scene's sprite sheet is the Gunslinger's art, not a universal
+	# replacement. CharacterDefinition.uses_sprite_art() decides per character
+	# (see PRESENTATION); Jean-Luc's frames, import settings and the sprite/
+	# shadow nodes stay untouched. Characters without art keep their distinct
+	# body colour and their visible weapon (the Reaper's scythe included).
+	var supplied_sprite := get_node_or_null("AnimatedSprite3D") as AnimatedSprite3D
+	var uses_sprite := character.uses_sprite_art() and supplied_sprite != null
+	if uses_sprite and character.sprite_frames != null:
+		supplied_sprite.sprite_frames = character.sprite_frames
+	if supplied_sprite != null:
+		supplied_sprite.visible = uses_sprite
+	body_sprite = supplied_sprite if uses_sprite else null
+	if body_mesh != null:
+		body_mesh.visible = not uses_sprite
+	_build_weapon_model()
+	_build_aim_indicator()
 
 
-func _build_weapon_placeholder() -> void:
+func _build_weapon_model() -> void:
 	# Rotate this pivot to aim, not the CharacterBody3D itself. The arena's
 	# camera is a child of Player and must not orbit whenever the mouse moves.
 	weapon_pivot = Node3D.new()
+	weapon_pivot.name = "WeaponPivot"
 	add_child(weapon_pivot)
 	weapon_pivot.position = Vector3(0, 0.95, 0)
+	# weapon_mesh is the SWING ORIGIN: an empty MeshInstance3D exactly at the
+	# pivot (the hands). The visible model is its child, so a melee swing
+	# rotates the whole weapon around the hands, and hiding weapon_mesh hides
+	# every part of it (the merge check reads weapon_mesh.visible).
 	weapon_mesh = MeshInstance3D.new()
-	# The box dimensions and color are presentation data on the weapon. Its
-	# local -Z axis is "forward" because look_at() points -Z at the target.
-	var shape := BoxMesh.new()
-	shape.size = weapon.model_size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = weapon.model_color
-	shape.material = material
-	weapon_mesh.mesh = shape
+	weapon_mesh.name = "WeaponModel"
 	weapon_pivot.add_child(weapon_mesh)
-	weapon_mesh.position.z = -shape.size.z * 0.5 - 0.3
-	# Hide the placeholder box when a sprite representation is active so it
-	# does not clip through the 2.5D character art.
-	if body_sprite != null:
+	if weapon.model_kind == WeaponDefinition.ModelKind.SCYTHE:
+		weapon_mesh.add_child(_build_scythe())
+	else:
+		var block := MeshInstance3D.new()
+		block.name = "Box"
+		# The box dimensions and color are presentation data on the weapon.
+		# Its local -Z axis is "forward" because look_at() points -Z at the
+		# target.
+		var shape := BoxMesh.new()
+		shape.size = weapon.model_size
+		var material := StandardMaterial3D.new()
+		material.albedo_color = weapon.model_color
+		shape.material = material
+		block.mesh = shape
+		block.position.z = -shape.size.z * 0.5 - 0.3
+		weapon_mesh.add_child(block)
+	# Hide the weapon only when sprite art that already draws it is active,
+	# so it does not clip through the 2.5D character art.
+	if body_sprite != null and character.hide_weapon_with_sprite:
 		weapon_mesh.visible = false
+
+
+func _build_scythe() -> MeshInstance3D:
+	# A clearly identifiable, original code-built scythe (no art assets):
+	#   shaft   a long dark-wood cylinder along local -Z (the aim direction),
+	#           held near its end so most of it extends forward
+	#   collar  a small metal band where the blade meets the shaft
+	#   blade   a flat curved steel crescent at the far end, perpendicular to
+	#           the shaft and sweeping back towards the holder, readable from
+	#           the tilted top-down camera
+	# The returned node is the shaft; the parts are its children, so the swing
+	# rotates the whole scythe around the pivot (the player's hands).
+	var length := maxf(0.6, weapon.model_size.z)
+	var radius := clampf(weapon.model_size.x * 0.5, 0.015, 0.08)
+	var shaft := MeshInstance3D.new()
+	shaft.name = "Scythe"
+	var tube := CylinderMesh.new()
+	tube.top_radius = radius
+	tube.bottom_radius = radius * 1.15
+	tube.height = length
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = weapon.model_color
+	wood.roughness = 0.8
+	tube.material = wood
+	shaft.mesh = tube
+	# CylinderMesh is vertical: lay it along -Z; the grip end sits 0.25 m
+	# behind the pivot, the head end at -(length - 0.25).
+	shaft.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	shaft.position = Vector3(0.0, 0.0, -length * 0.5 + 0.25)
+	# Children are placed in shaft-local space; undo the shaft rotation once.
+	var head := Node3D.new()
+	head.name = "Head"
+	head.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	head.position = Vector3(0.0, length * 0.5, 0.0)
+	shaft.add_child(head)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.86, 0.88, 0.9)
+	steel.metallic = 0.6
+	steel.roughness = 0.3
+	steel.emission_enabled = true
+	steel.emission = Color(0.35, 0.36, 0.38)
+	steel.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var collar := MeshInstance3D.new()
+	collar.name = "Collar"
+	var band := BoxMesh.new()
+	band.size = Vector3(radius * 3.2, radius * 3.2, 0.12)
+	band.material = steel
+	collar.mesh = band
+	head.add_child(collar)
+	var blade := MeshInstance3D.new()
+	blade.name = "Blade"
+	blade.mesh = _scythe_blade_mesh(steel)
+	head.add_child(blade)
+	return shaft
+
+
+static func _scythe_blade_mesh(material: Material) -> ArrayMesh:
+	# Flat crescent in the head's local XZ plane: it leaves the shaft tip
+	# sideways (+X) and curves back towards the holder (+Z), thick at the
+	# root and tapering to a point. Two arcs (outer edge, inner edge).
+	var outer := PackedVector3Array()
+	var inner := PackedVector3Array()
+	var segments := 14
+	for index in range(segments + 1):
+		var t := float(index) / float(segments)
+		var angle := lerpf(-0.15, 1.45, t)
+		var outer_radius := 0.95
+		var width := lerpf(0.26, 0.0, t)
+		var center := Vector3(0.0, 0.0, 0.62)
+		outer.append(center + Vector3(sin(angle) * outer_radius, 0.0, -cos(angle) * outer_radius))
+		inner.append(center + Vector3(sin(angle) * (outer_radius - width), 0.0, -cos(angle) * (outer_radius - width)))
+	var vertices := PackedVector3Array()
+	for index in range(segments):
+		vertices.append_array(PackedVector3Array([outer[index], outer[index + 1], inner[index],
+			inner[index], outer[index + 1], inner[index + 1]]))
+	var normals := PackedVector3Array()
+	normals.resize(vertices.size())
+	normals.fill(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	return mesh
+
+
+func _build_aim_indicator() -> void:
+	# A small flat arrow on the ground that shows the STICK aim direction
+	# (mouse players already see the crosshair). Cosmetic only, no physics.
+	aim_indicator = MeshInstance3D.new()
+	aim_indicator.name = "AimIndicator"
+	var geometry := ImmediateMesh.new()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = Color(1.0, 0.88, 0.55, 0.75)
+	geometry.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	for vertex in [Vector3(0.0, 0.0, -0.35), Vector3(0.22, 0.0, 0.1), Vector3(-0.22, 0.0, 0.1)]:
+		geometry.surface_add_vertex(vertex)
+	geometry.surface_end()
+	aim_indicator.mesh = geometry
+	aim_indicator.visible = false
+	add_child(aim_indicator)
+	aim_indicator.position = Vector3(0.0, 0.08, 0.0)
 
 
 func _physics_process(delta: float) -> void:
 	# Input.get_vector() normalizes diagonal input. Map its Y axis to world
 	# Z because the arena is horizontal on X/Z, with world Y reserved for height.
-	var input_direction := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	# Package 11: GameInput applies the player's radial stick deadzone; keys
+	# still report full strength, so keyboard movement is unchanged.
+	var input_direction: Vector2 = GameInput.get_move_vector()
 	if debug_typing:
 		input_direction = Vector2.ZERO
 	var move_direction := Vector3(input_direction.x, 0.0, input_direction.y)
@@ -221,13 +397,17 @@ func _physics_process(delta: float) -> void:
 
 	# Aim even between attacks. A direction of zero means the mouse ray
 	# has no useful intersection, so skip aiming/firing safely in that case.
-	var direction := _get_aim_direction(get_viewport().get_mouse_position())
+	# Package 11: the stick aims instead when it was the last aiming input.
+	var direction := _compute_aim_direction(delta)
+	current_aim_direction = direction
+	_update_aim_indicator(direction)
 
 	# Dash timers run before movement so a dash started this step moves now.
 	# A new dash needs combat enabled: no dashing out of a result screen or
 	# during the frame in which an upgrade modal is being opened.
 	_update_dash_timers(delta)
-	if combat_enabled and not debug_typing and not debug_pointer_blocked and _dash_action_available and Input.is_action_just_pressed(DASH_ACTION):
+	if combat_enabled and not debug_typing and not _pointer_blocked() and _dash_action_available \
+			and GameInput.gameplay_just_pressed(DASH_ACTION):
 		request_dash(choose_dash_direction(move_direction, direction))
 
 	if move_phase == MovePhase.DASHING:
@@ -256,8 +436,78 @@ func _physics_process(delta: float) -> void:
 	_update_follow_up(delta)
 	_update_pending_volley(delta)
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
-	if not debug_pointer_blocked and not debug_typing and Input.is_action_pressed("shoot") and shot_cooldown <= 0.0 and direction != Vector3.ZERO:
+	if not _pointer_blocked() and not debug_typing and GameInput.gameplay_pressed(&"shoot") \
+			and shot_cooldown <= 0.0 and direction != Vector3.ZERO:
 		_perform_attack(direction)
+
+
+func _pointer_blocked() -> bool:
+	# The debug fixture blocks MOUSE attacks over its panel/top bar. A stick
+	# aim does not point at the panel, so it is not blocked by the pointer.
+	return debug_pointer_blocked and not GameInput.is_stick_aim()
+
+
+func _compute_aim_direction(delta: float) -> Vector3:
+	# See CONTROLLER AIM AND INPUT in the header.
+	if not GameInput.is_stick_aim():
+		return _get_aim_direction(get_viewport().get_mouse_position())
+	var stick: Vector2 = GameInput.get_aim_vector()
+	if stick.length_squared() > 0.0001:
+		var target := screen_to_world_direction(stick)
+		if target != Vector3.ZERO:
+			stick_aim_direction = _smooth_aim(stick_aim_direction, target, delta)
+	if stick_aim_direction != Vector3.ZERO:
+		return stick_aim_direction
+	# No stick input yet: attack where the player last moved.
+	return last_move_direction.normalized() if last_move_direction.length_squared() > 0.0001 else Vector3.FORWARD
+
+
+func screen_to_world_direction(screen: Vector2) -> Vector3:
+	# Camera-space mapping onto the horizontal plane: the camera's right axis
+	# and its up axis projected onto XZ. For the tilted top-down camera
+	# "stick up" therefore points away from the camera on screen. y is
+	# screen-down, as Godot reports joystick axes.
+	var camera := get_viewport().get_camera_3d()
+	var right := Vector3.RIGHT
+	var up := Vector3.FORWARD
+	if camera != null:
+		right = camera.global_basis.x
+		right.y = 0.0
+		up = camera.global_basis.y
+		up.y = 0.0
+		if up.length_squared() < 0.0001:
+			up = -camera.global_basis.z
+			up.y = 0.0
+		if right.length_squared() < 0.0001 or up.length_squared() < 0.0001:
+			right = Vector3.RIGHT
+			up = Vector3.FORWARD
+	var world := right.normalized() * screen.x + up.normalized() * -screen.y
+	world.y = 0.0
+	return world.normalized() if world.length_squared() > 0.0001 else Vector3.ZERO
+
+
+func _smooth_aim(current: Vector3, target: Vector3, delta: float) -> Vector3:
+	var response: float = clampf(GameInput.settings.aim_response, 0.0, 1.0)
+	if current == Vector3.ZERO or response <= 0.0 or delta <= 0.0:
+		return target
+	# Exponential approach of the ANGLE (stays on the XZ plane; never flips
+	# through a vertical axis like a 3D slerp of opposite vectors could).
+	var rate := lerpf(AIM_SMOOTH_MAX_RATE, AIM_SMOOTH_MIN_RATE, response)
+	var weight := 1.0 - exp(-rate * delta)
+	var from_angle := atan2(current.x, current.z)
+	var to_angle := atan2(target.x, target.z)
+	var angle := lerp_angle(from_angle, to_angle, weight)
+	return Vector3(sin(angle), 0.0, cos(angle))
+
+
+func _update_aim_indicator(direction: Vector3) -> void:
+	if aim_indicator == null:
+		return
+	var show_arrow: bool = combat_enabled and direction != Vector3.ZERO and GameInput.is_stick_aim()
+	aim_indicator.visible = show_arrow
+	if show_arrow:
+		aim_indicator.position = direction * AIM_INDICATOR_DISTANCE + Vector3(0.0, 0.08, 0.0)
+		aim_indicator.basis = Basis.looking_at(direction, Vector3.UP)
 
 
 func _update_follow_up(delta: float) -> void:
@@ -309,7 +559,7 @@ func _perform_attack(direction: Vector3) -> void:
 					if weapon.whirlwind_sound != &"":
 						sound = weapon.whirlwind_sound
 			melee_requested.emit(origin, direction, payload, _roll_critical(payload))
-			_animate_blade(payload.is_whirlwind)
+			_animate_swing(payload)
 		_:
 			_fire_volley(origin, direction, payload)
 			# Double Blast: roll only for a primary trigger, only when no
@@ -347,20 +597,28 @@ func _roll_critical(payload: AttackPayload) -> bool:
 	return payload.crit_chance > 0.0 and combat_rng.randf() < payload.crit_chance
 
 
-func _animate_blade(whirlwind: bool) -> void:
-	# A quick blade rotation complements the arena's visible sector. The
-	# Whirlwind swing spins the blade once around instead.
+func _animate_swing(payload: AttackPayload) -> void:
+	# The weapon sweeps across the payload's REAL arc, centred on the aim:
+	# from +arc/2 to -arc/2 around the pivot (the hands), so the blade's path
+	# and the arena's ground sector cover the same angles as the single hit
+	# test. The Whirlwind swing spins the weapon once around (360 degrees).
+	# Visual only: damage was already resolved by the arena for this swing.
 	if weapon_tween != null and weapon_tween.is_valid():
 		weapon_tween.kill()
 	weapon_tween = create_tween()
-	if whirlwind:
+	var duration := clampf(weapon.swing_seconds, 0.05, 0.4)
+	if payload.is_whirlwind:
 		weapon_mesh.rotation.y = 0.0
-		weapon_tween.tween_property(weapon_mesh, "rotation:y", TAU, 0.2)
+		weapon_tween.tween_property(weapon_mesh, "rotation:y", TAU, duration + 0.08)
 		weapon_tween.tween_callback(func() -> void: weapon_mesh.rotation.y = 0.0)
 		return
-	weapon_mesh.rotation.y = -PI / 3.0
-	weapon_tween.tween_property(weapon_mesh, "rotation:y", PI / 3.0, 0.12)
-	weapon_tween.tween_property(weapon_mesh, "rotation:y", 0.0, 0.05)
+	# weapon_mesh is the swing origin AT the pivot (see _build_weapon_model),
+	# so rotating it sweeps the whole model around the hands.
+	var half_arc := deg_to_rad(clampf(payload.arc_degrees, 10.0, 300.0) * 0.5)
+	weapon_mesh.rotation.y = half_arc
+	weapon_tween.tween_property(weapon_mesh, "rotation:y", -half_arc, duration) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	weapon_tween.tween_property(weapon_mesh, "rotation:y", 0.0, duration * 0.4)
 
 
 func _projectile_angle(index: int, count: int, spread: float) -> float:
@@ -561,7 +819,8 @@ func _update_sprite_animation(move_dir: Vector3, aim_dir: Vector3) -> void:
 	if body_sprite == null:
 		return
 
-	var facing_vec := aim_dir if (combat_enabled and not debug_pointer_blocked and not debug_typing and Input.is_action_pressed("shoot") and aim_dir != Vector3.ZERO) else move_dir
+	var facing_vec := aim_dir if (combat_enabled and not _pointer_blocked() and not debug_typing \
+		and GameInput.gameplay_pressed(&"shoot") and aim_dir != Vector3.ZERO) else move_dir
 	if facing_vec.length_squared() > 0.001:
 		if absf(facing_vec.x) > absf(facing_vec.z):
 			_last_facing = "right" if facing_vec.x > 0.0 else "left"
@@ -660,7 +919,7 @@ func apply_upgrade(id: StringName) -> bool:
 func _get_aim_direction(mouse_position: Vector2) -> Vector3:
 	# Project a camera ray onto the horizontal plane through capsule centers.
 	# This compensates for the tilted orthographic view while keeping every
-	# shot horizontal. The same direction drives a saber's angular hit test.
+	# shot horizontal. The same direction drives the scythe's angular hit test.
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return Vector3.ZERO

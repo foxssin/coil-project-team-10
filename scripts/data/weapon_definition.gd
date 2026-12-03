@@ -45,7 +45,10 @@ enum AttackStyle { PROJECTILE, MELEE_ARC }
 # total angle, so upgrades make the pattern denser instead (shotgun).
 enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 
-# Name shown in the HUD and on the character card ("Pistol", "Saber" ...).
+# Name shown in the HUD and on the character card ("Pistol", "Scythe" ...).
+# An English SOURCE message, translated at display (Package 11).
+# The Desert Reaper's file keeps its historical path data/weapons/saber.tres
+# so existing references stay valid; its content is the Scythe since Package 11.
 @export var display_name: String = "Weapon"
 @export var attack_style: AttackStyle = AttackStyle.PROJECTILE
 
@@ -125,9 +128,19 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 @export var max_knockback: float = 12.0
 
 @export_group("Presentation")
-# Placeholder weapon box built by Player. Z is the barrel/blade length.
+# Which code-built model Player shows (Package 11). BOX is the original
+# placeholder block (model_size/model_color). SCYTHE builds a shaft with a
+# curved blade (the Desert Reaper); its swing sweeps the REAL hit arc (see
+# Player._animate_swing) while the ground sector shows the exact reach.
+enum ModelKind { BOX, SCYTHE }
+@export var model_kind: ModelKind = ModelKind.BOX
+# Placeholder weapon box built by Player. Z is the barrel/blade length. For
+# SCYTHE, Z is the shaft length and model_color the shaft (wood) colour.
 @export var model_size: Vector3 = Vector3(0.18, 0.18, 0.7)
 @export var model_color: Color = Color(0.18, 0.18, 0.2)
+# Seconds of one melee swing animation (visual only; the hit is resolved
+# once at the start of the swing, see arena.gd _perform_melee).
+@export_range(0.05, 0.4) var swing_seconds: float = 0.12
 # Sound IDs from scripts/audio/sound_bank.gd. attack_sound plays exactly once
 # per attack trigger, never once per projectile. Leave empty for silence.
 @export var attack_sound: StringName = &""

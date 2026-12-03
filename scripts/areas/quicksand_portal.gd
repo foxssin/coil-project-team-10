@@ -1,7 +1,7 @@
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# The ONE portal node of the run (package 5): purely VISUAL plus the ring
+# The ONE portal node of the run: purely VISUAL plus the ring
 # test. AreaController creates it once, re-styles and moves it when the
 # current area changes, and frees it with the arena. Because only the
 # CURRENT area's portal is ever shown, a single node is enough and portals

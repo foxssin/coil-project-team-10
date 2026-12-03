@@ -1,7 +1,7 @@
 extends "res://scripts/areas/area_visual.gd"
 
 # ---------------------------------------------------------------------------
-# THE SUNKEN CISTERN: the first underground area (package 5), visual scene
+# THE SUNKEN CISTERN: the first underground area, visual scene
 # scenes/areas/cistern_area.tscn. Everything is code-built placeholder art
 # (boxes, cylinders, planes, one small generated stone texture); no external
 # assets, and the user's desert texture/portraits stay untouched.

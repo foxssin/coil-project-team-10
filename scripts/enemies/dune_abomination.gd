@@ -197,20 +197,21 @@ func get_hit_radius_bonus() -> float:
 
 
 func get_phase_text() -> String:
-	# Short HUD hint under the boss bar.
+	# Short HUD hint under the boss bar. Package 11: English SOURCE messages
+	# (marked); the HUD translates them when it draws each frame.
 	match state:
 		BossState.EMERGE:
-			return "EMERGING"
+			return LocText.mark("EMERGING")
 		BossState.WINDUP:
 			if active_pattern != null and active_pattern.kind == BossAttackPattern.Kind.CHARGE:
-				return "CHARGE INCOMING - leave the lane"
-			return "SLAM INCOMING - leave the marked circles"
+				return LocText.mark("CHARGE INCOMING - leave the lane")
+			return LocText.mark("SLAM INCOMING - leave the marked circles")
 		BossState.ATTACK:
-			return "ATTACKING"
+			return LocText.mark("ATTACKING")
 		BossState.RECOVERY:
-			return "STAGGERED - strike now"
+			return LocText.mark("STAGGERED - strike now")
 		BossState.BURROW, BossState.HIDDEN:
-			return "BURROWING"
+			return LocText.mark("BURROWING")
 	return ""
 
 

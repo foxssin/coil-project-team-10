@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="BossDefinition" format=3]
+[gd_resource type="Resource" script_class="BossDefinition" format=3 uid="uid://cjd54hnc1a6hu"]
 
-[ext_resource type="Script" path="res://scripts/data/boss_definition.gd" id="1_boss"]
-[ext_resource type="Script" path="res://scripts/data/boss_attack_pattern.gd" id="2_pattern"]
+[ext_resource type="Script" uid="uid://1w0ikfhh1lkf" path="res://scripts/data/boss_definition.gd" id="1_boss"]
+[ext_resource type="Script" uid="uid://kc7f85uj3d7n" path="res://scripts/data/boss_attack_pattern.gd" id="2_pattern"]
 [ext_resource type="Resource" path="res://data/enemies/thirsting_saint.tres" id="3_enemy"]
 [ext_resource type="Resource" path="res://data/hazards/saint_pool.tres" id="4_pool"]
 
@@ -9,14 +9,10 @@
 script = ExtResource("2_pattern")
 id = &"saint_lunge"
 display_name = "Mirror Lunge"
-kind = 0
-weight = 1.0
 min_range = 5.0
-max_range = 13.0
 telegraph_seconds = 0.9
 recovery_seconds = 1.3
 cooldown_seconds = 2.3
-charge_speed = 11.0
 charge_distance = 11.0
 reflection_seconds = 0.6
 reflection_sound = &"saint_reflection"
@@ -28,11 +24,9 @@ script = ExtResource("2_pattern")
 id = &"saint_pools"
 display_name = "Weeping Pools"
 kind = 2
-weight = 1.0
 min_range = 0.0
 max_range = 16.0
 telegraph_seconds = 1.2
-recovery_seconds = 1.2
 cooldown_seconds = 2.6
 pulse_hazard = ExtResource("4_pool")
 pulse_count = 3
@@ -41,7 +35,6 @@ attack_seconds = 0.9
 reflection_seconds = 0.7
 reflection_sound = &"saint_reflection"
 telegraph_sound = &"saint_pools_tell"
-attack_sound = &""
 
 [resource]
 script = ExtResource("1_boss")
@@ -51,19 +44,11 @@ enemy = ExtResource("3_enemy")
 patterns = Array[ExtResource("2_pattern")]([SubResource("Pattern_lunge"), SubResource("Pattern_pools")])
 approach_speed = 2.6
 catch_up_speed = 4.8
-catch_up_distance = 15.0
 turn_rate_degrees = 120.0
-relocate_distance = 26.0
-relocate_seconds = 3.0
 emerge_seconds = 1.5
-burrow_seconds = 0.8
 first_attack_delay = 1.6
-min_visible_seconds = 0.5
-screen_margin = 60.0
 arrival_warning_seconds = 3.5
 relocate_warning_seconds = 1.8
-arrival_distance = 12.0
-min_emerge_distance = 9.0
 optional_health_scale_cap = 2.5
 music_cue = &"thirsting_saint"
 warning_sound = &"saint_warning"

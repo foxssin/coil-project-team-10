@@ -41,6 +41,31 @@ extends Resource
 @export_multiline var style_text: String = ""
 @export var weapon: WeaponDefinition
 
+# ---------------------------------------------------------------------------
+# PRESENTATION (Package 11; generalizes the merge-preflight sprite selector)
+# The shared scenes/player.tscn contains ONE AnimatedSprite3D with the
+# Gunslinger sheet. Each character decides here whether it uses sprite art:
+#   uses_scene_sprite      true: show the scene's AnimatedSprite3D (the
+#                          Gunslinger's artwork) instead of the coloured
+#                          fallback capsule
+#   sprite_frames          optional OWN SpriteFrames for a future character;
+#                          when set it replaces the scene's frames for this
+#                          character only (needs walk_up/down/left/right)
+#   hide_weapon_with_sprite  hide the code-built weapon while sprite art is
+#                          active (the art already draws the weapon)
+# Characters without art (Desert Reaper, Scattergunner) keep their coloured
+# body AND their visible weapon model. Text fields above are English SOURCE
+# messages translated at display (see README "Localization").
+# ---------------------------------------------------------------------------
+@export_group("Presentation")
+@export var uses_scene_sprite: bool = false
+@export var sprite_frames: SpriteFrames
+@export var hide_weapon_with_sprite: bool = true
+
+
+func uses_sprite_art() -> bool:
+	return uses_scene_sprite or sprite_frames != null
+
 
 func get_card_title() -> String:
 	if card_title != "":

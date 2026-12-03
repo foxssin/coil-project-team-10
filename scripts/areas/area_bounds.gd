@@ -2,7 +2,7 @@ class_name AreaBounds
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# AreaBounds: small, pure geometry helpers for BOUNDED areas (package 5).
+# AreaBounds: small, pure geometry helpers for BOUNDED areas.
 #
 # CONVENTION
 # A bounded area is a Rect2 on the world X/Z plane: rect.position.x is the

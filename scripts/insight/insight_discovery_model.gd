@@ -77,29 +77,35 @@ func can_claim(state: RunState, area: StringName, player_point: Vector3) -> bool
 func options(state: RunState, area: StringName, player_point: Vector3, permission: String = "") -> Array:
 	# `permission` is only consulted for a summon (see SUMMON): a non-empty
 	# reason disables Accept and is shown on the card. Leave stays enabled.
+	# Package 11: texts are LocText descriptors / source messages, rendered
+	# by the menu in the current language. `permission` is itself a complete
+	# source sentence (Arena/BossDirector), shown on its own line after
+	# "Unavailable right now." instead of being glued into a sentence.
 	if pending.is_empty():
 		return []
 	var enabled := can_claim(state, area, player_point)
 	if is_summon():
-		var lines: Array = ["An optional boss fight. A marked warning shows where it rises.",
-			"Victory: +1 level with a normal upgrade choice and a Cure on the ground."]
+		var lines: Array = [LocText.msg("An optional boss fight. A marked warning shows where it rises."),
+			LocText.msg("Victory: +1 level with a normal upgrade choice and a Cure on the ground.")]
 		if not enabled:
-			lines = ["Unavailable: already answered, out of reach, or the discovery ledger is full."]
+			lines = [LocText.msg("Unavailable: already answered, out of reach, or the discovery ledger is full.")]
 		elif not permission.is_empty():
 			enabled = false
-			lines = ["Unavailable right now: %s." % permission]
+			lines = [LocText.msg("Unavailable right now."), LocText.msg(permission)]
 		return [
-			{"kind": ACCEPT, "title": "Summon the Thirsting Saint", "lines": lines, "enabled": enabled},
-			{"kind": LEAVE, "title": "Leave the water still", "lines": ["Nothing happens. You may return later."], "enabled": true},
+			{"kind": ACCEPT, "title": LocText.msg("Summon the Thirsting Saint"), "lines": lines, "enabled": enabled},
+			{"kind": LEAVE, "title": LocText.msg("Leave the water still"),
+				"lines": [LocText.msg("Nothing happens. You may return later.")], "enabled": true},
 		]
-	var reward_text := "+1 level with a normal upgrade choice (once per run)"
+	var reward_text := LocText.msg("+1 level with a normal upgrade choice (once per run)")
 	if pending.reward == "xp":
-		reward_text = "+%d XP (once in this area)" % int(pending.xp)
+		reward_text = LocText.msg("+{xp} XP (once in this area)", {"xp": int(pending.xp)})
 	if not enabled:
-		reward_text = "Unavailable: claimed, unreachable, or discovery ledger full."
+		reward_text = LocText.msg("Unavailable: claimed, unreachable, or discovery ledger full.")
 	return [
-		{"kind": ACCEPT, "title": "Accept the memory", "lines": [reward_text], "enabled": enabled},
-		{"kind": LEAVE, "title": "Leave undisturbed", "lines": ["No reward. You may examine it again later."], "enabled": true},
+		{"kind": ACCEPT, "title": LocText.msg("Accept the memory"), "lines": [reward_text], "enabled": enabled},
+		{"kind": LEAVE, "title": LocText.msg("Leave undisturbed"),
+			"lines": [LocText.msg("No reward. You may examine it again later.")], "enabled": true},
 	]
 
 

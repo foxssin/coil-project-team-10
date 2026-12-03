@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_weapon")
-display_name = "Saber"
+display_name = "Scythe"
 attack_style = 1
 base_interval = 0.65
 minimum_interval = 0.35
@@ -16,8 +16,8 @@ max_projectiles = 0
 max_pierce = 0
 max_ricochets = 0
 max_double_blast_chance = 0.0
-melee_reach = 2.8
-max_melee_reach = 4.4
+melee_reach = 3.0
+max_melee_reach = 4.6
 arc_degrees = 120.0
 max_arc_degrees = 200.0
 max_bleed_stacks = 3
@@ -25,7 +25,9 @@ bleed_duration = 2.0
 min_whirlwind_every = 3
 knockback = 6.0
 max_knockback = 12.0
-model_size = Vector3(0.12, 0.06, 1.4)
-model_color = Color(0.85, 0.8, 0.65, 1)
-attack_sound = &"saber_swing"
+model_kind = 1
+model_size = Vector3(0.07, 0.07, 1.8)
+model_color = Color(0.45, 0.31, 0.18, 1)
+swing_seconds = 0.18
+attack_sound = &"scythe_swing"
 whirlwind_sound = &"whirlwind"

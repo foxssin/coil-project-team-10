@@ -286,6 +286,9 @@ func changed_fields(other: WeaponStats) -> PackedStringArray:
 
 func describe_changes(after: WeaponStats) -> PackedStringArray:
 	# "Label: before -> after" for every changed field, in DISPLAY order.
+	# Package 11: labels and units are translated at the moment of display
+	# (the upgrade menu calls this while drawing). Numbers keep the same
+	# precision as before; in English the text is unchanged.
 	var lines := PackedStringArray()
 	for entry in DISPLAY:
 		var field: String = entry[0]
@@ -293,17 +296,29 @@ func describe_changes(after: WeaponStats) -> PackedStringArray:
 		var after_value := after.get_field_value(field)
 		if is_equal_approx(before_value, after_value):
 			continue
-		lines.append("%s: %s -> %s" % [entry[1], format_value(field, String(entry[2]), before_value),
-			format_value(field, String(entry[2]), after_value)])
+		lines.append(LocText.tr_format("{stat}: {before} -> {after}", {
+			"stat": LocText.msg(String(entry[1])),
+			"before": format_value(field, String(entry[2]), before_value),
+			"after": format_value(field, String(entry[2]), after_value)}))
 	return lines
 
 
+static func display_label(field: String) -> String:
+	# The English source label of a DISPLAY field ("" when unknown).
+	for entry in DISPLAY:
+		if String(entry[0]) == field:
+			return String(entry[1])
+	return ""
+
+
 static func format_value(field: String, kind: String, value: float) -> String:
+	# Unit patterns are source messages so languages can reorder or respace
+	# them ("{value} m", "{value}%"); the number itself is preformatted.
 	if is_zero_approx(value) and OFF_WHEN_ZERO.has(field):
-		return "off"
+		return LocText.translate("off")
 	match kind:
 		"s":
-			return "%.2fs" % value
+			return LocText.tr_format("{value}s", {"value": "%.2f" % value})
 		"f1":
 			return "%.1f" % value
 		"f2":
@@ -311,17 +326,17 @@ static func format_value(field: String, kind: String, value: float) -> String:
 		"i":
 			return "%d" % roundi(value)
 		"deg":
-			return "%d deg" % roundi(value)
+			return LocText.tr_format("{value} deg", {"value": roundi(value)})
 		"m":
-			return "%.1f m" % value
+			return LocText.tr_format("{value} m", {"value": "%.1f" % value})
 		"ups":
-			return "%.0f/s" % value
+			return LocText.tr_format("{value}/s", {"value": "%.0f" % value})
 		"pct":
-			return "%d%%" % roundi(value * 100.0)
+			return LocText.tr_format("{value}%", {"value": roundi(value * 100.0)})
 		"pct_hit":
-			return "%d%% of hit" % roundi(value * 100.0)
+			return LocText.tr_format("{value}% of hit", {"value": roundi(value * 100.0)})
 		"x":
-			return "x%.2f" % value
+			return LocText.tr_format("x{value}", {"value": "%.2f" % value})
 		"swing":
-			return "every %d swings" % roundi(value)
+			return LocText.tr_format("every {count} swings", {"count": roundi(value)})
 	return "%.2f" % value

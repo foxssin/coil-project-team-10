@@ -13,6 +13,15 @@ extends Control
 # upgrade ID, never its position; the arena validates that ID again
 # against the stored offer, the rank cap and the prerequisites.
 # With fewer than three eligible upgrades the unused card slots are hidden.
+#
+# PACKAGE 11
+#   - Card text is rendered from the stored IDs and the live UpgradeState in
+#     the CURRENT language; a language change re-renders the same offer
+#     (_render) without touching the arming state or rerolling anything.
+#   - A confirm/attack button still HELD when the modal opens must be
+#     released once before any card can be chosen (same rule as the oasis,
+#     mutation and Insight modals), in addition to the arming delay.
+#   - Disabled cards cannot take focus; Up/Down wrap between enabled cards.
 signal upgrade_chosen(upgrade_id: StringName)
 
 # Input arriving within this many milliseconds of the menu appearing is
@@ -33,7 +42,15 @@ var selection_submitted := false
 var offer_ids: Array[StringName] = []
 # How often present() ran (validation checks that redraws do not reroll).
 var present_count: int = 0
+# Diagnostics: choices refused because the menu was not armed yet.
+var rejected_unarmed: int = 0
 var _armed_after_msec: int = 0
+var _waiting_for_release := false
+# The arguments of the last present(), kept for language re-rendering.
+var _player: Node = null
+var _reached_level: int = 1
+var _choices_waiting: int = 0
+var prompt_bar: PromptBar
 
 
 func _ready() -> void:
@@ -41,12 +58,32 @@ func _ready() -> void:
 	# fires; _choose() translates the slot into the stored upgrade ID.
 	for index in range(choices.size()):
 		choices[index].pressed.connect(_choose.bind(index))
+		choices[index].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# Card text is rendered (already translated) by this script.
+		choices[index].auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	milestone_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	prompt_bar = PromptBar.new()
+	prompt_bar.set_entries([[GameInput.PROMPT_NAVIGATE, LocText.mark("Choose")],
+		[GameInput.PROMPT_CONFIRM, LocText.mark("Confirm")]])
+	choices[choices.size() - 1].add_sibling(prompt_bar)
+	GameLocale.locale_changed.connect(_on_locale_changed)
 	# Hover/arrow-key blips only. present() redraws the cards and calls
 	# grab_focus() programmatically, which GameAudio deliberately ignores,
 	# so re-presenting after a burst of level-ups makes no extra noise.
 	# The unlock jingle and the accepted-choice sound are played by
 	# arena.gd, which owns pausing and validates the choice.
 	GameAudio.connect_ui_sounds(self)
+
+
+func _exit_tree() -> void:
+	if GameLocale.locale_changed.is_connected(_on_locale_changed):
+		GameLocale.locale_changed.disconnect(_on_locale_changed)
+
+
+func _process(_delta: float) -> void:
+	# Always-processing (scene setting): release detection while paused.
+	if _waiting_for_release and not GameInput.is_confirm_or_attack_held():
+		_waiting_for_release = false
 
 
 func present(player: Node, offers: Array[StringName], reached_level: int, choices_waiting: int = 0) -> void:
@@ -58,12 +95,37 @@ func present(player: Node, offers: Array[StringName], reached_level: int, choice
 	selection_submitted = false
 	offer_ids = offers.duplicate()
 	present_count += 1
-	var upgrades: UpgradeState = player.upgrades
-	milestone_label.text = "Level %d reached!\nChoose one upgrade. The run is paused." % reached_level
-	if choices_waiting > 0:
-		milestone_label.text += "\n%d more level-up choice%s waiting." % [choices_waiting, "" if choices_waiting == 1 else "s"]
+	_player = player
+	_reached_level = reached_level
+	_choices_waiting = choices_waiting
+	var first_available := _render()
+	show()
+	# Focus links need visible controls (hidden ones are skipped).
+	MenuFocus.link_vertical(choices)
+	_armed_after_msec = Time.get_ticks_msec() + ARMING_DELAY_MSEC
+	_waiting_for_release = GameInput.is_confirm_or_attack_held()
+	if first_available != null:
+		first_available.grab_focus()
+
+
+func is_armed() -> bool:
+	return Time.get_ticks_msec() >= _armed_after_msec and not _waiting_for_release
+
+
+func _render() -> Button:
+	# Draws the stored offer in the current language. Returns the first
+	# enabled card (focus target) or null.
+	if _player == null or not is_instance_valid(_player):
+		return null
+	var upgrades: UpgradeState = _player.upgrades
+	var lines := PackedStringArray()
+	lines.append(LocText.tr_format("Level {level} reached!", {"level": _reached_level}))
+	lines.append(LocText.translate("Choose one upgrade. The run is paused."))
+	if _choices_waiting > 0:
+		lines.append(LocText.tr_format("Level-up choices still waiting: {count}", {"count": _choices_waiting}))
 	if offer_ids.size() < choices.size():
-		milestone_label.text += "\nOnly %d upgrade(s) left to offer." % offer_ids.size()
+		lines.append(LocText.tr_format("Upgrades left to offer: {count}", {"count": offer_ids.size()}))
+	milestone_label.text = "\n".join(lines)
 	# No focus target exists until the first enabled offer has been found.
 	var first_available: Button = null
 	for index in range(choices.size()):
@@ -77,13 +139,21 @@ func present(player: Node, offers: Array[StringName], reached_level: int, choice
 		button.show()
 		# A card that somehow became ineligible stays visible but disabled,
 		# so the player can see why it cannot be taken.
-		button.disabled = not upgrades.is_eligible(id)
+		button.disabled = selection_submitted or not upgrades.is_eligible(id)
 		button.text = _card_text(upgrades, id)
 		if first_available == null and not button.disabled:
 			first_available = button
-	show()
-	_armed_after_msec = Time.get_ticks_msec() + ARMING_DELAY_MSEC
-	if first_available != null:
+	MenuFocus.sync_disabled(choices)
+	MenuFocus.link_vertical(choices)
+	return first_available
+
+
+func _on_locale_changed(_locale: String) -> void:
+	if not visible:
+		return
+	var had_focus: Control = get_viewport().gui_get_focus_owner()
+	var first_available := _render()
+	if (had_focus == null or not had_focus.is_visible_in_tree()) and first_available != null:
 		first_available.grab_focus()
 
 
@@ -94,9 +164,10 @@ func _card_text(upgrades: UpgradeState, id: StringName) -> String:
 	if definition == null:
 		return String(id)
 	var lines := PackedStringArray()
-	lines.append("%s  %s" % [definition.display_name, upgrades.describe_rank(id)])
+	lines.append(LocText.tr_format("{name}  {rank}", {"name": LocText.msg(definition.display_name),
+		"rank": upgrades.describe_rank(id)}))
 	if definition.description != "":
-		lines.append(definition.description)
+		lines.append(LocText.render(definition.description))
 	var previews := upgrades.preview_lines(id)
 	for index in range(mini(previews.size(), MAX_PREVIEW_LINES)):
 		lines.append(previews[index])
@@ -108,7 +179,8 @@ func _choose(slot: int) -> void:
 	# and may unpause or present the next queued level-up in this call.
 	if selection_submitted or slot < 0 or slot >= offer_ids.size() or choices[slot].disabled:
 		return
-	if Time.get_ticks_msec() < _armed_after_msec:
+	if not is_armed():
+		rejected_unarmed += 1
 		return
 	selection_submitted = true
 	for button in choices:

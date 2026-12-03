@@ -49,7 +49,7 @@ const DEFINITIONS := [
 	preload("res://data/upgrades/stopping_power.tres"),
 	preload("res://data/upgrades/breach_shot.tres"),
 	preload("res://data/upgrades/double_blast.tres"),
-	# Desert Reaper (saber)
+	# Desert Reaper (scythe; data/weapons/saber.tres keeps its old path)
 	preload("res://data/upgrades/swift_cuts.tres"),
 	preload("res://data/upgrades/sharpened_edge.tres"),
 	preload("res://data/upgrades/long_reach.tres"),

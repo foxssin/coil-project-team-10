@@ -44,6 +44,11 @@ func _ready() -> void:
 	_saved = {"mode": RunSession.selected_mode, "character": RunSession.selected_character,
 		"scale": Engine.time_scale, "music": GameAudio.music_volume, "sfx": GameAudio.sfx_volume}
 	GameAudio.debug_persistence_leases += 1
+	# Package 11: the same no-write lease for input and language settings.
+	# Both services snapshot their live settings now and restore them when
+	# the last lease ends (see their begin/end_debug_lease).
+	GameInput.begin_debug_lease()
+	GameLocale.begin_debug_lease()
 	if OS.get_cmdline_user_args().has("--debug-arena"):
 		RunSession.debug_cli_consumed = true
 	_leased = true
@@ -64,6 +69,8 @@ func _exit_tree() -> void:
 	GameAudio.music_volume = _saved.music
 	GameAudio.sfx_volume = _saved.sfx
 	GameAudio.debug_persistence_leases = maxi(0, GameAudio.debug_persistence_leases - 1)
+	GameInput.end_debug_lease()
+	GameLocale.end_debug_lease()
 	GameAudio.stop_music(0.0)
 	GameAudio.stop_gameplay_sfx()
 	GameAudio.set_music_ducked(false)

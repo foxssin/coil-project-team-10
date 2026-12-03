@@ -2,7 +2,7 @@ class_name AreaController
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# AreaController: the ONE owner of areas, area visuals and portals (package 5).
+# AreaController: the ONE owner of areas, area visuals and portals.
 #
 # WHO DOES WHAT
 #   AreaDefinition (data)     what an area is (scene, map, bounds, rules,
@@ -251,7 +251,9 @@ func update_portal_visual(external_reason: StringName) -> void:
 	if not is_instance_valid(portal) or model == null:
 		return
 	var id := get_current_id()
-	portal.set_caption("RETURN - SEALED" if id == &"cistern" and external_reason == &"challenge" else current.portal_label)
+	# Captions are English source messages; the portal's Label3D
+	# translates them automatically (and again on a language change).
+	portal.set_caption(LocText.mark("RETURN - SEALED") if id == &"cistern" and external_reason == &"challenge" else current.portal_label)
 	if not model.has_portal(id):
 		portal.set_phase(PORTAL_SCRIPT.Phase.HIDDEN)
 		return

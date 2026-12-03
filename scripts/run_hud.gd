@@ -113,43 +113,116 @@ var portal_locator: Control
 var travel_fade: ColorRect
 
 
+# ---------------------------------------------------------------------------
+# PACKAGE 11: LANGUAGE AND CONTROLLER PROMPTS
+# Every line is rendered in the CURRENT language with named placeholders
+# (LocText). Most lines are refreshed by the arena every PLAYING frame, so a
+# language change appears on the next frame. The one-shot toast is stored as
+# a descriptor (_toast_message) and re-rendered when the language or the
+# button prompts change, so "Approach and press [E]" becomes "[A]" at once.
+# All script-filled labels opt out of Godot's automatic translation (they
+# already hold translated text).
+# controls_hint: a small device-aware row ("RT Attack  Menu Pause") shown
+# during the first HINT_SECONDS of a run and briefly after the input device
+# changes. It ignores the mouse like the rest of the HUD.
+# ---------------------------------------------------------------------------
+const HINT_SECONDS := 14.0
+const HINT_AFTER_SWITCH_SECONDS := 6.0
+var controls_hint: PromptBar
+var _hint_until := HINT_SECONDS
+var _hints_disabled := false
+var _last_elapsed := 0.0
+var _toast_message: Variant = null
+
+
 func _ready() -> void:
 	_build_event_widgets()
 	_build_blessing_widgets()
 	_build_portal_widgets()
+	for label: Label in [mode_label, time_label, kills_label, difficulty_label, level_label, xp_label,
+			character_label, cure_label, infection_label, ability_label, boss_name_label, boss_phase_label,
+			boss_banner, boss_line, oasis_label, toast_label, blessing_label, portal_label]:
+		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	ability_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ability_label.custom_minimum_size.x = 220.0
+	_build_controls_hint()
+	GameLocale.locale_changed.connect(_on_locale_changed)
+	GameInput.prompts_changed.connect(_on_prompts_changed)
+	GameInput.device_mode_changed.connect(_on_device_mode_changed)
+
+
+func _exit_tree() -> void:
+	if GameLocale.locale_changed.is_connected(_on_locale_changed):
+		GameLocale.locale_changed.disconnect(_on_locale_changed)
+	if GameInput.prompts_changed.is_connected(_on_prompts_changed):
+		GameInput.prompts_changed.disconnect(_on_prompts_changed)
+	if GameInput.device_mode_changed.is_connected(_on_device_mode_changed):
+		GameInput.device_mode_changed.disconnect(_on_device_mode_changed)
+
+
+func _on_locale_changed(_locale: String) -> void:
+	_rerender_toast()
+
+
+func _on_prompts_changed() -> void:
+	_rerender_toast()
+
+
+func _on_device_mode_changed(_mode: int) -> void:
+	# Show the controls hint again briefly after switching devices.
+	_hint_until = maxf(_hint_until, _last_elapsed + HINT_AFTER_SWITCH_SECONDS)
+
+
+func _build_controls_hint() -> void:
+	controls_hint = PromptBar.new()
+	controls_hint.name = "ControlsHint"
+	controls_hint.glyph_height = 22.0
+	controls_hint.font_size = 14
+	controls_hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	controls_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	controls_hint.offset_left = 16.0
+	controls_hint.offset_bottom = -12.0
+	controls_hint.offset_top = -40.0
+	controls_hint.offset_right = 520.0
+	controls_hint.set_entries([[GameInput.PROMPT_MOVE, LocText.mark("Move")], [GameInput.PROMPT_AIM, LocText.mark("Aim")],
+		[&"shoot", LocText.mark("Attack")], [GameInput.PAUSE_ACTION, LocText.mark("Pause")]])
+	add_child(controls_hint)
 
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
 	# The arena owns the run state and sends a snapshot here. The HUD only
 	# formats it: hiding this scene cannot stop time or change the score.
 	# Package 3: Survival now means "survive the time AND slay the boss".
-	mode_label.text = "SURVIVE 5 MIN + SLAY THE BOSS" if survival else "ENDLESS"
+	_last_elapsed = elapsed
+	if controls_hint != null:
+		controls_hint.visible = not _hints_disabled and elapsed < _hint_until
+	mode_label.text = LocText.translate("SURVIVE 5 MIN + SLAY THE BOSS") if survival else LocText.translate("ENDLESS")
 	if survival and elapsed > time_limit:
 		# OVERTIME: the time is up but the boss still lives (the arena only
 		# lets the clock pass the limit in that case).
-		time_label.text = "OVERTIME +" + RunSession.format_time(floori(elapsed - time_limit))
+		time_label.text = LocText.tr_format("OVERTIME +{time}", {"time": RunSession.format_time(floori(elapsed - time_limit))})
 	elif survival:
 		# Round REMAINING time upward: 299.9 left shows 05:00; 0.1 left
 		# shows 00:01. Do not confuse remaining time with elapsed time.
 		# Victory uses the exact elapsed time in arena.gd, not rounded text.
 		var remaining := ceili(maxf(0.0, time_limit - elapsed))
-		time_label.text = "Remaining: " + RunSession.format_time(remaining)
+		time_label.text = LocText.tr_format("Remaining: {time}", {"time": RunSession.format_time(remaining)})
 	else:
 		# Show a full elapsed second only after that second has passed.
-		time_label.text = "Time: " + RunSession.format_time(floori(elapsed))
+		time_label.text = LocText.tr_format("Time: {time}", {"time": RunSession.format_time(floori(elapsed))})
 	# Values come from actual defeated signals and the current difficulty.
 	# Enemies removed because they are far away do not count as kills.
-	kills_label.text = "Zombies defeated: %d" % kills
-	difficulty_label.text = "Difficulty: %d" % difficulty
+	kills_label.text = LocText.tr_format("Zombies defeated: {count}", {"count": kills})
+	difficulty_label.text = LocText.tr_format("Difficulty: {level}", {"level": difficulty})
 
 
 func update_level(level: int, xp: int, xp_required: int) -> void:
 	# Endless character level (package 1). xp counts towards the NEXT level
 	# only, so the bar always shows the progress of the current level. There
 	# is no final level and therefore no "all claimed" state any more.
-	level_label.text = "Level %d" % level
+	level_label.text = LocText.tr_format("Level {level}", {"level": level})
 	var required := maxi(1, xp_required)
-	xp_label.text = "XP: %d / %d" % [xp, required]
+	xp_label.text = LocText.tr_format("XP: {xp} / {required}", {"xp": xp, "required": required})
 	xp_progress.max_value = required
 	xp_progress.value = clampi(xp, 0, required)
 
@@ -163,20 +236,22 @@ func update_condition(infected: bool, remaining: float, total: float, immune_rem
 	# the first infection of a run, then 27, 24 ... down to 5 s). It is shown
 	# as "INFECTED: 21.3s / 27s", so the player sees both the time left and
 	# how harsh this infection is, and the bar always starts full.
-	cure_label.text = "Cures: %d / %d" % [cures, capacity]
+	cure_label.text = LocText.tr_format("Cures: {cures} / {capacity}", {"cures": cures, "capacity": capacity})
 	var immune := immune_remaining > 0.0
 	if infected:
-		var text := "INFECTED: %.1fs / %ds" % [maxf(0.0, remaining), roundi(total)]
+		var params := {"remaining": "%.1f" % maxf(0.0, remaining), "total": roundi(total),
+			"immune": "%.1f" % immune_remaining}
 		if immune:
-			text += "  (immune %.1fs)" % immune_remaining
-		infection_label.text = text
+			infection_label.text = LocText.tr_format("INFECTED: {remaining}s / {total}s  (immune {immune}s)", params)
+		else:
+			infection_label.text = LocText.tr_format("INFECTED: {remaining}s / {total}s", params)
 		# Calm sickly green, then a red/green blink when time is short.
 		var blink := warning > 0 and fmod(clock * (2.0 * float(warning)), 1.0) < 0.5
 		infection_label.add_theme_color_override("font_color", URGENT_COLOR if blink else INFECTED_COLOR)
 		infection_progress.value = clampf(remaining / maxf(total, 0.001), 0.0, 1.0)
 	elif immune:
 		# Healthy but briefly immune: after a hit stopped by a carried cure.
-		infection_label.text = "Immune: %.1fs" % immune_remaining
+		infection_label.text = LocText.tr_format("Immune: {seconds}s", {"seconds": "%.1f" % immune_remaining})
 		infection_label.add_theme_color_override("font_color", IMMUNE_COLOR)
 	infection_label.visible = infected or immune
 	infection_progress.visible = infected
@@ -219,10 +294,16 @@ func update_abilities(text: String, dash_ratio: float) -> void:
 func update_character(character: String, weapon: String, identity: String = "Human", insight_rank: int = 0) -> void:
 	# The label reflects the live Player, not just the remembered menu ID.
 	# Permanent run identity is independent of the temporary infection line.
-	character_label.text = "%s / %s\n%s" % [character, weapon, identity]
+	# Package 11: the three names are SOURCE messages (resource display
+	# names), translated here; the layout pattern itself is translatable.
+	var lines := PackedStringArray()
+	lines.append(LocText.tr_format("{character} / {weapon}", {"character": LocText.msg(character),
+		"weapon": LocText.msg(weapon)}))
+	lines.append(LocText.translate(identity))
 	# Hidden at zero: the dormant foundation adds no normal-run HUD clutter.
 	if insight_rank > 0:
-		character_label.text += "\nDune Sight: %d / %d" % [insight_rank, InsightState.MAX_RANK]
+		lines.append(LocText.tr_format("Dune Sight: {rank} / {max}", {"rank": insight_rank, "max": InsightState.MAX_RANK}))
+	character_label.text = "\n".join(lines)
 
 
 # ---------------------------------------------------------- package 3 --
@@ -230,7 +311,9 @@ func update_character(character: String, weapon: String, identity: String = "Hum
 func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: float) -> void:
 	# state comes from BossDirector.get_hud_state(); see PACKAGE 3 above.
 	var phase := int(state.get("phase", 0))
-	var boss_name := String(state.get("name", "BOSS"))
+	# Package 11: the boss name (a resource display name) and the phase hint
+	# are source messages translated here; all lines use named placeholders.
+	var boss_name := LocText.translate(String(state.get("name", "BOSS")))
 	var stage := int(state.get("stage", 0))
 	# Package 10: an OPTIONAL (summoned) event uses its own banner and side
 	# line, so Survival players never read it as the required finale.
@@ -239,20 +322,22 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 	var bar_visible := phase == BOSS_PHASE_ACTIVE or (phase == BOSS_PHASE_WARNING and bool(state.get("relocation", false)))
 	boss_panel.visible = bar_visible
 	if bar_visible:
-		boss_name_label.text = boss_name if stage <= 1 else "%s  -  STAGE %d" % [boss_name, stage]
+		boss_name_label.text = boss_name if stage <= 1 else LocText.tr_format("{boss}  -  STAGE {stage}",
+			{"boss": boss_name, "stage": stage})
 		boss_health_bar.value = clampf(float(state.get("health_fraction", 0.0)), 0.0, 1.0)
-		var hint := String(state.get("phase_text", ""))
+		var hint := LocText.translate(String(state.get("phase_text", "")))
 		boss_phase_label.text = hint
 		boss_phase_label.visible = hint != ""
 	# Arrival banner with countdown, blinking faster as it runs out.
 	if phase == BOSS_PHASE_WARNING:
 		var remaining := maxf(0.0, float(state.get("warning_remaining", 0.0)))
+		var params := {"boss": boss_name, "seconds": "%.1f" % remaining}
 		if bool(state.get("relocation", false)):
-			boss_banner.text = "%s BURROWS TOWARDS YOU  %.1fs" % [boss_name, remaining]
+			boss_banner.text = LocText.tr_format("{boss} BURROWS TOWARDS YOU  {seconds}s", params)
 		elif optional:
-			boss_banner.text = "%s ANSWERS THE MIRROR  %.1fs\nIt rises at the marked sand" % [boss_name, remaining]
+			boss_banner.text = LocText.tr_format("{boss} ANSWERS THE MIRROR  {seconds}s\nIt rises at the marked sand", params)
 		else:
-			boss_banner.text = "%s AWAKENS  %.1fs\nIt rises at the marked sand" % [boss_name, remaining]
+			boss_banner.text = LocText.tr_format("{boss} AWAKENS  {seconds}s\nIt rises at the marked sand", params)
 		var blink := fmod(remaining * 4.0, 1.0) < 0.5
 		boss_banner.add_theme_color_override("font_color", BOSS_COLOR if blink else TOAST_COLOR)
 		boss_banner.visible = true
@@ -264,25 +349,26 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 	var next_in := float(state.get("next_in", -1.0))
 	if optional and phase != 0:
 		# The regular schedule simply waits behind an optional fight.
-		line = "OPTIONAL FIGHT - scheduled bosses wait for it"
+		line = LocText.translate("OPTIONAL FIGHT - scheduled bosses wait for it")
 	elif survival:
 		if phase != 0 and elapsed >= time_limit:
-			line = "OVERTIME: DEFEAT THE BOSS TO WIN"
+			line = LocText.translate("OVERTIME: DEFEAT THE BOSS TO WIN")
 			urgent = true
 		elif phase != 0:
-			line = "Defeat the boss AND survive to win"
+			line = LocText.translate("Defeat the boss AND survive to win")
 		elif bool(state.get("defeated", false)):
-			line = "Boss slain - hold out until the end!"
+			line = LocText.translate("Boss slain - hold out until the end!")
 		elif next_in >= 0.0:
-			line = "Boss arrives in " + RunSession.format_time(ceili(next_in))
+			line = LocText.tr_format("Boss arrives in {time}", {"time": RunSession.format_time(ceili(next_in))})
 	else:
 		if phase == BOSS_PHASE_ACTIVE:
-			line = "BOSS FIGHT" if stage <= 1 else "BOSS FIGHT - stage %d" % stage
+			line = LocText.translate("BOSS FIGHT") if stage <= 1 \
+				else LocText.tr_format("BOSS FIGHT - stage {stage}", {"stage": stage})
 		elif phase == BOSS_PHASE_WARNING:
-			line = "A boss is coming!"
+			line = LocText.translate("A boss is coming!")
 			urgent = true
 		elif next_in >= 0.0:
-			line = "Next boss in " + RunSession.format_time(ceili(next_in))
+			line = LocText.tr_format("Next boss in {time}", {"time": RunSession.format_time(ceili(next_in))})
 	boss_line.text = line
 	boss_line.visible = line != ""
 	boss_line.add_theme_color_override("font_color", URGENT_COLOR if urgent else SCHEDULE_COLOR)
@@ -299,12 +385,14 @@ func update_oasis(active: bool, distance: float, ratio: float, inside: bool, can
 	# reports can_benefit = true for every live run (a full pouch no longer
 	# blocks drinking); the "pouch full" line stays for package 3 callers.
 	if inside and can_benefit:
-		oasis_label.text = "Drinking from the oasis... %d%%" % roundi(clampf(ratio, 0.0, 1.0) * 100.0)
+		oasis_label.text = LocText.tr_format("Drinking from the oasis... {percent}%",
+			{"percent": roundi(clampf(ratio, 0.0, 1.0) * 100.0)})
 		oasis_progress.value = clampf(ratio, 0.0, 1.0)
 	elif inside:
-		oasis_label.text = "Oasis: cure pouch full (%d/%d)" % [cures, capacity]
+		oasis_label.text = LocText.tr_format("Oasis: cure pouch full ({cures}/{capacity})", {"cures": cures, "capacity": capacity})
 	else:
-		oasis_label.text = "OASIS %dm - stand in its ring for a gift (dries in %ds)" % [roundi(maxf(0.0, distance)), ceili(maxf(0.0, lifetime_left))]
+		oasis_label.text = LocText.tr_format("OASIS {distance}m - stand in its ring for a gift (dries in {seconds}s)",
+			{"distance": roundi(maxf(0.0, distance)), "seconds": ceili(maxf(0.0, lifetime_left))})
 
 
 func update_blessing(text: String, ratio: float) -> void:
@@ -344,7 +432,10 @@ func update_portal_locator(active: bool, screen_position: Vector2, distance: flo
 	elif label == "RETURN":
 		active = active and distance <= 25.0
 	if active:
-		var text := "%s %dm" % [label, roundi(maxf(0.0, distance))]
+		# `label` stays the stable English source ("QUICKSAND"/"RETURN") for
+		# the distance rules above; only the displayed tag is translated.
+		var text := LocText.tr_format("{label} {distance}m", {"label": LocText.msg(label),
+			"distance": roundi(maxf(0.0, distance))})
 		if portal_locator.label_text != text:
 			portal_locator.label_text = text
 	portal_locator.set_target(active, screen_position)
@@ -368,18 +459,22 @@ func update_boss_locator(active: bool, screen_position: Vector2) -> void:
 
 func update_oasis_locator(active: bool, screen_position: Vector2, distance: float) -> void:
 	if active:
-		var text := "OASIS %dm" % roundi(maxf(0.0, distance))
+		var text := LocText.tr_format("OASIS {distance}m", {"distance": roundi(maxf(0.0, distance))})
 		if oasis_locator.label_text != text:
 			oasis_locator.label_text = text
 	oasis_locator.set_target(active, screen_position)
 
 
-func show_toast(text: String) -> void:
+func show_toast(message: Variant) -> void:
 	# Short centre message. The tween is node-bound (pauses with the run and
 	# dies with the arena); hide_event_widgets() clears it under a result.
+	# Package 11: `message` is a LocText descriptor or an English source
+	# message. It is kept so a language/prompt change re-renders the visible
+	# toast (_rerender_toast) without restarting its timer.
 	if toast_tween != null and toast_tween.is_valid():
 		toast_tween.kill()
-	toast_label.text = text
+	_toast_message = message
+	toast_label.text = LocText.render(message)
 	toast_label.modulate.a = 1.0
 	toast_label.visible = true
 	toast_tween = create_tween()
@@ -388,9 +483,23 @@ func show_toast(text: String) -> void:
 	toast_tween.tween_callback(toast_label.hide)
 
 
+func _rerender_toast() -> void:
+	if toast_label != null and toast_label.visible and _toast_message != null:
+		toast_label.text = LocText.render(_toast_message)
+
+
+func get_toast_text() -> String:
+	# Rendered toast (validation helper).
+	return toast_label.text if toast_label != null else ""
+
+
 func hide_event_widgets() -> void:
 	if boss_panel == null:
 		return
+	# Package 11: a result is terminal for this HUD; never show the hint again.
+	_hints_disabled = true
+	if controls_hint != null:
+		controls_hint.visible = false
 	boss_panel.visible = false
 	boss_banner.visible = false
 	boss_line.visible = false
@@ -475,8 +584,8 @@ func _build_event_widgets() -> void:
 	toast_label.add_theme_color_override("font_color", TOAST_COLOR)
 	add_child(toast_label)
 	# Extra edge arrows (same script as the cure arrow).
-	boss_locator = _make_locator(BOSS_COLOR, "BOSS")
-	oasis_locator = _make_locator(OASIS_COLOR, "OASIS")
+	boss_locator = _make_locator(BOSS_COLOR, LocText.mark("BOSS"))
+	oasis_locator = _make_locator(OASIS_COLOR, LocText.mark("OASIS"))
 
 
 func _build_blessing_widgets() -> void:
@@ -503,7 +612,7 @@ func _build_portal_widgets() -> void:
 	portal_progress = _make_bar(PORTAL_COLOR, 8.0)
 	box.add_child(portal_progress)
 	box.move_child(portal_progress, portal_label.get_index() + 1)
-	portal_locator = _make_locator(PORTAL_COLOR, "QUICKSAND")
+	portal_locator = _make_locator(PORTAL_COLOR, LocText.mark("QUICKSAND"))
 	# The fade overlay sits above every HUD widget (added last).
 	travel_fade = ColorRect.new()
 	travel_fade.name = "TravelFade"

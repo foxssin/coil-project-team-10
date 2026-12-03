@@ -1,7 +1,7 @@
 extends Node3D
 
 # ---------------------------------------------------------------------------
-# Base script of every AREA VISUAL SCENE (package 5).
+# Base script of every AREA VISUAL SCENE.
 #
 # An area visual scene owns everything that LOOKS like the area and that the
 # walkable world needs: ground and wall collision (world layer 1), lights,

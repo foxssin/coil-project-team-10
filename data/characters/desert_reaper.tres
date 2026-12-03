@@ -7,8 +7,8 @@
 script = ExtResource("1_character")
 id = &"desert_reaper"
 display_name = "Desert Reaper"
-card_title = "Desert Reaper\nSabre (Hard)"
+card_title = "Desert Reaper\nScythe (Hard)"
 menu_order = 2
 body_color = Color(0.12, 0.6, 0.42, 1)
-style_text = "Strength: Hits groups and pushes back\nWeakness: Close combat only"
+style_text = "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
 weapon = ExtResource("2_weapon")

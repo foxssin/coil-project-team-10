@@ -2,7 +2,7 @@ class_name AreaTravelModel
 extends RefCounted
 
 # ---------------------------------------------------------------------------
-# AreaTravelModel: the pure MODEL behind quicksand travel (package 5).
+# AreaTravelModel: the pure MODEL behind quicksand travel.
 #
 # WHY A SEPARATE MODEL
 # Like RunState, SpawnBudget, BossSchedule and OasisModel it holds no nodes,

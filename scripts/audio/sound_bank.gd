@@ -155,6 +155,18 @@ const SFX := {
 			{"wave": "triangle", "f0": 260.0, "f1": 140.0, "len": 0.12, "vol": 0.2, "attack": 0.01},
 		],
 	},
+	&"scythe_swing": {
+		# (Desert Reaper's scythe): a slower, lower sweep than the
+		# old saber whoosh, plus a short metallic ring from the long blade.
+		# Same melee voice group and limits, so Whirlwind still replaces it.
+		"volume_db": -9.0, "pitch_jitter": 0.06, "group": &"melee", "max_voices": 2,
+		"min_interval": 0.0, "steal": true, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "noise", "f0": 22050.0, "lp0": 350.0, "lp1": 3000.0, "len": 0.24, "vol": 0.9, "attack": 0.06, "release": 0.12},
+			{"wave": "triangle", "f0": 190.0, "f1": 95.0, "len": 0.2, "vol": 0.22, "attack": 0.02},
+			{"wave": "pulse", "duty": 0.125, "note": 91, "at": 0.08, "len": 0.16, "vol": 0.12, "decay": 14.0, "release": 0.06},
+		],
+	},
 	&"shotgun_blast": {
 		# ONE blast per trigger: player.gd plays it outside the pellet loop.
 		"volume_db": -9.0, "pitch_jitter": 0.04, "group": &"shotgun", "max_voices": 2,
@@ -267,7 +279,7 @@ const SFX := {
 		],
 	},
 
-	# ---------------- Upgrade abilities (package 0) -----------------------
+	# ---------------- Upgrade abilities -----------------------
 	# All are "gameplay" sounds (cut on Restart/Title) and throttled per
 	# group, so procs that can fire many times per second (crits, ricochets,
 	# bleed ticks) collapse into an occasional cue instead of a buzz.

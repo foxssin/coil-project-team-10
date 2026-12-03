@@ -106,22 +106,23 @@ func _ready() -> void:
 # --------------------------------------------------------------- queries --
 
 func get_phase_text() -> String:
-	# Short HUD hint under the boss bar (see THE TELL SUB-STATE).
+	# Short HUD hint under the boss bar (see THE TELL SUB-STATE). Package 11:
+	# marked English SOURCE messages, translated by the HUD when drawn.
 	match state:
 		BossState.EMERGE:
-			return "RISING FROM THE MIRROR"
+			return LocText.mark("RISING FROM THE MIRROR")
 		BossState.WINDUP:
 			if tell == Tell.REFLECTION:
-				return "REFLECTION - see where it will strike"
+				return LocText.mark("REFLECTION - see where it will strike")
 			if active_pattern != null and active_pattern.kind == BossAttackPattern.Kind.CHARGE:
-				return "LUNGE INCOMING - leave the lane"
-			return "POOLS FORMING - step back out of the circles"
+				return LocText.mark("LUNGE INCOMING - leave the lane")
+			return LocText.mark("POOLS FORMING - step back out of the circles")
 		BossState.ATTACK:
-			return "STRIKING"
+			return LocText.mark("STRIKING")
 		BossState.RECOVERY:
-			return "PARCHED - strike now"
+			return LocText.mark("PARCHED - strike now")
 		BossState.BURROW, BossState.HIDDEN:
-			return "SINKING INTO THE SAND"
+			return LocText.mark("SINKING INTO THE SAND")
 	return ""
 
 

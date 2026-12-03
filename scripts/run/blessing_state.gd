@@ -124,9 +124,11 @@ static func blessed_interval(interval: float, rate_multiplier: float, floor_valu
 
 func describe_active() -> String:
 	# HUD line: "Swift Sands: +10% walk speed (23s)". Empty when inactive.
+	# Package 11: rendered in the current language each time the HUD asks.
 	if not is_active():
 		return ""
-	return "%s: %s (%ds)" % [active.display_name, active.describe_short(), ceili(remaining)]
+	return LocText.tr_format("{blessing}: {effect} ({seconds}s)", {"blessing": LocText.msg(active.display_name),
+		"effect": active.describe_short(), "seconds": ceili(remaining)})
 
 
 # ----------------------------------------------------------------- snapshot --

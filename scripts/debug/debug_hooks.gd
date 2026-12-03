@@ -332,4 +332,7 @@ func snapshot() -> Dictionary:
 		"suppressed_contacts": suppressed_contacts, "guarded_expiries": guarded_expiries,
 		"commands": commands, "rejections": rejections,
 		"challenge": a.get("cistern_challenge").call("snapshot") if a.get("cistern_challenge") != null else {},
+		# Package 11: input device state and language (read-only).
+		"input": GameInput.snapshot(), "locale": GameLocale.current_locale,
+		"controller_pauses": a.get("controller_pauses"),
 	}

@@ -1,10 +1,15 @@
 extends "res://scripts/oasis_reward_menu.gd"
 
 # Reuse the proven paused-card input contract (release held fire/accept,
-# arming delay, one submission, keyboard focus and UI sounds). Only the
-# layout differs: four choices instead of three, with no Escape shortcut.
-# Arena validates the stable ID and owns every gameplay effect.
+# arming delay, one submission, keyboard/controller focus and UI sounds).
+# Only the layout differs: four choices instead of three, with no Escape
+# shortcut. Arena validates the stable ID and owns every gameplay effect.
+# Package 11: heading/info are source messages rendered by the base class,
+# and the option texts from MutationState are rendered in the current
+# language (a language change re-renders the same four choices).
 func _build() -> void:
+	heading_source = LocText.mark("ADAPT OR REMAIN HUMAN")
+	info_source = LocText.mark("You survived the infection. Choose once for this run.\nCures heal infection, but do not remove a mutation.")
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.72)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -24,14 +29,16 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 6)
 	margin.add_child(column)
 	heading = Label.new()
-	heading.text = "ADAPT OR REMAIN HUMAN"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.custom_minimum_size.x = 560
 	heading.add_theme_font_size_override("font_size", 24)
 	heading.add_theme_color_override("font_color", INFO_COLOR)
 	column.add_child(heading)
 	info_label = Label.new()
-	info_label.text = "You survived the infection. Choose once for this run.\nCures heal infection, but do not remove a mutation."
 	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_label.custom_minimum_size.x = 560
 	info_label.add_theme_font_size_override("font_size", 15)
 	column.add_child(info_label)
 	# 560 px plus margins fits the 640 px minimum window; four short cards

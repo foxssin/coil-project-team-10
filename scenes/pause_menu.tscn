@@ -1,5 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 [ext_resource type="Script" path="res://scripts/pause_menu.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/audio_options.tscn" id="2_options"]
 [sub_resource type="StyleBoxFlat" id="Panel"]
 bg_color = Color(0.09, 0.055, 0.04, 1)
 border_width_left = 2
@@ -40,7 +41,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(430, 0)
+custom_minimum_size = Vector2(460, 0)
 layout_mode = 2
 theme_override_styles/panel = SubResource("Panel")
 [node name="Margin" type="MarginContainer" parent="Center/Panel"]
@@ -51,18 +52,34 @@ theme_override_constants/margin_top = 24
 theme_override_constants/margin_bottom = 24
 [node name="Items" type="VBoxContainer" parent="Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 [node name="Heading" type="Label" parent="Center/Panel/Margin/Items"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.83, 0.49, 1)
 theme_override_font_sizes/font_size = 36
 text = "PAUSED"
 horizontal_alignment = 1
+[node name="Notice" type="Label" parent="Center/Panel/Margin/Items"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+auto_translate_mode = 2
+theme_override_colors/font_color = Color(1, 0.62, 0.42, 1)
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+autowrap_mode = 3
 [node name="ContinueButton" type="Button" parent="Center/Panel/Margin/Items"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 52)
 text = "Continue"
+
+[node name="OptionsButton" type="Button" parent="Center/Panel/Margin/Items"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 52)
+text = "Options"
 
 [node name="RestartButton" type="Button" parent="Center/Panel/Margin/Items"]
 unique_name_in_owner = true
@@ -82,3 +99,6 @@ theme_override_font_sizes/font_size = 16
 text = "Esc to continue"
 horizontal_alignment = 1
 
+[node name="AudioOptions" parent="." instance=ExtResource("2_options")]
+visible = false
+layout_mode = 1

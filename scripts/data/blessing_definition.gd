@@ -67,12 +67,24 @@ func get_multiplier() -> float:
 
 
 func describe_effect() -> String:
-	# "+10% walk speed for 30s" (numbers come from the data).
-	var what := "walk speed" if kind == KIND_MOVE_SPEED else "attack rate"
-	return "+%d%% %s for %ds" % [roundi(bonus * 100.0), what, roundi(duration_seconds)]
+	# "+10% walk speed for 30s" (numbers come from the data), rendered in the
+	# current language. Stored offers use describe_effect_msg() instead.
+	return LocText.render(describe_effect_msg())
+
+
+func describe_effect_msg() -> Dictionary:
+	# Package 11: one complete sentence per kind (no "+%d%% %s" glue), so a
+	# translator can reorder the number, the stat and the duration.
+	var percent := roundi(bonus * 100.0)
+	var seconds := roundi(duration_seconds)
+	if kind == KIND_MOVE_SPEED:
+		return LocText.msg("+{percent}% walk speed for {seconds}s", {"percent": percent, "seconds": seconds})
+	return LocText.msg("+{percent}% attack rate for {seconds}s", {"percent": percent, "seconds": seconds})
 
 
 func describe_short() -> String:
-	# "+10% walk speed" (HUD line, without the duration).
-	var what := "walk speed" if kind == KIND_MOVE_SPEED else "attack rate"
-	return "+%d%% %s" % [roundi(bonus * 100.0), what]
+	# "+10% walk speed" (HUD line, without the duration), current language.
+	var percent := roundi(bonus * 100.0)
+	if kind == KIND_MOVE_SPEED:
+		return LocText.tr_format("+{percent}% walk speed", {"percent": percent})
+	return LocText.tr_format("+{percent}% attack rate", {"percent": percent})

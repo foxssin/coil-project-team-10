@@ -27,7 +27,8 @@ extends RunEncounter
 # as challenge kills. Global run time and boss slots keep their normal values.
 #
 # Reward is committed ONCE before opening UI: XP to exactly the next level
-# (the real three-card modal) plus one guaranteed, source-tagged ground Cure.
+# (the real three-card modal), one guaranteed ground Cure and a second
+# carried-Cure slot for this run only.
 # Hard pickup cap/replacement rules are retained and a full carried slot leaves
 # the pickup available on the ground. Re-entering never grants it again.
 #
@@ -51,9 +52,9 @@ const REWARD_DROP_RADIUS := 2.0
 # Meta-progression milestone (ProgressMetrics.MILESTONE_CISTERN_TRIAL).
 const MILESTONE_ID := &"cistern_trial_cleared"
 const WAVES := [
-	[{"id": "walker", "count": 10}, {"id": "runner", "count": 4}],
-	[{"id": "runner", "count": 6}, {"id": "jackal", "count": 3}, {"id": "tank", "count": 2}],
-	[{"id": "runner", "count": 4}, {"id": "jackal", "count": 2}, {"id": "bloated", "count": 2}, {"id": "tank", "count": 1, "elite": true}],
+	[{"id": "walker", "count": 8}, {"id": "scarab", "count": 2}, {"id": "runner", "count": 4}],
+	[{"id": "scarab", "count": 2}, {"id": "runner", "count": 4}, {"id": "jackal", "count": 3}, {"id": "tank", "count": 2}],
+	[{"id": "scarab", "count": 2}, {"id": "runner", "count": 2}, {"id": "jackal", "count": 2}, {"id": "bloated", "count": 2}, {"id": "tank", "count": 1, "elite": true}],
 ]
 
 var phase: Phase = Phase.IDLE
@@ -276,12 +277,15 @@ func _complete() -> void:
 	# This happens once only; later ordinary trips retain their reuse timer.
 	context.areas.model.cooldown_remaining = 0.0
 	context.refresh_portal.call()
+	# Unlock BEFORE dropping the reward so a previously full 1/1 pouch
+	# can collect into the new slot. Travel keeps the same RunState alive.
+	context.run_state.unlock_cistern_cure_slot()
 	reward_xp = context.run_state.grant_bonus_level()
 	var point := context.areas.find_safe_point_near(context.player.global_position, REWARD_DROP_RADIUS)
 	var pickup := context.cures.spawn_cure(point, false, true, CureEconomyModel.SOURCE_CHALLENGE)
 	if pickup != null:
 		reward_pickup = weakref(pickup)
-	context.hud.show_toast(LocText.msg("Cistern cleared! Bonus level + Cure."))
+	context.hud.show_toast(LocText.msg("Cistern cleared! Bonus level + Cure + second Cure slot for this run."))
 	context.request_level_up.call()
 
 

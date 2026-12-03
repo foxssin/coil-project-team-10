@@ -201,7 +201,7 @@ func execute(command: StringName, value: Variant = null) -> String:
 			lost.get_parent().remove_child(lost)
 			lost.queue_free()
 		&"cures":
-			state.cures = clampi(int(value), 0, state.rules.cure_capacity)
+			state.cures = clampi(int(value), 0, state.get_capacity())
 		&"drop":
 			var source := StringName(value)
 			if source not in [&"normal", &"boss", &"rescue"]:

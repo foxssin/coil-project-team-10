@@ -1085,8 +1085,8 @@ msgstr "SINKING INTO THE SAND"
 
 # ------------------------------------------------------- cistern trial --
 
-msgid "Cistern cleared! Bonus level + Cure."
-msgstr "Cistern cleared! Bonus level + Cure."
+msgid "Cistern cleared! Bonus level + Cure + second Cure slot for this run."
+msgstr "Cistern cleared! Bonus level + Cure + second Cure slot for this run."
 
 msgid "Cistern trial unavailable. Return unlocked."
 msgstr "Cistern trial unavailable. Return unlocked."
@@ -1695,3 +1695,6 @@ msgstr "Examine"
 
 msgid "Dune Sight reveals a {site}. Approach to examine it."
 msgstr "Dune Sight reveals a {site}. Approach to examine it."
+
+msgid "Scarab"
+msgstr "Scarab"

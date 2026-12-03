@@ -1016,8 +1016,8 @@ msgstr "WYSCHNIĘCIE — atakuj teraz"
 msgid "SINKING INTO THE SAND"
 msgstr "ZANURZA SIĘ W PIASKU"
 
-msgid "Cistern cleared! Bonus level + Cure."
-msgstr "Cysterna oczyszczona! Dodatkowy poziom + lek."
+msgid "Cistern cleared! Bonus level + Cure + second Cure slot for this run."
+msgstr "Cysterna ukończona! Dodatkowy poziom + lekarstwo + drugie miejsce na lekarstwo w tej rozgrywce."
 
 msgid "Cistern trial unavailable. Return unlocked."
 msgstr "Próba cysterny niedostępna. Powrót odblokowany."
@@ -1602,3 +1602,6 @@ msgstr "Zbadaj"
 
 msgid "Dune Sight reveals a {site}. Approach to examine it."
 msgstr "Wzrok Wydm ujawnia: {site}. Podejdź, aby zbadać."
+
+msgid "Scarab"
+msgstr "Skarabeusz"

@@ -132,6 +132,12 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 @export var knockback: float = 6.0
 @export var max_knockback: float = 12.0
 
+@export_group("Feedback")
+# One optional pulse per emitted volley, including Double Blast, never per pellet.
+@export_range(0.0, 1.0) var rumble_weak: float = 0.0
+@export_range(0.0, 1.0) var rumble_strong: float = 0.0
+@export_range(0.0, 0.3) var rumble_seconds: float = 0.0
+
 @export_group("Presentation")
 # Which code-built model Player shows. BOX is the original
 # placeholder block (model_size/model_color). SCYTHE builds a shaft with a

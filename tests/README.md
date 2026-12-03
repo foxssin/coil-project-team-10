@@ -201,3 +201,5 @@ Expected summary: `PIXEL SHADOWS checks=N failures=0`.
 `tests/regression/gunslinger_balance.gd` checks base cadence/range, Split Shot budget conservation at all ranks with Heavy Rounds, critical and chain damage, Mastery, final projectile caps, meaningful Quickdraw/Long Barrel ranks, accurate upgrade previews, unchanged Shotgun/Scythe tuning, and real emitted bullets dealing fractional damage through Enemy.take_hit. It also checks in-flight snapshots and Execution. All real scenes use settings/progress leases.
 
 Expected summary: `GUNSLINGER BALANCE checks=N failures=0`.
+
+`regression/scarab_challenge.gd`: exclusive wave authoring, real weapons/contact/XP, full three-wave completion, missing-actor replacement, modal freeze and once-only reward; shotgun volley and Double Blast rumble gating.

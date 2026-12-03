@@ -801,3 +801,21 @@ Player characters, enemies and bosses use the shared two-band, nearest-filtered 
 The starting pistol fires every **0.45 s** (previously 0.20 s), with **18 m** straight-flight range (previously 64 m). Bullet speed stays 32 m/s; lifetime is 0.5625 s. Quickdraw 5 gives 0.27 s, with a 0.25 s floor for combined rate effects. Long Barrel 5 raises range to 27 m. Ricochet keeps its existing bounded hop/lifetime rules; 27 m is the straight-flight cap, not a new total chain-distance cap.
 
 Split Shot changes coverage, not the primary volley damage budget: 1 damage is shared as 3 x 1/3, 5 x 1/5 or 7 x 1/7. Heavy Rounds and Mastery increase the budget before division; critical hits, Execution and existing chain rules operate on each fractional hit afterwards. A split bullet is never rounded up to 1 damage. Lower damage per target is intentional; a split fan can require multiple hits to defeat a basic zombie. Shotgun pellet damage and Scythe tuning are unchanged. These values are the first feedback-driven tuning pass and need player feedback before further adjustments.
+
+
+### Cistern Challenge Scarab
+
+The Scarab appears exclusively in the three authored Cistern Challenge waves
+(two per wave, replacing existing chasers; still 34 enemies overall).
+It is absent from both ordinary map spawn pools. Base stats: 3 HP, 3.2 m/s,
+0.5 m radius, 1.2 m height, 20% knockback resistance, 3 XP, 0.4% cure roll
+(subject to the existing cure-economy gates). Trial difficulty scales HP/XP normally.
+Its bounded zigzag pursuit is always vulnerable and infectious on contact.
+The paired green shell plates and square legs share hit/death feedback and the
+standard pixelated ground shadow. No invulnerable phase or death hazard.
+
+Scattergunner emits a short 90 ms controller pulse for every shotgun volley,
+including Double Blast, rather than for every pellet or the pump sound.
+The active device, rumble on/off and intensity settings apply normally.
+
+Clearing the Cistern Challenge also unlocks a second carried-Cure slot for the current run. Existing stock is preserved; the bonus level and guaranteed ground Cure remain. The slot survives area travel and run snapshots, cannot stack, and resets on a new run/Restart.

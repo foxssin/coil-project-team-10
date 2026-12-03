@@ -588,6 +588,10 @@ func _perform_attack(direction: Vector3) -> void:
 func _fire_volley(origin: Vector3, direction: Vector3, payload: AttackPayload) -> void:
 	# Count and spread come from the snapshot too, so a follow-up volley
 	# matches the trigger it belongs to.
+	# Only reached when a real volley is emitted. GameInput owns active-pad,
+	# intensity and disabled checks; the pump sound never triggers this pulse.
+	if weapon.rumble_seconds > 0.0:
+		GameInput.rumble(weapon.rumble_weak, weapon.rumble_strong, weapon.rumble_seconds)
 	var count := maxi(1, payload.projectile_count)
 	for index in range(count):
 		var angle := _projectile_angle(index, count, payload.spread_degrees)

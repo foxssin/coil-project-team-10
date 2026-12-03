@@ -70,7 +70,7 @@ const PICKUP_ENDED := &"ended"
 # the permanent mutation decision. Version 2 added
 # the current infection's start duration. Versions 1/2 restore as Human;
 # version 1 derives the missing duration from its episode count.
-const SNAPSHOT_VERSION := 4
+const SNAPSHOT_VERSION := 5
 const OLDEST_SUPPORTED_SNAPSHOT := 1
 
 # NUMERICAL BOUNDS (endless levels without overflow or endless loops)
@@ -120,6 +120,8 @@ var rescue_episode: int = 0
 
 # -------------------------------------------------------------------- cures
 var cures: int = 0
+# Run-owned reward, never a mutation of the shared RunRules resource.
+var cistern_cure_slot_unlocked := false
 
 # --------------------------------------------------------------- experience
 var level: int = 1
@@ -159,14 +161,22 @@ func can_be_hit() -> bool:
 
 
 func get_capacity() -> int:
-	return rules.cure_capacity
+	return maxi(rules.cure_capacity, 2) if cistern_cure_slot_unlocked else rules.cure_capacity
+
+
+func unlock_cistern_cure_slot() -> bool:
+	# Exactly one second slot for this run; no item refill or repeated growth.
+	if expired or cistern_cure_slot_unlocked:
+		return false
+	cistern_cure_slot_unlocked = true
+	return true
 
 
 func can_collect_cure() -> bool:
 	# Healing always works while infected; otherwise there must be room.
 	if expired:
 		return false
-	return infected or cures < rules.cure_capacity
+	return infected or cures < get_capacity()
 
 
 func needs_rescue() -> bool:
@@ -301,7 +311,7 @@ func collect_cure() -> StringName:
 		# wasted. Storing a cure while healthy does NOT touch the immunity.
 		immunity_remaining = maxf(immunity_remaining, rules.hit_immunity_seconds)
 		return PICKUP_HEALED
-	if cures >= rules.cure_capacity:
+	if cures >= get_capacity():
 		return PICKUP_FULL
 	cures += 1
 	cures_collected += 1
@@ -419,6 +429,7 @@ func to_snapshot() -> Dictionary:
 		"infection_episode": infection_episode,
 		"rescue_episode": rescue_episode,
 		"cures": cures,
+		"cistern_cure_slot_unlocked": cistern_cure_slot_unlocked,
 		"level": level,
 		"xp": xp,
 		"total_xp": total_xp,
@@ -434,6 +445,7 @@ func restore_snapshot(data: Dictionary) -> bool:
 	# Restores a snapshot made by to_snapshot(). Returns false (and changes
 	# nothing) for an unsupported version. Out-of-range values are CLAMPED to
 	# the rules of THIS state, so a snapshot can never break the invariants.
+	# Before version 5 there is no Cistern slot reward; restore base capacity.
 	# Version 1 snapshots carry no infection_duration; it is then
 	# derived from the episode count, exactly as register_hit() would have.
 	var version := int(data.get("version", -1))
@@ -465,7 +477,8 @@ func restore_snapshot(data: Dictionary) -> bool:
 		infection_duration = clampf(duration, rules.minimum_infection_seconds, rules.infection_seconds)
 	infection_remaining = _clean_float(data.get("infection_remaining", 0.0), 0.0, get_infection_duration())
 	rescue_episode = clampi(int(data.get("rescue_episode", 0)), 0, infection_episode)
-	cures = clampi(int(data.get("cures", 0)), 0, rules.cure_capacity)
+	cistern_cure_slot_unlocked = version >= 5 and data.get("cistern_cure_slot_unlocked", false) == true
+	cures = clampi(int(data.get("cures", 0)), 0, get_capacity())
 	level = maxi(1, int(data.get("level", 1)))
 	xp = clampi(int(data.get("xp", 0)), 0, xp_required(level) - 1)
 	total_xp = maxi(0, int(data.get("total_xp", 0)))

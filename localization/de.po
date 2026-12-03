@@ -1016,8 +1016,8 @@ msgstr "VERDORRT – schlag jetzt zu"
 msgid "SINKING INTO THE SAND"
 msgstr "VERSINKT IM SAND"
 
-msgid "Cistern cleared! Bonus level + Cure."
-msgstr "Zisterne gesichert! Bonusstufe + Heilmittel."
+msgid "Cistern cleared! Bonus level + Cure + second Cure slot for this run."
+msgstr "Zisterne geschafft! Bonuslevel + Heilmittel + zweiter Heilmittelplatz für diesen Run."
 
 msgid "Cistern trial unavailable. Return unlocked."
 msgstr "Zisternenprüfung nicht verfügbar. Rückweg geöffnet."
@@ -1602,3 +1602,6 @@ msgstr "Untersuchen"
 
 msgid "Dune Sight reveals a {site}. Approach to examine it."
 msgstr "Dünensicht enthüllt: {site}. Nähere dich zum Untersuchen."
+
+msgid "Scarab"
+msgstr "Skarabäus"

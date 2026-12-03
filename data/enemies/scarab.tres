@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/definitions/enemy_definition.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/scarab.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"scarab"
+display_name = "Scarab"
+movement_speed = 3.2
+max_health = 3
+knockback_resistance = 0.2
+radius = 0.5
+height = 1.2
+color = Color(0.17, 0.48, 0.36, 1)
+xp_reward = 3
+cure_drop_chance = 0.004
+spawn_cost = 3.0
+max_alive = 4
+scene = ExtResource("2_scene")
+hit_sound = &"enemy_hit"

@@ -47,9 +47,10 @@ func _ready() -> void:
 	# them at display, so get_item_text() keeps returning the stable source.
 	mode_selector.clear()
 	mode_selector.add_item(LocText.mark("Endless"), RunSession.Mode.ENDLESS)
-	# Timed Survival (RunModePolicy): normal enemies only, no events and no
-	# finale boss; the run is won after five active minutes, with the director
-	# pacing clock at 2x.
+	# Timed Survival (RunModePolicy): its own authored timeline (Runner ring,
+	# optional Cursed Obelisk, Vulture wave) and the Dune Abomination finale at
+	# 5:00; only the genuine finale kill wins (never the timer alone). No
+	# Endless optional events; director pacing clock at 2x.
 	mode_selector.add_item(LocText.mark("Survive 5 Min"), RunSession.Mode.SURVIVAL)
 	# Keep the mode labels short and leave their hover tooltips empty.
 	# The Survival rules still belong to the arena; this is presentation only.

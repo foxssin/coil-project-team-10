@@ -4,18 +4,24 @@ extends SceneTree
 # TIMED SURVIVAL: the RunModePolicy (scripts/run/run_mode_policy.gd).
 #
 #   policy       RunModePolicy mirrors RunSession.Mode; Endless keeps every
-#                event, Timed Survival switches events/Insight off and paces
-#                the director at 2x
-#   no events    a real Survival arena advanced through ~295 active seconds
-#                (and with a forced Insight rank) never binds an encounter,
+#                event, Timed Survival switches the Endless OPTIONAL events and
+#                Insight off and paces the director at 2x
+#   no optional  a real Survival arena advanced through ~295 active seconds
+#   events       (and with a forced Insight rank) never binds an encounter,
 #                discovers a portal, places an oasis, builds an Insight site,
-#                schedules a boss or shows their HUD markers/prompts; travel,
-#                Insight interaction, the oasis spawn, the optional summon and
-#                a forced boss are refused through their real (debug) entries
+#                starts a boss event before 5:00 or shows their HUD
+#                markers/prompts; travel, Insight interaction, the oasis
+#                spawn and the optional summon are refused through their real
+#                (debug) entries
 #   Endless      the same producers still run in Endless (portal discovery
 #                rolls, oasis eligibility, encounters, boss slot at 5:00)
-#   victory      the survival clock is unchanged (real deltas) and the run is
-#                won at exactly survival_duration with no boss kill
+#   victory      the survival clock is unchanged (real deltas); since Patch 2
+#                the timer alone NEVER wins: 5:00 starts the finale boss
+#                (full coverage: tests/regression/timed_survival_events.gd)
+# PATCH 2 (authored Timed events and finale) intentionally superseded three
+# expectations of the former normal-enemies-only policy; each changed check
+# says so in a comment: the scheduled finale slot exists, the HUD objective
+# names the boss, and 5:00 is no longer a time-only win.
 #   Insight      Dune Sight is absent for every character: refused at apply(),
 #                never in seeded offers, never in real queued level-up offers,
 #                again after a real Restart; Endless still offers it
@@ -154,7 +160,11 @@ func mode_constants() -> Dictionary:
 
 
 func survival_events_absent(arena: Node) -> bool:
-	# Every event producer and its presentation, read from the live owners.
+	# Every Endless OPTIONAL event producer and its presentation, read from the
+	# live owners, and no boss event before the 5:00 finale.
+	# Patch 2: the side-panel boss line is now EXPECTED (it counts down to the
+	# Timed finale), so it is no longer part of "absent"; the authored Timed
+	# timeline is covered by tests/regression/timed_survival_events.gd.
 	var ok := true
 	ok = ok and arena.encounters.is_empty() and arena.encounter_root.get_child_count() == 0
 	ok = ok and arena.areas.model.portals.is_empty() and arena.areas.get_portal_point() == null
@@ -166,7 +176,7 @@ func survival_events_absent(arena: Node) -> bool:
 	ok = ok and not bool(arena.bosses.is_event_active()) and arena.bosses.get_boss() == null
 	ok = ok and int(arena.bosses.warnings_started) == 0 and int(arena.bosses.bosses_spawned) == 0
 	ok = ok and int(arena.bosses.optional_events_started) == 0 and arena.bosses.get_locator_point() == null
-	ok = ok and not bool(arena.hud.boss_line.visible) and not bool(arena.hud.boss_banner.visible)
+	ok = ok and not bool(arena.hud.boss_banner.visible)
 	ok = ok and not bool(arena.hud.oasis_label.visible) and not bool(arena.hud.portal_progress.visible)
 	ok = ok and arena.hud.find_child("CisternObjective", true, false) == null
 	ok = ok and int(arena.run_state.pending_level_ups) == 0
@@ -185,8 +195,11 @@ func _test_policy_data() -> void:
 		and is_equal_approx(endless.director_pacing_scale, 1.0) and not endless.is_survival(),
 		"Endless keeps every event, every upgrade and the real director clock")
 	var survival := RunModePolicy.for_mode(MODE_SURVIVAL)
-	check(not survival.scheduled_boss_events and not survival.optional_events and survival.is_survival(),
-		"Timed Survival switches scheduled and optional events off")
+	# Patch 2 (intentional): Timed keeps the Endless optional events OFF but now
+	# has its own timeline and ONE scheduled finale boss at the timer.
+	check(survival.scheduled_boss_events and not survival.optional_events and survival.is_survival()
+		and survival.timed_events and is_zero_approx(survival.finale_lead_seconds),
+		"Timed Survival: optional events off, own timeline, finale boss at the timer")
 	check(survival.excluded_upgrade_stats == PackedStringArray(["insight_rank"]),
 		"Timed Survival excludes exactly the Insight stat")
 	check(is_equal_approx(survival.director_pacing_scale, 2.0), "Timed Survival paces the director at 2x")
@@ -330,16 +343,21 @@ func _test_real_time_scaling_model() -> void:
 func _test_survival_has_no_events() -> void:
 	var arena: Node = await new_arena(0, MODE_SURVIVAL)
 	var policy: RunModePolicy = arena.mode_policy
-	check(policy.is_survival() and not policy.optional_events and not policy.scheduled_boss_events,
+	# Patch 2 (intentional): the finale slot exists (scheduled_boss_events).
+	check(policy.is_survival() and not policy.optional_events and policy.scheduled_boss_events and policy.timed_events,
 		"the Survival arena built the Timed Survival policy")
 	check(not bool(arena.areas.is_travel_enabled()) and not bool(arena.oases.accepting)
 		and not bool(arena.oasis.events_enabled) and not bool(arena.discovery.events_enabled),
 		"travel, oasis and Insight owners received the policy")
-	check(not bool(arena.bosses.schedule.scheduled_events) and bool(arena.bosses.schedule.finished)
-		and not bool(arena.bosses.optional_events_enabled), "the boss director holds no slot and refuses summons")
+	# Patch 2 (intentional): exactly ONE Survival finale slot at 5:00, never
+	# the Endless slot table; summons stay refused.
+	check(bool(arena.bosses.schedule.scheduled_events) and bool(arena.bosses.schedule.survival)
+		and is_equal_approx(float(arena.bosses.schedule.next_event_time), 300.0)
+		and not bool(arena.bosses.optional_events_enabled), "the boss director holds only the 5:00 finale and refuses summons")
 	check(is_equal_approx(float(arena.director.model.pacing_scale), 2.0), "the director paces at 2x")
-	check(String(arena.hud.mode_label.text) == LocText.translate("SURVIVE 5 MIN"),
-		"the HUD objective is the timer only (no boss line)")
+	# Patch 2 (intentional): the objective names the finale boss.
+	check(String(arena.hud.mode_label.text) == LocText.translate("SURVIVE 5 MIN + SLAY THE BOSS"),
+		"the HUD objective names the timer and the finale boss")
 	check(survival_events_absent(arena), "no event producer or marker exists at the start")
 	# Even a forced Insight rank builds no site in this mode.
 	arena.run_state.insight.set_rank(3)
@@ -352,7 +370,7 @@ func _test_survival_has_no_events() -> void:
 			break
 	paused = false
 	check(clean and arena.elapsed_time > 294.0 and arena.elapsed_time < 300.0,
-		"295 active seconds pass without any event, marker or prompt (%.1f s)" % arena.elapsed_time)
+		"295 active seconds pass without any optional event, early boss, marker or prompt (%.1f s)" % arena.elapsed_time)
 	# The real (debug-gated) entry points are refused as well.
 	arena.travel.debug_enabled = true
 	check(not bool(arena.travel.debug_travel_now(true)) and arena.get_area_id() == &"surface",
@@ -372,12 +390,15 @@ func _test_survival_has_no_events() -> void:
 		"the optional summon is refused with the mode reason")
 	check(not bool(arena.bosses.begin_optional_event(arena.elapsed_time, Vector3.ZERO, &"insight.thirsting_saint",
 		arena.run_state.insight)) and int(arena.bosses.optional_events_started) == 0, "the optional event cannot begin")
-	arena.bosses.debug_force_event(arena.elapsed_time)
+	# Patch 2 (intentional): the former "a forced scheduled boss is refused"
+	# check is superseded; the only scheduled boss is the 5:00 finale (its
+	# start, retry and kill are covered by timed_survival_events.gd).
 	paused = true
 	arena.advance_frame(0.05)
 	paused = false
-	check(not bool(arena.bosses.is_event_active()) and int(arena.bosses.warnings_started) == 0,
-		"a forced scheduled boss is refused")
+	check(not bool(arena.bosses.is_event_active()) and int(arena.bosses.warnings_started) == 0
+		and is_equal_approx(float(arena.bosses.schedule.next_event_time), 300.0),
+		"no boss event before the 5:00 finale")
 	check(survival_events_absent(arena) and int(arena.flow_state) == FLOW_PLAYING, "still nothing after the refused entries")
 	paused = false
 	change_scene_to_file(TITLE_SCENE)
@@ -433,14 +454,17 @@ func _test_victory_timing_and_clock() -> void:
 	check(int(arena.flow_state) == FLOW_PLAYING and is_equal_approx(float(arena.elapsed_time), 299.5),
 		"no win before the full survival time")
 	arena.advance_frame(0.6)
+	# Patch 2 (intentional): 5:00 starts the finale instead of winning; the
+	# clock is not clamped (overtime) and nothing is recorded.
+	check(int(arena.flow_state) == FLOW_PLAYING and is_equal_approx(float(arena.elapsed_time), 300.1)
+		and bool(arena.bosses.is_event_active()), "Timed Survival is NOT won at 5:00 by time alone: the finale starts")
 	paused = false
 	await frames(4)
-	check(int(arena.flow_state) == FLOW_RESULT and is_equal_approx(float(arena.elapsed_time), 300.0),
-		"Timed Survival is won at exactly 5:00 (clock clamped)")
+	check(int(arena.flow_state) == FLOW_PLAYING, "still no result a few frames later")
 	var details: Dictionary = arena.get_result_details()
-	check(int(details.get("bosses_defeated", -1)) == 0 and bool(details.get("survival", false)) and int(arena.boss_kills) == 0,
-		"the win needed no boss")
-	check(int(arena.results_shown) == 1, "exactly one result is shown")
+	check(int(details.get("bosses_defeated", -1)) == 0 and bool(details.get("survival", false)) and int(arena.boss_kills) == 0
+		and not bool(arena.victory_secured), "no boss kill, no victory")
+	check(int(arena.results_shown) == 0, "no result is shown")
 	paused = false
 	change_scene_to_file(TITLE_SCENE)
 	await frames(6)

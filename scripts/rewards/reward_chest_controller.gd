@@ -91,8 +91,13 @@ extends Node
 #   spam cannot drain it in one burst. Every shipped bundle is one payout.
 #
 # FREEZE: everything visible (bob, open animation, hints, placement, portal
-# hint) advances only from Arena.advance_frame (PLAYING), so pause, upgrade,
-# mutation, discovery, travel and result screens freeze it.
+# hint) advances only from Arena.advance_frame (PLAYING) and, after a Timed
+# Survival finale, Arena.advance_secured (RunFlow SECURED: no damage path
+# runs there), so pause, upgrade, mutation, discovery, travel and result
+# screens freeze it. Opening follows the same two states.
+# PRODUCERS (Patch 2): the Timed Survival finale (key "timed_finale:<id>",
+# the boss's earned Cure) and the Cursed Obelisk cohort (key
+# "timed_obelisk", 1 bonus level + 1 Cure) use request_chest() unchanged.
 # AREAS: chests belong to the area they were reserved in; other areas' chests
 # are hidden and cannot be targeted. Travel keeps the model and nodes; a
 # Restart frees everything with the arena.
@@ -243,8 +248,8 @@ func request_chest(spec: Dictionary) -> int:
 # ---------------------------------------------------------------- per frame --
 
 func advance(delta: float) -> void:
-	# Arena.advance_frame, PLAYING only (see FREEZE).
-	if _closed or flow == null or not flow.is_playing() or not is_finite(delta) or delta < 0.0:
+	# Arena.advance_frame (PLAYING) or Arena.advance_secured (SECURED); see FREEZE.
+	if _closed or flow == null or not flow.allows_world_interaction() or not is_finite(delta) or delta < 0.0:
 		return
 	_clock += delta
 	_place_pending(delta)
@@ -291,7 +296,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func try_open() -> bool:
 	# The single opening entry point (input and validation use the same path).
-	if _closed or flow == null or not flow.is_playing() or run_state.expired:
+	# PLAYING, or the Timed Survival SECURED finale phase (RunFlow); every
+	# modal, pause, travel, transition and result refuses.
+	if _closed or flow == null or not flow.allows_world_interaction() or run_state.expired:
 		open_refusals += 1
 		return false
 	# Typing into the debug console or a focused GUI control owns the press.

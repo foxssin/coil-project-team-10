@@ -28,6 +28,11 @@ extends Node3D
 #   OptionalBossController  optional boss summon permission and reward
 #   DiscoveryController     DISCOVERY modal, Insight sites, interact input
 #   TravelController        AREA_TRAVEL sequence, generation-guarded fade
+#   TimedEventController    Timed Survival only (RunModePolicy.timed_events):
+#                           the authored timeline (its event content lives
+#                           in scripts/timed/), its HUD and
+#                           the SECURED finale panel; composed just before
+#                           the reward chests (it owns no input)
 #   RewardChestController   collectible reward chests (reservation, bounded
 #                           placement, explicit interact opening); composed
 #                           LAST so it gets the interact press first
@@ -61,9 +66,10 @@ extends Node3D
 # infection, immunity, cures, blessing, directors, hazards, oasis and travel)
 #   pending mutation -> clock -> Survival win (BEFORE the infection clock) ->
 #   infection expiry -> cure lifetimes/economy -> blessing -> rescue ->
-#   scheduled boss (unless an encounter holds it) -> encounters -> spawn
-#   director -> hazards -> oasis field -> travel -> heartbeat -> HUD
-#   -> discovery hints
+#   scheduled boss (unless an encounter holds it) -> Timed timeline (Survival
+#   only) -> encounters -> spawn director -> hazards -> oasis field -> travel
+#   -> heartbeat -> HUD -> discovery hints
+# The SECURED finale phase runs advance_secured() instead (see SECURED FINALE).
 # PHYSICS ORDER (_physics_process, PLAYING only; re-checked after each step)
 #   cure pickups -> oasis channel -> contact poll -> portal channel ->
 #   weapon effects (bounded Bleeding Edge spread queue)
@@ -79,21 +85,51 @@ extends Node3D
 #   OasisController.set_events_enabled / DiscoveryController.events_enabled
 #   AreaController.set_travel_enabled no portal, so no other area at all
 #   SpawnDirector.set_pacing_scale    the director pacing clock (Survival 2x)
-#   BossDirector.apply_mode_policy    no scheduled slot / no optional summon
+#   BossDirector.apply_mode_policy    Survival: one finale slot at the timer
+#                                     (finale lead 0), no optional summon
 #   _bind_encounters                  authored encounters are never bound
 #   interaction/summon blockers       "Not available in this mode."
-# No other script compares mode ids. Endless keeps every event.
+#   timed_events                      the TimedEventController (Survival)
+#   secured_finale                    the finale kill enters RunFlow SECURED
+# No other script compares mode ids. Endless keeps every event and composes
+# no TimedEventController.
 #
 # SURVIVAL VICTORY
 # Victory needs BOTH elapsed_time >= survival_duration AND the scheduled
-# Survival boss defeated (BossSchedule.survival_requirement_met). A mode
-# without a scheduled finale (Timed Survival) needs only the time: the same
-# rule answers "finale settled" from the start.
+# Survival boss defeated (BossSchedule.survival_requirement_met). Timed
+# Survival's finale warning starts exactly at survival_duration, so 300 s
+# alone never wins; the clock keeps running (OVERTIME) until the genuine kill.
 # _check_survival_victory() is the single decision; it runs at the start of
 # every PLAYING frame (before the infection clock), right after a boss or
 # optional-boss kill (before a level-up from that XP could open), before a
-# pending mutation choice, and before an Insight interaction. Overtime keeps
-# the clock running; once the boss is dead the clock is clamped to the limit.
+# pending mutation choice, and before an Insight interaction.
+#
+# SECURED FINALE (RunModePolicy.secured_finale; Timed Survival)
+# The decision does not open the result: _secure_victory() runs ONCE, inside
+# the kill call, before any modal callback:
+#   1. RunFlow.secure(): PLAYING -> SECURED (a same-frame modal resumes there;
+#      PLAYING can never be entered again). Genuine deaths of the SAME frame
+#      (one blast) still count; the window closes at the end of the frame
+#      (_freeze_after_secure -> RunFlow.close_secure_window)
+#   2. at the end of that frame the progress result is committed (victory,
+#      real requirement, every accepted kill) exactly once, so a
+#      Restart/Title in the reward phase cannot lose the win
+#   3. every hostile path stops: timeline closed, boss director shut down,
+#      spawning off, hazards cleared and refused, bullets and pending bleed
+#      spreads removed, every live enemy frozen (PROCESS_MODE_DISABLED also
+#      removes its bodies and contact areas from physics) and then retired a
+#      few per frame WITHOUT death (no kill, XP, drop or achievement)
+#   4. the finale's earned guaranteed Cure goes into ONE reward chest
+#      (request_chest, key "timed_finale:<id>"); no extra level or slot
+# SECURED frames (advance_secured) run only: queued level-up/identity choices,
+# chest placement/opening, enemy retirement, the HUD and the finish hold.
+# OUTCOME BOUNDARY: once secured, finish_run() refuses every defeat request
+# and _on_hit_accepted() ignores stale hits before any side effect, in every
+# state (SECURED, PAUSED, a choice queued in the finale frame); a defeat
+# accepted BEFORE the finale kill still ends the run as before.
+# The run ends (finish_run(true), the one RESULT) when the chest was opened
+# and every resulting choice resolved (after SECURED_SETTLE_SECONDS), or when
+# the player holds the dash action for the labelled finish/skip route.
 #
 # CONTROLLER DISCONNECT AND HELD INPUT
 # GameInput owns the device state machine. A lost ACTIVE controller pauses a
@@ -137,6 +173,11 @@ const DEBUG_HOOKS_SCRIPT := "res://scripts/debug/debug_hooks.gd"
 const DEFEAT_MUSIC_CUE := &"game_over"
 const DEFEAT_MUSIC_DELAY := 1.35
 const DEFEAT_MUSIC_FADE_IN := 1.6
+# SECURED FINALE: enemies retired per secured frame, and the pause between the
+# last resolved reward and the automatic victory result.
+const SECURED_RETIRE_PER_FRAME := 16
+const SECURED_SETTLE_SECONDS := 1.5
+const FINALE_CHEST_SOURCE := &"timed_finale"
 
 # Survival requires at least this many active gameplay seconds AND the finale
 # boss defeated. The menu advertises five minutes, so keep 300 for builds.
@@ -166,6 +207,9 @@ const DEFEAT_MUSIC_FADE_IN := 1.6
 @export var debug_fixture: bool = false
 # Debug fixture only: leave the authored encounters unbound and freed.
 @export var debug_skip_encounters: bool = false
+# The authored Timed Survival timeline (read-only; the controller sanitizes a
+# copy). Validation may assign an instance with other times.
+@export var timed_schedule: TimedEventSchedule = preload("res://data/run/standard_timed_events.tres")
 
 @onready var player: CharacterBody3D = $Player
 @onready var camera: Camera3D = $Player/Camera3D
@@ -203,6 +247,8 @@ var optional_boss: OptionalBossController
 var discovery: DiscoveryController
 var travel: TravelController
 var reward_chests: RewardChestController
+# Timed Survival only (null in Endless).
+var timed_events: TimedEventController
 var encounters: Array[RunEncounter] = []
 var encounter_context: EncounterContext
 var debug_hooks: RefCounted
@@ -228,6 +274,15 @@ var controller_pauses: int = 0
 var results_shown: int = 0
 
 var _result_victory := false
+# SECURED FINALE state (see the header).
+var victory_secured := false
+var finale_chest_id: int = 0
+var secured_time: float = 0.0
+var secured_retired: int = 0
+var _secured_settle: float = -1.0
+# Defeat/hit requests refused after the secured victory (diagnostics).
+var stale_outcomes_refused: int = 0
+var _progress_committed := false
 var _controller_pause_pending := false
 var _controller_pause_requested := false
 # Modal owners in registration order; entering one hides every other one.
@@ -293,7 +348,8 @@ func _ready() -> void:
 	var map_cue: StringName = areas.get_music_cue()
 	bosses.configure(player, camera, director, hazards, map_cue, is_survival,
 		maxf(0.1, survival_duration), boss_seed)
-	bosses.apply_mode_policy(mode_policy.scheduled_boss_events, mode_policy.optional_events)
+	bosses.apply_mode_policy(mode_policy.scheduled_boss_events, mode_policy.optional_events,
+		mode_policy.finale_lead_seconds)
 	_apply_area_context(false)
 	_bind_encounters()
 	refresh_hud()
@@ -393,6 +449,15 @@ func _compose_controllers() -> void:
 	reward_chests.setup(flow, run_state, player, areas, cures, hud, check_level_up, _reserved_points)
 	reward_chests.changed.connect(refresh_hud)
 	optional_boss.reward_chests = reward_chests
+	if mode_policy.timed_events:
+		# Timed Survival's authored timeline, placed BEFORE the chests so the
+		# chest controller stays the last child (first interact receiver).
+		timed_events = TimedEventController.new()
+		timed_events.name = "TimedEvents"
+		root.add_child(timed_events)
+		root.move_child(timed_events, reward_chests.get_index())
+		timed_events.setup(flow, run_state, player, camera, director, bosses, enemies, hud, reward_chests,
+			timed_schedule, maxf(0.1, survival_duration), spawn_seed)
 	_modals = [level_ups, oasis, mutation, discovery]
 	for modal in _modals:
 		modal.set_music_ducked = GameAudio.set_music_ducked
@@ -481,7 +546,8 @@ func _on_flow_entered(state: int, previous: int) -> void:
 	_enter_flow(state, previous)
 	# A controller lost behind a modal pauses the run the moment play would
 	# resume without it (see CONTROLLER DISCONNECT AND HELD INPUT).
-	if state == RunFlow.State.PLAYING and flow.is_playing() and _controller_pause_pending:
+	if (state == RunFlow.State.PLAYING or state == RunFlow.State.SECURED) and int(flow.state) == state \
+			and _controller_pause_pending:
 		_controller_pause_pending = false
 		if GameInput.is_controller_lost():
 			_controller_pause_requested = true
@@ -505,11 +571,22 @@ func _enter_flow(state: int, previous: int) -> void:
 			get_tree().paused = false
 			# Whatever closed the menu must be released first.
 			GameInput.suppress_held_gameplay_actions()
+		RunFlow.State.SECURED:
+			# The secured finale (see SECURED FINALE): the tree runs so the
+			# player can walk and open the chest, but the player is disarmed
+			# for good and nothing gated on PLAYING runs.
+			pause_menu.hide_menu()
+			_hide_modals(null)
+			player.combat_enabled = false
+			Input.set_custom_mouse_cursor(CROSSHAIR, Input.CURSOR_ARROW, Vector2(16, 16))
+			GameAudio.set_music_ducked(false)
+			get_tree().paused = false
+			GameInput.suppress_held_gameplay_actions()
 		RunFlow.State.PAUSED:
 			player.combat_enabled = false
 			Input.set_custom_mouse_cursor(null)
 			get_tree().paused = true
-			if previous == RunFlow.State.PLAYING:
+			if previous == RunFlow.State.PLAYING or previous == RunFlow.State.SECURED:
 				GameAudio.stop_gameplay_sfx()
 				GameAudio.set_music_ducked(true)
 			pause_menu.present(_controller_pause_requested)
@@ -563,6 +640,8 @@ func _enter_result() -> void:
 	for modal in _modals:
 		modal.cancel_for_result()
 	reward_chests.cancel_for_result()
+	if timed_events != null:
+		timed_events.cancel_for_result()
 	hud.update_locator(false, Vector2.ZERO)
 	hud.hide_event_widgets()
 	for encounter in encounters:
@@ -575,7 +654,8 @@ func _enter_result() -> void:
 func _resume_after_modal() -> void:
 	# THE single resume policy after any paused choice or a travel: a pending
 	# mutation first (a due Survival win still wins), then queued level-ups
-	# (the tree stays paused, no combat frame in between), else PLAYING.
+	# (the tree stays paused, no combat frame in between), else PLAYING (or
+	# SECURED after a secured finale: RunFlow.resume_state()).
 	if _try_open_mutation():
 		return
 	if run_state.pending_level_ups > 0:
@@ -584,7 +664,7 @@ func _resume_after_modal() -> void:
 		else:
 			flow.request(RunFlow.State.UPGRADE)
 	else:
-		flow.request(RunFlow.State.PLAYING)
+		flow.request(flow.resume_state())
 
 
 func _try_open_mutation() -> bool:
@@ -592,16 +672,18 @@ func _try_open_mutation() -> bool:
 		return false
 	if not flow.can_enter(RunFlow.State.MUTATION):
 		return false
-	# Preserve the existing same-frame Survival victory priority.
-	if _check_survival_victory():
+	# Preserve the existing same-frame Survival victory priority. After a
+	# SECURED victory the identity choice still resolves (in SECURED).
+	if not flow.secured and _check_survival_victory():
 		return true
 	return flow.request(RunFlow.State.MUTATION)
 
 
 func check_level_up() -> void:
-	# Only PLAYING may open a level-up. Inside UPGRADE, levels gained by kills
-	# in the same frame are queued and handled after each choice.
-	if not flow.is_playing():
+	# Only PLAYING (or the SECURED finale phase) may open a level-up. Inside
+	# UPGRADE, levels gained by kills in the same frame are queued and handled
+	# after each choice.
+	if not flow.is_playing() and not flow.is_secured_phase():
 		return
 	if run_state.pending_level_ups > 0:
 		flow.request(RunFlow.State.UPGRADE)
@@ -611,7 +693,7 @@ func notify_infection_cleared() -> void:
 	# Pickup/oasis/debug heal. Healing within the oasis finishes claiming its
 	# gift first; its resume opens the pending identity choice.
 	cures.on_infection_cleared()
-	if flow.is_playing():
+	if flow.is_playing() or flow.is_secured_phase():
 		_try_open_mutation()
 
 
@@ -619,13 +701,13 @@ func notify_infection_cleared() -> void:
 
 func toggle_pause() -> void:
 	# Called by the Always-processing pause overlay. Escape toggles PLAYING
-	# <-> PAUSED only; every other state ignores it, so it can never skip a
-	# required choice or revive a finished run.
-	if flow.state == RunFlow.State.PLAYING:
+	# (or SECURED) <-> PAUSED only; every other state ignores it, so it can
+	# never skip a required choice or revive a finished run.
+	if flow.state == RunFlow.State.PLAYING or flow.state == RunFlow.State.SECURED:
 		if flow.request(RunFlow.State.PAUSED):
 			GameAudio.play_sfx(&"ui_select")
 	elif flow.state == RunFlow.State.PAUSED:
-		if flow.request(RunFlow.State.PLAYING):
+		if flow.request(flow.resume_state()):
 			GameAudio.play_sfx(&"ui_back")
 
 
@@ -656,7 +738,7 @@ func leave_paused_run(restart: bool) -> void:
 
 
 func _on_active_controller_lost(_device: int) -> void:
-	if flow.state == RunFlow.State.PLAYING:
+	if flow.state == RunFlow.State.PLAYING or flow.state == RunFlow.State.SECURED:
 		_controller_pause_requested = true
 		if flow.request(RunFlow.State.PAUSED):
 			controller_pauses += 1
@@ -672,7 +754,7 @@ func _apply_gameplay_cursor() -> void:
 	# Hidden only while PLAYING with stick aim; every other case shows it.
 	if DisplayServer.get_name() == "headless":
 		return
-	var hide_cursor: bool = flow.is_playing() and GameInput.is_stick_aim()
+	var hide_cursor: bool = (flow.is_playing() or flow.is_secured_phase()) and GameInput.is_stick_aim()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if hide_cursor else Input.MOUSE_MODE_VISIBLE
 
 
@@ -706,6 +788,9 @@ func _on_contact_protection_ended() -> void:
 
 
 func _process(delta: float) -> void:
+	if flow != null and flow.is_secured_phase():
+		advance_secured(delta)
+		return
 	advance_frame(delta)
 
 
@@ -744,6 +829,12 @@ func advance_frame(delta: float) -> void:
 	# current wave ends; existing events always advance.
 	if _encounters_allow_boss_advance():
 		bosses.advance(delta, elapsed_time)
+	# The Timed timeline after the boss (it sees a finale warning at once) and
+	# before ordinary arrivals (a Runner-ring hold applies to this frame).
+	if timed_events != null:
+		timed_events.advance(delta, elapsed_time)
+		if not flow.is_playing():
+			return
 	if not encounters.is_empty():
 		for encounter in encounters:
 			encounter.advance(delta)
@@ -761,6 +852,55 @@ func advance_frame(delta: float) -> void:
 	refresh_hud()
 	discovery.advance()
 	reward_chests.advance(delta)
+
+
+func advance_secured(delta: float) -> void:
+	# One SECURED frame (see SECURED FINALE). Nothing here can damage, spawn,
+	# advance the run clock or the infection, or credit a kill.
+	if not flow.is_secured_phase() or not is_finite(delta) or delta < 0.0:
+		return
+	secured_time += delta
+	# Queued choices first (the boss XP, the chest level, an identity choice
+	# after the chest Cure healed), exactly like the ordinary resume policy.
+	if _try_open_mutation():
+		return
+	if run_state.pending_level_ups > 0:
+		flow.request(RunFlow.State.UPGRADE)
+		return
+	_retire_secured_enemies()
+	reward_chests.advance(delta)
+	if not flow.is_secured_phase():
+		return
+	player.set_status_visuals(run_state.is_infected(), run_state.get_warning_level(), run_state.is_immune(), elapsed_time)
+	_update_locators()
+	refresh_hud()
+	var chest_state := finale_chest_state()
+	var finish := false
+	if timed_events != null:
+		finish = timed_events.advance_secured(delta, chest_state)
+	if finish:
+		finish_run(true)
+		return
+	# Automatic finish once the finale chest was opened and every resulting
+	# choice resolved (we are back in SECURED with nothing pending).
+	if chest_state == TimedEventController.CHEST_OPENED:
+		if _secured_settle < 0.0:
+			_secured_settle = SECURED_SETTLE_SECONDS
+		_secured_settle -= delta
+		if _secured_settle <= 0.0:
+			finish_run(true)
+
+
+func finale_chest_state() -> int:
+	# TimedEventController.CHEST_* for the secured panel and the auto-finish.
+	if finale_chest_id <= 0:
+		return TimedEventController.CHEST_NONE
+	var record := reward_chests.model.get_record(finale_chest_id)
+	if record.is_empty() or int(record.state) == RewardChestModel.State.OPENED:
+		return TimedEventController.CHEST_OPENED
+	if int(record.state) == RewardChestModel.State.READY:
+		return TimedEventController.CHEST_READY
+	return TimedEventController.CHEST_PENDING
 
 
 func get_elapsed_time() -> float:
@@ -890,6 +1030,9 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 	# Weapon death procs (Soul Harvest, Bleeding Edge spread) for THIS
 	# accepted kill, once; the controller decides from the killing kind.
 	combat.on_kill_accepted(enemy)
+	# The Timed timeline credits a guardian ONLY from this accepted kill.
+	if timed_events != null:
+		timed_events.on_kill_accepted(enemy)
 	var reward := 1
 	var drop_chance := 0.0
 	var carrier := false
@@ -926,14 +1069,34 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 		# The scheduled boss's kill is THIS kill. Decide a Survival win BEFORE
 		# a level-up from this XP could open the modal. Kill, boss and
 		# achievement facts stay HERE (genuine defeat); only the transferable
-		# Cure moves into the reward chest, opened later by the player. No
-		# shipped mode ends the run on a boss kill (Timed Survival has no
-		# scheduled boss), so a run-ending finale reserves no chest.
+		# Cure moves into the reward chest, opened later by the player.
+		# FINALE CHEST MIGRATION (Patch 2): an Endless boss keeps its chest
+		# exactly as before. The Timed Survival finale (secured_finale) used to
+		# reserve nothing because its kill ended the run at once; now its kill
+		# SECURES the victory first (RunFlow SECURED, before any modal
+		# callback) and the same earned guaranteed Cure goes into ONE finale
+		# chest the player can still open. Kill XP is unchanged; no extra
+		# level or slot is invented.
 		boss_kills += 1
 		if progress_run != null:
 			progress_run.record_scheduled_boss(enemy.get_instance_id())
 		var accepted: bool = bosses.on_boss_defeated(enemy, elapsed_time)
 		var chest_id := 0
+		if accepted and is_victory_due() and mode_policy.secured_finale:
+			if _secure_victory():
+				if reward_cures > 0:
+					chest_id = reward_chests.request_chest({"key": "timed_finale:%d" % enemy.get_instance_id(),
+						"source": FINALE_CHEST_SOURCE, "origin": origin,
+						"reward": {"cures": reward_cures, "cure_source": CureEconomyModel.SOURCE_BOSS}})
+				finale_chest_id = chest_id
+			if chest_id > 0:
+				hud.show_toast(LocText.msg("{boss} has fallen! Victory secured. A reward chest appeared.",
+					{"boss": LocText.msg(fallen_name)}))
+			else:
+				hud.show_toast(LocText.msg("{boss} has fallen! Victory secured.", {"boss": LocText.msg(fallen_name)}))
+			refresh_hud()
+			check_level_up()
+			return
 		if accepted and reward_cures > 0 and not is_victory_due():
 			chest_id = reward_chests.request_chest({"key": "boss:%d" % enemy.get_instance_id(),
 				"source": &"scheduled_boss", "origin": origin,
@@ -951,6 +1114,12 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 func _on_hit_accepted(result: StringName, _source: Node3D) -> void:
 	# Every ACCEPTED hit interrupts an oasis drink and a portal channel (the
 	# shared pipeline); a new infection restarts the heartbeat cadence.
+	# After a SECURED victory no hit can be genuine any more (every judge is
+	# gated on PLAYING), so a stale/deferred callback is refused BEFORE any
+	# channel, heartbeat, HUD or outcome side effect.
+	if victory_secured:
+		stale_outcomes_refused += 1
+		return
 	oasis.interrupt_channel()
 	travel.interrupt_channel()
 	if result == RunState.HIT_INFECTED:
@@ -963,19 +1132,101 @@ func _on_hit_accepted(result: StringName, _source: Node3D) -> void:
 # ------------------------------------------------------------- results --
 
 func _check_survival_victory() -> bool:
-	# THE Survival victory decision. Returns true when it ended the run.
-	if not is_survival or not flow.can_enter(RunFlow.State.RESULT):
+	# THE Survival victory decision. Returns true when it ended the run or
+	# (secured_finale) secured the victory; the caller stops this frame.
+	if not is_survival:
+		return false
+	if victory_secured:
+		return true
+	if not flow.can_enter(RunFlow.State.RESULT):
 		return false
 	if not bosses.survival_requirement_met(elapsed_time):
 		return false
 	refresh_hud()
+	if mode_policy.secured_finale:
+		return _secure_victory()
 	finish_run(true)
 	return true
 
 
+func _secure_victory() -> bool:
+	# See SECURED FINALE. Exactly once per run; refused after a result.
+	if victory_secured or not flow.can_enter(RunFlow.State.RESULT):
+		return victory_secured
+	victory_secured = true
+	_result_victory = true
+	flow.secure()
+	# 2. The run's result facts are committed at the end of THIS frame
+	#    (_freeze_after_secure), after the same-frame window closed.
+	# 3. Every hostile producer and actor stops (no kill, XP or drop).
+	if timed_events != null:
+		timed_events.close_for_victory()
+	bosses.shutdown()
+	director.spawning_enabled = false
+	director.set_timeline_pressure(false, 1.0)
+	hazards.accepting = false
+	combat.bleed_spread.clear()
+	GameInput.stop_rumble()
+	# The boss loop hands back to the area music for the reward walk.
+	var cue: StringName = areas.get_music_cue()
+	if cue != &"":
+		GameAudio.play_music(cue)
+	# The physical clean-up runs OUTSIDE the physics/bullet callback that
+	# delivered the kill (bodies must not leave the space while it flushes).
+	# Nothing can hurt the player meanwhile: every judge is gated on PLAYING.
+	_freeze_after_secure.call_deferred()
+	return true
+
+
+func _freeze_after_secure() -> void:
+	# End of the finale frame: later deaths are never credited again, and the
+	# run's result facts (victory, real requirement, kills incl. the same
+	# frame's) are committed exactly once, so a Restart/Title from the reward
+	# phase cannot lose the win; the RESULT entry later commits nothing.
+	flow.close_secure_window()
+	if victory_secured:
+		_commit_progress_result()
+	if not is_inside_tree() or not victory_secured or flow.state == RunFlow.State.TRANSITION:
+		return
+	hazards.clear_all()
+	for bullet in bullets.get_children():
+		bullets.remove_child(bullet)
+		bullet.queue_free()
+	for enemy in enemies.get_children():
+		if not bool(enemy.is_dead):
+			# Disabled processing also removes the body and its contact area
+			# from physics (CollisionObject3D DISABLE_MODE_REMOVE).
+			enemy.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _retire_secured_enemies() -> void:
+	# SECURED frames: frozen live enemies leave a few at a time, exactly like
+	# distance cleanup (remove_child + queue_free: no defeated signal, no
+	# kill, XP, drop, puddle or achievement). Dying bodies finish their own
+	# death animation (they were never frozen).
+	var removed := 0
+	for enemy in enemies.get_children():
+		if removed >= SECURED_RETIRE_PER_FRAME:
+			break
+		if bool(enemy.is_dead) or enemy.process_mode != Node.PROCESS_MODE_DISABLED:
+			continue
+		enemies.remove_child(enemy)
+		enemy.queue_free()
+		removed += 1
+	secured_retired += removed
+
+
 func finish_run(victory: bool, cause: StringName = &"") -> void:
-	# Only the FIRST accepted outcome enters RESULT; later requests (another
-	# contact, a same-frame timeout, a stale callback) are rejected.
+	# THE terminal outcome boundary. Only the FIRST accepted outcome enters
+	# RESULT; later requests (another contact, a same-frame timeout, a stale
+	# callback) are rejected. A SECURED victory is that first outcome even
+	# though RESULT waits for the reward phase: from then on every defeat
+	# request (fatal hit, infection timeout, deferred/stale call, in SECURED,
+	# PAUSED or a choice queued in the finale frame) is refused, and only the
+	# victory itself may enter RESULT.
+	if (victory_secured or flow.secured) and not victory:
+		stale_outcomes_refused += 1
+		return
 	if not flow.can_enter(RunFlow.State.RESULT):
 		return
 	_result_victory = victory
@@ -1004,10 +1255,13 @@ func _begin_progress_run() -> void:
 
 
 func _commit_progress_result() -> void:
-	# Called from the single RESULT entry. A Survival win counts only when
-	# the real requirement (time AND scheduled boss) is met.
-	if progress_run == null:
+	# Called from the single RESULT entry (or, for a SECURED finale, from
+	# _secure_victory, after which the RESULT entry commits nothing again).
+	# A Survival win counts only when the real requirement (time AND
+	# scheduled boss) is met.
+	if progress_run == null or _progress_committed:
 		return
+	_progress_committed = true
 	progress_run.finish({
 		"victory": _result_victory,
 		"survival_requirement_met": is_survival and bool(bosses.survival_requirement_met(elapsed_time)),
@@ -1042,6 +1296,8 @@ func get_result_details() -> Dictionary:
 		"oasis_uses": oasis.get_use_count(),
 		# Optional-boss victories, kept OUT of bosses_defeated.
 		"optional_bosses_defeated": optional_boss.rewards_granted,
+		# Timed Survival: the finale kill secured the victory (SECURED FINALE).
+		"victory_secured": victory_secured,
 	}
 
 
@@ -1108,7 +1364,9 @@ func _update_event_hud() -> void:
 		hud.hide_event_widgets()
 		return
 	if bosses.schedule != null:
-		hud.update_boss(bosses.get_hud_state(elapsed_time), is_survival, elapsed_time, maxf(0.1, survival_duration))
+		var boss_state: Dictionary = bosses.get_hud_state(elapsed_time)
+		boss_state["secured"] = victory_secured
+		hud.update_boss(boss_state, is_survival, elapsed_time, maxf(0.1, survival_duration))
 	oasis.refresh_hud()
 	travel.refresh_hud()
 	hud.update_reward_chests(reward_chests.unopened_in_current_area())
@@ -1121,7 +1379,10 @@ func _update_ability_hud() -> void:
 	var lines := PackedStringArray()
 	var dash_ratio := -1.0
 	var dash_message := {}
-	if player.has_dash():
+	# After a secured victory the dash binding means "hold to finish" (the
+	# player is disarmed), so the Sand Step line and hint are hidden.
+	var dash_shown: bool = player.has_dash() and not victory_secured
+	if dash_shown:
 		var total: float = maxf(player.get_dash_cooldown_total(), 0.001)
 		var remaining: float = player.dash_cooldown_remaining
 		if remaining <= 0.0:
@@ -1150,7 +1411,7 @@ func _update_ability_hud() -> void:
 			lines.append(LocText.tr_format("Soul Harvest: {count} / {max}",
 				{"count": player.soul_kill_counter, "max": stats.soul_harvest_every}))
 	hud.update_abilities("\n".join(lines), dash_ratio, dash_message)
-	hud.set_dash_prompt(player.has_dash())
+	hud.set_dash_prompt(dash_shown)
 
 
 func _update_locators() -> void:
@@ -1178,6 +1439,8 @@ func _apply_area_context(retarget_map: bool) -> void:
 	oasis.set_area_presence(areas.is_oasis_allowed())
 	discovery.set_area_context(areas.get_current_id(), areas.get_bounds())
 	reward_chests.set_area_context(areas.get_current_id(), areas.get_bounds())
+	if timed_events != null:
+		timed_events.set_area_context(areas.get_bounds())
 	cures.set_area_presence(areas.get_current_id())
 
 

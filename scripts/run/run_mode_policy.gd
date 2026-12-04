@@ -13,18 +13,30 @@ extends RefCounted
 #                    (Cistern travel/trial, Oasis, Insight sites, the optional
 #                    Saint summon, authored encounters such as the Forgotten
 #                    Shelter) and every upgrade, at the real director clock.
-#   SURVIVAL         "Timed Survival": a normal-enemy-only run.
-#     events         OFF. No producer starts: the quicksand portal is never
-#                    discovered (so no Cistern travel/trial/reward), the
-#                    OasisField never places a site, Insight sites are never
-#                    built and cannot be interacted with, the optional summon
-#                    is refused, authored encounters are never bound (freed
-#                    before their first frame) and the BossSchedule holds no
-#                    slot at all (no finale boss, no warning, no marker).
-#     victory        survive survival_duration active seconds. With no
-#                    scheduled finale the BossSchedule reports the Survival
-#                    requirement as "time reached" (the single victory rule
-#                    stays BossSchedule.survival_requirement_met()).
+#                    No authored Timed timeline, no secured finale.
+#   SURVIVAL         "Timed Survival" (Survive 5 Min): its OWN authored
+#                    timeline (TimedEventSchedule, scripts/timed/) and a real
+#                    finale boss. Patch 2 superseded the former
+#                    "normal-enemies-only, win at the timer" policy.
+#     optional       OFF, exactly as before. No Endless producer starts: the
+#     events         quicksand portal is never discovered (no Cistern
+#                    travel/trial/reward), the OasisField never places a site,
+#                    Insight sites are never built and cannot be interacted
+#                    with, the optional Saint summon is refused and authored
+#                    Endless encounters (Forgotten Shelter ...) are never bound.
+#     timeline       ON (timed_events): 90 s Runner ring, 150 s optional Cursed
+#                    Obelisk + guardian elites, 225 s Carrion Vulture wave,
+#                    owned by TimedEventController (scripts/timed/).
+#     finale         ON (scheduled_boss_events): the BossSchedule holds its
+#                    single Survival event with finale_lead_seconds = 0, so the
+#                    Dune Abomination's warning starts at survival_duration
+#                    (300 s). The Endless slot table is NOT used (the schedule
+#                    is in Survival mode: one event, retry if lost).
+#     victory        the genuine finale kill, never the timer alone
+#                    (BossSchedule.survival_requirement_met: time reached AND
+#                    the finale slain). secured_finale: that kill enters the
+#                    RunFlow SECURED phase (finale reward chest, explicit
+#                    finish) instead of an immediate result.
 #     upgrades       every upgrade whose stats contain an EXCLUDED STAT
 #                    (insight_rank = Dune Sight) is never eligible: not in
 #                    offers, not accepted at the apply() boundary, never part
@@ -62,16 +74,27 @@ var optional_events := true
 var excluded_upgrade_stats := PackedStringArray()
 # SpawnDirector pacing clock multiplier (1.0 = real active time).
 var director_pacing_scale := 1.0
+# The authored Timed Survival timeline (TimedEventController).
+var timed_events := false
+# Seconds before survival_duration at which the Survival finale warning
+# starts; < 0 keeps BossEventRules.survival_lead_seconds.
+var finale_lead_seconds := -1.0
+# The finale kill enters RunFlow SECURED (reward chest + explicit finish)
+# instead of an immediate result.
+var secured_finale := false
 
 
 static func for_mode(selected_mode: int) -> RunModePolicy:
 	var policy := RunModePolicy.new()
 	policy.mode = selected_mode
 	if selected_mode == MODE_SURVIVAL:
-		policy.scheduled_boss_events = false
+		policy.scheduled_boss_events = true
 		policy.optional_events = false
 		policy.excluded_upgrade_stats = PackedStringArray([INSIGHT_STAT])
 		policy.director_pacing_scale = SURVIVAL_PACING_SCALE
+		policy.timed_events = true
+		policy.finale_lead_seconds = 0.0
+		policy.secured_finale = true
 	return policy
 
 
@@ -82,4 +105,5 @@ func is_survival() -> bool:
 func snapshot() -> Dictionary:
 	return {"mode": mode, "scheduled_boss_events": scheduled_boss_events,
 		"optional_events": optional_events, "excluded_upgrade_stats": excluded_upgrade_stats,
-		"director_pacing_scale": director_pacing_scale}
+		"director_pacing_scale": director_pacing_scale, "timed_events": timed_events,
+		"finale_lead_seconds": finale_lead_seconds, "secured_finale": secured_finale}

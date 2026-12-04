@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="TimedEventSchedule" format=3]
+
+[ext_resource type="Script" path="res://scripts/timed/timed_event_schedule.gd" id="1_schedule"]
+[ext_resource type="Script" uid="uid://ykuml68ro5x7" path="res://scripts/definitions/enemy_definition.gd" id="2_enemy_script"]
+[ext_resource type="Resource" path="res://data/enemies/runner.tres" id="3_runner"]
+[ext_resource type="Resource" path="res://data/enemies/tank.tres" id="4_tank"]
+[ext_resource type="Resource" uid="uid://dwg7ks8l8axux" path="res://data/enemies/jackal.tres" id="5_jackal"]
+[ext_resource type="Resource" uid="uid://bu6fj2rabx7b4" path="res://data/enemies/carrion_vulture.tres" id="6_vulture"]
+
+[resource]
+script = ExtResource("1_schedule")
+ring_seconds = 90.0
+ring_warning_seconds = 2.0
+ring_count = 18
+ring_radius = 11.0
+ring_batch_size = 6
+ring_batch_interval = 0.15
+ring_hold_after_seconds = 1.0
+ring_objective_seconds = 6.0
+ring_enemy = ExtResource("3_runner")
+obelisk_seconds = 150.0
+obelisk_hold_seconds = 12.0
+obelisk_radius = 3.0
+obelisk_distance = 12.0
+obelisk_elites = Array[ExtResource("2_enemy_script")]([ExtResource("4_tank"), ExtResource("5_jackal"), ExtResource("4_tank")])
+obelisk_health_multiplier = 2.0
+obelisk_replacements = 3
+obelisk_spawn_give_up_seconds = 10.0
+vulture_seconds = 225.0
+vulture_warning_seconds = 2.5
+vulture_subwaves = 4
+vulture_per_subwave = 2
+vulture_subwave_interval = 6.0
+vulture_wave_seconds = 30.0
+vulture_max_alive = 6
+vulture_income_scale = 0.5
+vulture_enemy = ExtResource("6_vulture")
+late_grace_seconds = 10.0

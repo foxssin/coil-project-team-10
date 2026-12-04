@@ -239,8 +239,8 @@ msgstr "WYBIERZ OCALAŁEGO"
 msgid "Choose a weapon. Shape your run."
 msgstr "Wybierz broń. Zdecyduj, jak rozegrać podejście."
 
-msgid "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
-msgstr "Wybierz broń. Przetrwaj 5:00 I pokonaj Plugastwo wydm (pojawia się o 4:00)."
+msgid "Choose a weapon. Survive the timed events, then slay the Dune Abomination that rises at 5:00."
+msgstr "Wybierz broń. Przetrwaj wydarzenia czasowe, a potem pokonaj Plugastwo wydm, które pojawia się o 5:00."
 
 msgid "Choose a weapon. Shape your run. A boss rises every five minutes."
 msgstr "Wybierz broń. Zdecyduj o swoim podejściu. Boss pojawia się co pięć minut."
@@ -1737,3 +1737,72 @@ msgstr "Interakcja / Zbadaj / Otwórz"
 
 msgid "More rewards remain in this chest. Open it again."
 msgstr "W tej skrzyni zostało więcej nagród. Otwórz ją ponownie."
+
+msgid "RUNNER RING  {seconds}s\nBreak through the circle!"
+msgstr "PIERŚCIEŃ BIEGACZY  {seconds}s\nPrzebij się przez krąg!"
+
+msgid "Runner ring: break through and keep moving!"
+msgstr "Pierścień biegaczy: przebij się i nie zatrzymuj się!"
+
+msgid "CARRION FLOCK  {seconds}s\nWatch the marked circles!"
+msgstr "STADO SĘPÓW  {seconds}s\nUważaj na oznaczone kręgi!"
+
+msgid "Carrion flock: wave {wave} / {waves}"
+msgstr "Stado sępów: fala {wave} / {waves}"
+
+msgid "OBELISK"
+msgstr "OBELISK"
+
+msgid "A Cursed Obelisk rises. Hold its circle for {seconds} s to summon its guardians."
+msgstr "Wyrasta przeklęty obelisk. Utrzymaj się w jego kręgu przez {seconds} s, aby przywołać strażników."
+
+msgid "Cursed Obelisk {distance}m: stand in its circle for {total} s (optional)"
+msgstr "Przeklęty obelisk {distance} m: stój w jego kręgu przez {total} s (opcjonalnie)"
+
+msgid "Cursed Obelisk: hold the circle {seconds} / {total} s"
+msgstr "Przeklęty obelisk: utrzymaj krąg {seconds} / {total} s"
+
+msgid "You left the circle. The obelisk's charge was reset."
+msgstr "Opuszczono krąg. Ładunek obelisku został wyzerowany."
+
+msgid "Guardians summoned! Defeat all {count} for a reward chest."
+msgstr "Strażnicy przywołani! Pokonaj wszystkich ({count}), aby zdobyć skrzynię z nagrodą."
+
+msgid "Obelisk guardians left: {count}"
+msgstr "Pozostali strażnicy obelisku: {count}"
+
+msgid "Guardian defeated. {count} left."
+msgstr "Strażnik pokonany. Pozostało: {count}."
+
+msgid "The guardians fell! A reward chest appeared."
+msgstr "Strażnicy polegli! Pojawiła się skrzynia z nagrodą."
+
+msgid "The guardians vanished into the storm."
+msgstr "Strażnicy zniknęli w burzy."
+
+msgid "The Cursed Obelisk sinks into the sand."
+msgstr "Przeklęty obelisk zapada się w piasek."
+
+msgid "{boss} has fallen! Victory secured. A reward chest appeared."
+msgstr "{boss} — zwycięstwo! Wygrana zapewniona. Pojawiła się skrzynia z nagrodą."
+
+msgid "{boss} has fallen! Victory secured."
+msgstr "{boss} — zwycięstwo! Wygrana zapewniona."
+
+msgid "VICTORY SECURED"
+msgstr "ZWYCIĘSTWO ZAPEWNIONE"
+
+msgid "Finding a safe spot for the reward chest..."
+msgstr "Szukanie bezpiecznego miejsca na skrzynię z nagrodą..."
+
+msgid "Reward claimed. The run is ending..."
+msgstr "Nagroda odebrana. Rozgrywka się kończy..."
+
+msgid "Open the reward chest: {input:interact}"
+msgstr "Otwórz skrzynię z nagrodą: {input:interact}"
+
+msgid "Hold {input:dash} to finish without the chest"
+msgstr "Przytrzymaj {input:dash}, aby zakończyć bez skrzyni"
+
+msgid "Hold {input:dash} to finish the run"
+msgstr "Przytrzymaj {input:dash}, aby zakończyć rozgrywkę"

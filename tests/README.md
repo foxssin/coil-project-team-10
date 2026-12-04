@@ -275,7 +275,8 @@ persistence leases, real profile stamp compared) checks the RunModePolicy:
 Timed Survival binds no encounter, never discovers a portal, places no oasis,
 builds no Insight site and refuses travel, Insight interaction and the optional
 summon (including the debug entry points) after long active-time advancement;
-it never schedules a boss and wins at exactly the survival time; Insight cards
+its only scheduled boss is the 5:00 finale (no boss event before it) and 5:00
+alone does not win; Insight cards
 are absent for every character across seeded offers, queued level-ups and a
 restart, while Endless still offers them and keeps its portal, oasis, encounters
 and boss schedule; the director pacing clock runs at 2x (stage, income and mixture
@@ -283,11 +284,70 @@ at 60 s equal Endless at 120 s, the initial income is unchanged) while health,
 elite chance, XP and the HUD difficulty keep real time; pause freezes the
 pacing clock; live and per-tick arrivals stay within the shipped cap.
 
+Intentionally changed expectations (Timed Survival Patch 2, commented in the
+suite): the policy now holds one scheduled finale slot, the HUD objective is
+"SURVIVE 5 MIN + SLAY THE BOSS", the former "a forced scheduled boss is
+refused" check is replaced by "no boss event before the 5:00 finale", and
+5:00 starts the finale instead of winning. `progression_wiring.gd`'s Survival
+test now kills the real finale boss (win recorded once, Abomination Slayer
+earned) instead of winning by time.
+
 ```
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/timed_survival.gd
 ```
 
 Expected summary: `TIMED SURVIVAL checks=N failures=0`.
+
+## Timed Survival events regression (Patch 2)
+
+`tests/regression/timed_survival_events.gd` (headless, real arenas, all four
+persistence leases; the real input, locale, audio and progress files are
+compared by SHA-256 before and after) covers the authored Timed timeline and
+the finale: RunFlow SECURED (appended state 10, PLAYING refused once secured,
+pause/choices resume in SECURED, the finale frame's own genuine deaths still
+count, later ones never); the policy flags; the BossSchedule finale lead (5:00
+exactly, time alone never meets the requirement, a lost finale retries); the
+TimedEventModel (one start per frame, late events MISSED, events at or after
+the finale never start, the continuous hold with reset, a 0.25 s per-frame
+credit cap and once-only completion, the guardian ledger with genuine kills,
+bounded refills, abandonment and a once-only reward); composition (Timed
+composes TimedEvents before the chests, Endless composes nothing new); the
+Runner ring (warning, held arrivals, three batches of at most six, 18 weak
+Runners on the 11 m ring, nothing on/near the player or overlapping, no burst
+after the hold, at most the free slots at 240 live, and a real escape for all
+three characters: one base-weapon hit per Runner, then walking out without a
+dash or a hit); the Cursed Obelisk (placement, HUD and locator, 11.9 s is not
+enough, leaving resets, pause and an upgrade choice freeze, one long frame
+adds at most 0.25 s, one protected elite guardian per frame, exemptions from
+distance cleanup and thinning, ordinary kills/deletions/replays never count,
+bounded refills, abandonment, spawn give-up, reserved slots at 240 live, ONE
+chest of exactly 1 level + 1 Cure opened explicitly, Dune Mastery for a MAX
+build); the Vulture wave (warning, at most one bird per frame and six alive
+including ordinary ones, income x0.5, unchanged telegraphs and attack budget,
+live physics with at most one committed dive); large deltas; the finale (no
+win at 5:00 or 100 s later, overtime HUD, a deleted boss is no victory and
+retries, the genuine kill secures and commits once); the SECURED phase
+(contact, poll, hazard, projectile, melee, forced late death, infection clock,
+spawns and rescue all closed; enemies frozen then retired without credit;
+pause; walking without dash/attack; queued choices first; same-frame modal
+kill; chest Cure stored / pouch full / heal + identity choice; one result;
+keyboard Space, PlayStation L2 and remapped finish holds; interact never
+finishes; an unplaceable chest; Restart keeps the single committed win;
+EN/DE/PL panel text with live glyphs and no bracketed button text); the
+outcome boundary after the victory (stale accepted-hit callbacks and direct
+or deferred defeat requests are refused in SECURED, behind a finale-frame
+upgrade choice and behind the pause menu, while the finish hold, the chest
+flow and `finish_run(true)` still end in one victory, and a defeat before the
+finale kill or in Endless still defeats); and an ignored obelisk still
+winning with every character. The ring escape walks for a fixed number of
+physics steps (2.4 s of simulated time), not a wall-clock window; the wall
+clock only bounds a hung engine.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/timed_survival_events.gd
+```
+
+Expected summary: `TIMED SURVIVAL EVENTS checks=N failures=0`.
 
 ## Five-skill build regression
 
@@ -349,7 +409,8 @@ the chest, replayed callbacks and deletion reserve nothing); the Cistern
 clear (immediate facts, chest inside the room while the 30-tier pressure
 runs, return caption and one approach hint, slot before Cure on a full pouch,
 travel keeps/hides chests, leaving unopened pays nothing, Restart resets);
-Timed Survival reserves no chest.
+Timed Survival reserves no chest during its first 20 s (its finale and
+obelisk chests are covered by `timed_survival_events.gd`).
 
 Intentionally changed expectations in older suites (reward timing only):
 `arena_composition.gd` counts nine controllers; `saint_independent.gd` and

@@ -232,13 +232,17 @@ func configure(player: Node3D, camera: Camera3D, spawn_director: Node, hazards: 
 	_build_marker()
 
 
-func apply_mode_policy(scheduled_events: bool, optional_events: bool) -> void:
+func apply_mode_policy(scheduled_events: bool, optional_events: bool, finale_lead_seconds: float = -1.0) -> void:
 	# Called once by Arena._ready() right after configure() (RunModePolicy).
-	# Timed Survival passes false/false: the schedule holds no slot at all
-	# (BossSchedule NO SCHEDULED EVENTS) and optional summons are refused.
+	# Timed Survival passes true/false/0: the single Survival finale event is
+	# due exactly at survival_duration (BossSchedule FINALE LEAD) and optional
+	# summons are refused. false for scheduled_events leaves the schedule
+	# without any slot (BossSchedule NO SCHEDULED EVENTS).
 	optional_events_enabled = optional_events
 	if not scheduled_events and schedule != null:
 		schedule.disable_scheduled_events()
+	elif schedule != null and finale_lead_seconds >= 0.0:
+		schedule.set_finale_lead(finale_lead_seconds)
 
 
 func is_survival_finale_settled() -> bool:

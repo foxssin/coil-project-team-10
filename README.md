@@ -2,13 +2,13 @@
 
 A **Bullet Heaven** (survivor-like) game made as a university team project in Godot 4. You fight waves of desert zombies on an endless sand plain. The world is top-down 3D: the player and enemies are `CharacterBody3D` nodes on the X/Z plane, viewed from a tilted camera.
 
-- **Modes:** *Endless* with recurring boss events and every optional event, and *Survive 5 Min* (Timed Survival). Timed Survival is normal-enemies-only: no Cistern/quicksand, no oasis, no Insight sites or Insight (Dune Sight) upgrades, no Forgotten Shelter, no optional summon and no scheduled boss. You win after 300 active seconds. Its ordinary spawn stages, income and mixture advance on a director pacing clock at twice the active time: 60 s of Survival spawns like 120 s of Endless, from the same initial rate. Enemy health, elites, XP and the run clock keep real time. One `RunModePolicy` (`scripts/run/run_mode_policy.gd`) holds these rules.
+- **Modes:** *Endless* with recurring boss events and every optional event, and *Survive 5 Min* (Timed Survival). Timed Survival has its own authored timeline instead of the Endless optional events (no Cistern/quicksand, no oasis, no Insight sites or Insight (Dune Sight) upgrades, no Forgotten Shelter, no optional summon): a Runner ring at 1:30, an optional Cursed Obelisk at 2:30, a Carrion Vulture wave at 3:45 and the Dune Abomination finale at 5:00. Only the genuine finale kill wins (never the timer alone); it secures the victory and lets you open the finale reward chest before the result. See [Timed Survival events and finale](#timed-survival-events-and-finale). Its ordinary spawn stages, income and mixture advance on a director pacing clock at twice the active time: 60 s of Survival spawns like 120 s of Endless, from the same initial rate. Enemy health, elites, XP and the run clock keep real time. One `RunModePolicy` (`scripts/run/run_mode_policy.gd`) holds these rules.
 - **Characters**, in menu order: Gunslinger (Pistol, Easy), Scattergunner (Shotgun, Medium), Desert Reaper (Scythe, Hard).
 - **Input and language:** keyboard/mouse and PC gamepads (Xbox, PlayStation, Nintendo, Steam-style or generic button prompts), rebindable controls, and an English text catalog prepared for more languages. See [Controllers and input](#controllers-and-input) and [Localization](#localization).
 - **Infection instead of HP:** the first zombie hit starts a 30 s countdown. Each later infection in the same run starts 3 s shorter, down to 5 s. Another hit while infected removes 5 s. Every accepted hit gives 2 s of immunity. You can carry **1 Cure**. A carried Cure is used automatically by the hit that would infect you. Picking one up while infected heals you at once.
 - **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards. A run builds at most **five** skills; once they are maxed the HUD shows `MAX LEVEL` and further level-ups offer the endless *Dune Mastery* reward.
 - **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run leaves a **reward chest** with one bonus level (a real upgrade choice), a Cure and a second carried-Cure slot for that run.
-- **Reward chests:** boss victories and the cistern trial leave a collectible chest (the Memory Cache placeholder model in amber) near where they were won. Open it with **Interact** (E / A / Cross, rebindable) within 2.6 m; walking over it never collects it. See [Reward chests](#reward-chests).
+- **Reward chests:** boss victories, the cistern trial and the Timed Survival obelisk guardians leave a collectible chest (the Memory Cache placeholder model in amber) near where they were won. Open it with **Interact** (E / A / Cross, rebindable) within 2.6 m; walking over it never collects it. See [Reward chests](#reward-chests).
 - **Also in the game:** rescue carriers (a marked Tank that always drops a Cure if you are infected with none in hand), rare oases with a gift choice, elites, and the Bloated Zombie's infectious death puddles.
 - **Combat and Identity:** two specialist enemies on the desert surface, the **Carrion Vulture** (untouchable in the air, dives onto a marked circle, then is stuck on the ground) and the **Burrowing Scorpion** (digs in, travels under a visible sand trace, erupts under a marked circle). Also the optional **Forgotten Shelter**, a rare place whose one choice reads differently for a Human and for a mutated survivor. See [Combat and Identity](#combat-and-identity).
 - **Meta progression (local, offline):** achievements and a Progress screen (Title and Pause) backed by one versioned local profile. Unlock rules for characters and starting worlds exist; every shipped character and the current world stay available. No permanent stat boosts and no currency. See [Meta progression](#meta-progression).
@@ -786,7 +786,8 @@ Command line (after installing templates): `godot --headless --path . --export-r
 - The game has two areas, one scheduled boss and one optional Insight boss (the Thirsting Saint). Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
 - Insight tracks, memory caches, the Echo Shrine and the optional Thirsting Saint are implemented. The Forgotten Shelter is the first identity-specific encounter; its reward is identical for both identities by design. The Saint's, the specialists' and the Shelter's visuals are code-built placeholders.
 - The Carrion Vulture and Burrowing Scorpion are surface-only; the Sunken Cistern pool and the cistern trial waves are unchanged. The Forgotten Shelter is placed once per run near the player and stays put. In the endless desert you may leave it far behind (there is no edge arrow for it). An oasis or Insight site that appears *later* may be placed near it. When two interaction prompts overlap, a reward chest is opened first, then the Insight site is examined, then the Shelter; one press acts on exactly one of them.
-- Reward chests reuse the Memory Cache placeholder model (amber tint) and the existing world prompt; there is no final chest artwork yet. A cistern chest left unopened stays below when you return (the return portal and a toast warn first). No existing boss ends a run (Timed Survival has no scheduled boss), so there is no secured boss-victory reward phase yet; a timed finale and its chest are planned for a later patch.
+- Reward chests reuse the Memory Cache placeholder model (amber tint) and the existing world prompt; there is no final chest artwork yet. A cistern chest left unopened stays below when you return (the return portal and a toast warn first). The Timed Survival finale chest is collected in the SECURED reward phase (see [Timed Survival events and finale](#timed-survival-events-and-finale)).
+- Timed Survival events reuse existing enemies, sounds and code-built placeholder markers (the obelisk is a dark prism inside a purple ring); there is no final event art. The desert's random cacti may still appear inside an obelisk circle after the ground tiles recycle; the circle stays usable. The finish/skip hold reuses the dash binding because no new input action was added.
 
 ### Planned languages and proofreading
 
@@ -868,12 +869,15 @@ controller (`RewardChestController`, composed last under `Controllers`).
 | Scheduled boss (Dune Abomination) | kill, kill XP, boss counter, schedule, achievement | its guaranteed Cure (formerly dropped on the ground) |
 | Optional Thirsting Saint | kill, ledger completion, milestone/achievement | one bonus level + one Cure |
 | Cistern trial | clear, milestone/achievement, Return unlock, pressure | second Cure slot (run only), one bonus level, one Cure |
+| Timed Survival finale (Dune Abomination) | kill, kill XP, boss counter, achievement, the secured victory (committed once) | its guaranteed Cure, in the SECURED reward phase |
+| Timed Survival Cursed Obelisk guardians | each genuine guardian kill (ordinary kill + XP) | one bonus level + one Cure |
 
 - **Opening:** press Interact within 2.6 m; the world prompt shows the live
   glyph of your binding and family. One press opens one chest (the nearest;
   ties go to the oldest) and never also triggers an Insight site or the
   Forgotten Shelter. Opening is impossible while paused, in a menu, during
-  travel or after the result.
+  travel or after the result; it works in normal play and in the Timed
+  Survival SECURED reward phase.
 - **Cures** follow the normal pickup rule: infected heals, room stores,
   healthy with a full pouch leaves the Cure as a normal ground pickup (the
   toast says "full"). Bonus levels open the normal upgrade choice, including
@@ -912,6 +916,34 @@ There is no forced/pity spawn. Discovery RNG is separate from placement RNG.
 A successful roll retries unsafe placement without another probability roll.
 A retired entrance cannot be recreated, even by the deterministic debug hook;
 a fresh run gets a fresh discovery model. Failed travel does not retire it.
+
+### Timed Survival events and finale
+
+*Survive 5 Min* has its own authored timeline (`scripts/timed/`, data in
+`data/run/standard_timed_events.tres`) and a real finale. All times are active
+play seconds; pause, menus and choices freeze every event. Endless is
+unchanged and has none of this. Timed still has no Cistern, oasis, Insight
+sites/Dune Sight, Saint summon or Forgotten Shelter.
+
+| Time | Event | Rules |
+|---|---|---|
+| 0-90 s | warm-up | ordinary arrivals at the Timed 2x pacing clock |
+| 90 s | **Runner ring** | 2 s warning (shriek, a ground ring around you, banner) while ordinary arrivals pause; then 18 weak Runners (1 HP, base XP) emerge on a closed 11 m ring in three batches of six within about 0.3 s and close in. Every character breaks out by killing one or two Runners with a normal hit and walking through; no dash is needed. Slots inside obstacles, on other enemies or beyond the live cap are skipped, never moved closer. |
+| 150 s | **Cursed Obelisk** (optional) | A marked circle about 12 m away (edge arrow "OBELISK"). Stand inside for 12 continuous seconds (leaving resets the charge) to summon three guardian elites (two Tanks, one Infected Jackal). Defeating all three for real leaves ONE reward chest: one bonus level + one Cure (Dune Mastery for a maxed build). Standing alone pays nothing; ordinary kills never count; a guardian that vanishes without a kill is replaced at most three times. Ignoring it changes nothing else; an uncharged obelisk sinks when the finale starts. |
+| 225 s | **Carrion Vulture wave** | 2.5 s warning, then four subwaves of two Vultures every 6 s, never more than six Vultures alive (ordinary ones included). Ordinary income is halved for 30 s. Each bird keeps its normal marked dive, and the run's shared attack budget still allows only one Vulture dive at a time. |
+| 300 s | **Finale** | The Dune Abomination's normal arrival warning starts exactly at 5:00. The timer alone never wins: the clock keeps running (OVERTIME) until the boss is genuinely killed. A boss that disappears without a kill returns after a 5 s warning. |
+
+**Secured victory.** The finale kill secures the win at once (a new run-flow
+state, SECURED): every enemy freezes and then crumbles away (no kills, XP or
+drops), nothing can hurt you any more, the infection clock stops and no
+enemy spawns. You can still walk. The boss's guaranteed Cure lies in a reward
+chest nearby. Open it with Interact; its Cure and any queued level-up or
+identity choice resolve first, then the victory result appears once. To
+finish without the chest (or while it is still being placed) hold the Sand
+Step/dash button for one second; the panel shows its live glyph (Space, LT,
+L2 or your remapped key). Interact never finishes the run. The pause menu still
+works; the win is recorded once at the end of the finale frame, so Restart
+from the reward phase keeps it.
 
 
 ### Immediate local achievements

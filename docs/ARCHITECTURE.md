@@ -108,6 +108,7 @@ Each controller is a child of the `Controllers` node, created in `_compose_contr
 | `OptionalBossController` | optional-boss summon permission, reward ledger commit | (called by Discovery and the kill pipeline) |
 | `DiscoveryController` (`RunModal`) | DISCOVERY modal, Insight sites (field, model, menu), Interact input | `resolved`, `changed` |
 | `TravelController` | AREA_TRAVEL sequence, portal channel, generation-guarded fade tween | `arrived`, `entered`, `resolved`, `changed` |
+| `TimedEventController` (Timed Survival only; [`scripts/timed/`](../scripts/timed/)) | the authored Timed timeline as explicit run-owned states (`TimedEventModel`: event phases, obelisk hold, guardian ledger; data `TimedEventSchedule`): Runner ring, optional Cursed Obelisk + guardians, Vulture wave, the finale hand-over, timeline pressure on the `SpawnDirector`, its HUD lines/locator and the SECURED finale panel with the finish hold | `changed`; reserves the obelisk chest through `request_chest()`; the Arena calls `advance`, `on_kill_accepted`, `close_for_victory`, `cancel_for_result`, `advance_secured` |
 | `RewardChestController` (composed LAST) | collectible reward chests: run-owned ledger (`RewardChestModel`), bounded placement, Interact opening (gets the press before Discovery/encounters), return-portal hint; pays bonus levels, Cures and the run-only second slot through `RunState`/`CureController` | `changed`, `opened(id, outcome)`; producers call `request_chest()` (Arena kill pipeline, `OptionalBossController`, `context.reward_chests`) |
 | `RunEncounter` nodes | authored map- or area-specific encounters (children of `Encounters` in the arena scene: `CisternTrial`, `ForgottenShelter`); per-run state, optional `EncounterModal` | answers to blocker queries; `context.request_level_up`, `context.request_modal`, `context.grant_blessing`; `milestone_committed(id, subject)` |
 
@@ -125,7 +126,7 @@ Autoloads (`RunSession`, `GameAudio`, `GameLocale`, `GameInput`, `GameProgress`)
 | Verified encounter milestone | `RunEncounter.commit_milestone(id, subject)` → Arena forwards (`milestone_committed`) | Right after the encounter's own once-only reward reservation (and, where it grants one, the reward commit) |
 | Genuine kill by enemy id | Arena kill pipeline → `ProgressRun.record_kill(definition.id)` | Every accepted kill; committed only with the run result |
 | Optional boss victory | `OptionalBossController.reward_committed(boss_id)` → Arena forwards | Only after `commit_optional_reward()` succeeded |
-| Run result | Arena `_enter_result()` → `ProgressRun.finish()` | The single RESULT entry; Survival wins only with the real requirement |
+| Run result | Arena `_enter_result()` → `ProgressRun.finish()` | The single RESULT entry; Survival wins only with the real requirement. A Timed Survival secured finale commits once at the end of the finale frame instead (the RESULT entry then commits nothing again) |
 | Run abandoned | Arena `_exit_tree()` → `ProgressRun.abandon()` | Restart, Title, debug Reset, exit |
 
 The Arena forwards milestone ids without naming them. A run is tainted (commits nothing) when it is an explicit debug fixture or used a debug lock bypass; a debug engine alone never taints a run.
@@ -143,7 +144,7 @@ The Arena forwards milestone ids without naming them. A run is tainted (commits 
   - When the choice is complete, the modal emits `resolved`. The Arena then applies the **single resume policy** (`_resume_after_modal`):
     1. a pending mutation, unless a Survival win is due;
     2. otherwise queued level-ups (`present_next()` if UPGRADE is already open);
-    3. otherwise PLAYING.
+    3. otherwise `RunFlow.resume_state()`: PLAYING, or SECURED after a secured Timed finale.
 - **RunEncounter** ([`run_encounter.gd`](../scripts/run/run_encounter.gd), Node)
   - `area_id` restricts the encounter to one area; empty means every area.
   - Hooks: `bind_context`, `_on_bound`, `advance`, `on_area_entered`, `allows_boss_advance`, `travel_block_reason`, `sealed_portal_caption`, `interaction_block_reason`, `summon_block_reason`, `owns_spawning`, `on_run_result`, `snapshot`, `debug_defeat_wave`, `get_modal`.
@@ -162,20 +163,25 @@ The Arena forwards milestone ids without naming them. A run is tainted (commits 
 ## 4. Run-flow state machine and event flow
 
 ```
-PLAYING -> PAUSED | UPGRADE | RESULT | OASIS | AREA_TRAVEL | MUTATION | DISCOVERY | ENCOUNTER
-PAUSED -> PLAYING | TRANSITION        TRANSITION -> PAUSED (scene change rejected)
-UPGRADE -> PLAYING | RESULT | MUTATION
-OASIS / AREA_TRAVEL -> PLAYING | UPGRADE | RESULT | MUTATION
-MUTATION -> PLAYING | UPGRADE | RESULT
-DISCOVERY / ENCOUNTER -> PLAYING | UPGRADE | MUTATION | RESULT
+PLAYING -> PAUSED | UPGRADE | RESULT | OASIS | AREA_TRAVEL | MUTATION | DISCOVERY | ENCOUNTER | SECURED
+PAUSED -> PLAYING | TRANSITION | SECURED        TRANSITION -> PAUSED (scene change rejected)
+UPGRADE -> PLAYING | RESULT | MUTATION | SECURED
+OASIS / AREA_TRAVEL -> PLAYING | UPGRADE | RESULT | MUTATION | SECURED
+MUTATION -> PLAYING | UPGRADE | RESULT | SECURED
+DISCOVERY / ENCOUNTER -> PLAYING | UPGRADE | MUTATION | RESULT | SECURED
+SECURED -> PAUSED | UPGRADE | MUTATION | RESULT
 RESULT -> (terminal; Restart/Title reload the scene)
 ```
 
-The numeric values are a debug and test contract (0 = PLAYING … 8 = DISCOVERY, 9 = ENCOUNTER). New states must be **appended**.
+The numeric values are a debug and test contract (0 = PLAYING … 8 = DISCOVERY, 9 = ENCOUNTER, 10 = SECURED). New states must be **appended**.
+
+**SECURED (Timed Survival finale, fail closed).** `RunFlow.secure()` is a one-way flag: PLAYING can never be entered again, SECURED cannot be entered before it, and every resume (`resume_state()`) goes to SECURED. Because the clock, infection, contact/hazard judging, projectiles, the directors and the timeline are all gated on PLAYING, none of them runs after the victory; `accepts_same_frame_events()` stays true only for the finale frame itself (one blast that killed the boss and its neighbours) and closes at its end. The tree keeps running (the player walks), the player is disarmed, enemies are frozen (`PROCESS_MODE_DISABLED` removes their bodies from physics) and retired a few per frame without death, and only `advance_secured()` runs: queued choices, the reward chest (`RunFlow.allows_world_interaction()`), the HUD and the finish hold. Pause, UPGRADE and MUTATION return to SECURED; RESULT follows once the finale chest was opened and every choice resolved, or after the finish hold.
 
 **Per frame** (`advance_frame`, PLAYING only):
 
-> pending mutation → clock → Survival win → infection expiry → cures → blessing → rescue → scheduled boss (unless an encounter holds it) → encounters → spawn director → hazards → oasis field → travel → heartbeat → locators and HUD → discovery hints
+> pending mutation → clock → Survival win → infection expiry → cures → blessing → rescue → scheduled boss (unless an encounter holds it) → Timed timeline (Timed Survival only) → encounters → spawn director → hazards → oasis field → travel → heartbeat → locators and HUD → discovery hints
+
+**Per frame in SECURED** (`advance_secured`): pending mutation → queued level-up → enemy retirement → reward chests → status visuals, locators and HUD → finish hold → automatic finish after the opened finale chest.
 
 **Per physics step** (PLAYING only, re-checked after each step):
 
@@ -188,7 +194,7 @@ The end of Sand Step protection replays the first three steps with zero added ti
 2. count the kill (and tally it by stable `EnemyDefinition.id` in the run's `ProgressRun`);
 3. XP (queued as level-ups);
 4. cure drop;
-5. optional-boss reward or scheduled-boss bookkeeping;
+5. the Timed timeline's guardian credit (accepted kills only), then optional-boss reward or scheduled-boss bookkeeping; a Timed Survival finale kill secures the victory here (before any modal callback) and reserves the finale chest with the boss's earned Cure;
 6. Survival check (before any level-up can open);
 7. HUD refresh;
 8. level-up check.
@@ -210,7 +216,7 @@ The end of Sand Step protection replays the first three steps with zero added ti
 **`Arena._ready()`:**
 
 1. Debug hooks (only `debug_fixture` in a debug engine), `RunFlow`, `RunState`, the run's `ProgressRun` (`GameProgress.begin_run`), player upgrade bindings.
-2. `_compose_controllers()` in this order: combat, cures, level-ups, mutation, optional boss, discovery, oasis, travel, reward chests (last: it receives the Interact press first; the optional boss gets its reference right after).
+2. `_compose_controllers()` in this order: combat, cures, level-ups, mutation, optional boss, discovery, oasis, travel, (Timed Survival only: the timeline, moved before the chests), reward chests (last: it receives the Interact press first; the optional boss gets its reference right after).
    - Every signal is connected **once** here.
    - Menu creation order is preserved (MutationMenu before the discovery card).
 3. Pause menu signals, contact protection, cursor, spawn markers.

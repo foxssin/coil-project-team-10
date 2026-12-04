@@ -86,7 +86,7 @@ func _ready() -> void:
 	if instructions != null:
 		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if RunSession.selected_mode == RunSession.Mode.SURVIVAL:
-			instructions.text = LocText.mark("Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00).")
+			instructions.text = LocText.mark("Choose a weapon. Survive the timed events, then slay the Dune Abomination that rises at 5:00.")
 		else:
 			instructions.text = LocText.mark("Choose a weapon. Shape your run. A boss rises every five minutes.")
 	selected_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED

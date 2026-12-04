@@ -10,13 +10,14 @@ extends Resource
 #   Endless   first event at first_event_seconds (300), then every
 #             interval_seconds (300): slots 300, 600, 900 ... An "event" is
 #             the arrival warning followed by the boss fight.
-#   Survival  ONE event only, at max(1, survival_duration - survival_lead_seconds)
-#             = 240 s with the shipped 300 s survival. Victory needs BOTH the
-#             full survival time AND that boss defeated (see Arena). The
-#             shipped Timed Survival mode schedules NO event at all
-#             (RunModePolicy.scheduled_boss_events = false, BossSchedule
-#             NO SCHEDULED EVENTS): its victory is the full time alone. These
-#             rules apply again if that policy flag is switched back on.
+#   Survival  ONE event only, at max(1, survival_duration - lead) where lead
+#             is survival_lead_seconds (60 -> 240 s) unless the run's
+#             RunModePolicy.finale_lead_seconds overrides it. The shipped
+#             Timed Survival passes 0 (BossSchedule FINALE LEAD): the finale
+#             warning starts at 300 s, after its authored timeline
+#             (scripts/timed/). Victory needs BOTH the full survival time AND
+#             that boss defeated (see Arena); the timer alone never wins.
+#             These shared rules are unchanged (Endless uses the same file).
 #   Overlap   never: at most one event (warning or live boss) at a time, and
 #             at most HARD_MAX_BOSSES boss alive.
 #   No catch-up: when an Endless boss is finished at time t, the next event

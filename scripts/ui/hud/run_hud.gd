@@ -136,6 +136,46 @@ var travel_fade: ColorRect
 const REWARD_COLOR := Color(1.0, 0.8, 0.42)
 var reward_label: Label
 
+# ---------------------------------------------------------------------------
+# TIMED SURVIVAL EVENTS (scripts/timed/timed_event_controller.gd)
+# event_banner     centred warning ("RUNNER RING 1.4s ..."), same place and
+#                  style as the boss banner (the timeline closes before the
+#                  finale, so both never show at once)
+# event_line       side-panel objective lines (ring, obelisk charge/distance,
+#                  guardians left, flock wave) below the boss/schedule line
+# event_progress   the obelisk charge bar (hidden when the ratio is < 0)
+# timed_locator    edge arrow "OBELISK 23m" while the circle is off-screen
+# secured_panel    bottom-centre SECURED finale panel: title, status, the
+#                  chest prompt and the finish prompt drawn as PromptLines
+#                  ({input:interact} / {input:dash} are LIVE glyphs, never
+#                  bracketed text) and the finish-hold bar
+# The controller sends LocText descriptors every PLAYING/SECURED frame; labels
+# are only rewritten when the rendered text changed, and the stored
+# descriptors are re-rendered on a language change. hide_event_widgets()
+# clears all of it under a result.
+# ---------------------------------------------------------------------------
+const EVENT_COLOR := Color(1.0, 0.62, 0.3)
+const OBELISK_COLOR := Color(0.78, 0.6, 1.0)
+const SECURED_COLOR := Color(1.0, 0.86, 0.45)
+const SECURED_PROMPT_HEIGHT := 24.0
+# Chest states of update_secured (TimedEventController.CHEST_*).
+const SECURED_CHEST_PENDING := 1
+const SECURED_CHEST_READY := 2
+const SECURED_CHEST_OPENED := 3
+var event_banner: Label
+var event_line: Label
+var event_progress: ProgressBar
+var timed_locator: Control
+var secured_panel: PanelContainer
+var secured_title: Label
+var secured_status: Label
+var secured_chest_line: PromptLine
+var secured_finish_line: PromptLine
+var secured_progress: ProgressBar
+var _event_banner_message: Variant = null
+var _event_lines: Array = []
+var _secured_status_message: Variant = null
+
 
 # ---------------------------------------------------------------------------
 # LANGUAGE AND CONTROLLER PROMPTS
@@ -166,10 +206,11 @@ func _ready() -> void:
 	_build_portal_widgets()
 	_build_build_widget()
 	_build_reward_widget()
+	_build_timed_widgets()
 	for label: Label in [mode_label, time_label, kills_label, difficulty_label, level_label, xp_label,
 			character_label, cure_label, infection_label, ability_label, boss_name_label, boss_phase_label,
 			boss_banner, boss_line, oasis_label, toast_label, blessing_label, portal_label, build_label,
-			reward_label]:
+			reward_label, event_banner, event_line, secured_title, secured_status]:
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	ability_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ability_label.custom_minimum_size.x = 220.0
@@ -191,6 +232,7 @@ func _exit_tree() -> void:
 
 func _on_locale_changed(_locale: String) -> void:
 	_rerender_toast()
+	_rerender_timed()
 
 
 func _on_prompts_changed() -> void:
@@ -240,7 +282,8 @@ func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, tim
 	# The arena owns the run state and sends a snapshot here. The HUD only
 	# formats it: hiding this scene cannot stop time or change the score.
 	# survival_boss: the run has a scheduled finale (RunModePolicy). Timed
-	# Survival has none, so its objective is only the timer.
+	# Survival has one (the Dune Abomination at 5:00), so its objective names
+	# both the timer and the boss; false is kept for a slot-less schedule.
 	_last_elapsed = elapsed
 	if controls_hint != null:
 		controls_hint.visible = not _hints_disabled and elapsed < _hint_until
@@ -456,7 +499,10 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 		# The regular schedule simply waits behind an optional fight.
 		line = LocText.translate("OPTIONAL FIGHT - scheduled bosses wait for it")
 	elif survival:
-		if phase != 0 and elapsed >= time_limit:
+		if bool(state.get("secured", false)):
+			# The finale fell: the victory is secured (RunFlow SECURED).
+			line = LocText.translate("VICTORY SECURED")
+		elif phase != 0 and elapsed >= time_limit:
 			line = LocText.translate("OVERTIME: DEFEAT THE BOSS TO WIN")
 			urgent = true
 		elif phase != 0:
@@ -558,6 +604,96 @@ func update_reward_chests(count: int) -> void:
 			reward_label.text = text
 
 
+func update_timed_event(banner: Variant, lines: Array, ratio: float) -> void:
+	# See TIMED SURVIVAL EVENTS. banner: descriptor or null; lines: descriptors.
+	if event_banner == null:
+		return
+	if not _same_message(banner, _event_banner_message) or lines != _event_lines:
+		_event_banner_message = banner
+		_event_lines = lines.duplicate(true)
+		_rerender_timed()
+	if typeof(banner) != TYPE_NIL:
+		var blink := fmod(_last_elapsed * 4.0, 1.0) < 0.5
+		event_banner.add_theme_color_override("font_color", EVENT_COLOR if blink else TOAST_COLOR)
+	event_progress.visible = ratio >= 0.0
+	if ratio >= 0.0:
+		event_progress.value = clampf(ratio, 0.0, 1.0)
+
+
+func update_timed_locator(active: bool, screen_position: Vector2, distance: float) -> void:
+	if timed_locator == null:
+		return
+	if active:
+		var text := LocText.tr_format("{label} {distance}m", {"label": LocText.msg("OBELISK"),
+			"distance": roundi(maxf(0.0, distance))})
+		if timed_locator.label_text != text:
+			timed_locator.label_text = text
+	timed_locator.set_target(active, screen_position)
+
+
+func update_secured(state: Dictionary) -> void:
+	# The SECURED finale panel (see TIMED SURVIVAL EVENTS). {} hides it.
+	if secured_panel == null:
+		return
+	var shown := bool(state.get("visible", false))
+	secured_panel.visible = shown
+	if not shown:
+		return
+	var chest := int(state.get("chest", 0))
+	var status: Variant = null
+	if chest == SECURED_CHEST_PENDING:
+		status = LocText.msg("Finding a safe spot for the reward chest...")
+	elif chest == SECURED_CHEST_OPENED:
+		status = LocText.msg("Reward claimed. The run is ending...")
+	if not _same_message(status, _secured_status_message):
+		_secured_status_message = status
+		secured_status.text = LocText.render(status)
+	secured_status.visible = typeof(status) != TYPE_NIL
+	secured_chest_line.visible = chest == SECURED_CHEST_READY
+	if secured_chest_line.visible:
+		secured_chest_line.set_message(LocText.mark("Open the reward chest: {input:interact}"))
+	if chest == SECURED_CHEST_READY or chest == SECURED_CHEST_PENDING:
+		secured_finish_line.set_message(LocText.mark("Hold {input:dash} to finish without the chest"))
+	else:
+		secured_finish_line.set_message(LocText.mark("Hold {input:dash} to finish the run"))
+	var hold := clampf(float(state.get("hold", 0.0)), 0.0, 1.0)
+	secured_progress.value = hold
+
+
+func get_timed_text() -> String:
+	# Rendered banner + objective lines (validation helper).
+	var parts := PackedStringArray()
+	if event_banner != null and event_banner.visible:
+		parts.append(event_banner.text)
+	if event_line != null and event_line.visible:
+		parts.append(event_line.text)
+	return "\n".join(parts)
+
+
+static func _same_message(a: Variant, b: Variant) -> bool:
+	# Descriptor equality without comparing a Dictionary with Nil.
+	if typeof(a) != typeof(b):
+		return false
+	return typeof(a) == TYPE_NIL or a == b
+
+
+func _rerender_timed() -> void:
+	if event_banner == null:
+		return
+	var banner_text := LocText.render(_event_banner_message)
+	if event_banner.text != banner_text:
+		event_banner.text = banner_text
+	event_banner.visible = not banner_text.is_empty()
+	var line_text := LocText.render(_event_lines) if not _event_lines.is_empty() else ""
+	if event_line.text != line_text:
+		event_line.text = line_text
+	event_line.visible = not line_text.is_empty()
+	if secured_status != null and typeof(_secured_status_message) != TYPE_NIL:
+		secured_status.text = LocText.render(_secured_status_message)
+	if secured_title != null:
+		secured_title.text = LocText.translate("VICTORY SECURED")
+
+
 func set_travel_fade(alpha: float) -> void:
 	# 0 = invisible, 1 = black. Called by the travel sequence's tween.
 	if travel_fade == null:
@@ -638,6 +774,14 @@ func hide_event_widgets() -> void:
 		set_travel_fade(0.0)
 	if reward_label != null:
 		reward_label.visible = false
+	if event_banner != null:
+		_event_banner_message = null
+		_event_lines = []
+		event_banner.visible = false
+		event_line.visible = false
+		event_progress.visible = false
+		timed_locator.set_target(false, Vector2.ZERO)
+		secured_panel.visible = false
 
 
 func _build_event_widgets() -> void:
@@ -760,6 +904,85 @@ func _build_reward_widget() -> void:
 	reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(reward_label)
 	box.move_child(reward_label, portal_progress.get_index() + 1)
+
+
+func _build_timed_widgets() -> void:
+	# See TIMED SURVIVAL EVENTS. Side lines below the boss/schedule line.
+	var box := kills_label.get_parent()
+	event_line = _make_label(16, OBELISK_COLOR)
+	event_line.name = "TimedEventLine"
+	event_line.custom_minimum_size.x = 220.0
+	event_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(event_line)
+	box.move_child(event_line, boss_line.get_index() + 1)
+	event_progress = _make_bar(OBELISK_COLOR, 8.0)
+	event_progress.name = "TimedEventProgress"
+	box.add_child(event_progress)
+	box.move_child(event_progress, event_line.get_index() + 1)
+	event_banner = _make_centered_label(30, 96.0)
+	event_banner.name = "TimedEventBanner"
+	add_child(event_banner)
+	timed_locator = _make_locator(OBELISK_COLOR, LocText.mark("OBELISK"))
+	# Bottom-centre SECURED panel (above the controls hint row).
+	secured_panel = PanelContainer.new()
+	secured_panel.name = "SecuredPanel"
+	secured_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	secured_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	secured_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	secured_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	secured_panel.custom_minimum_size = Vector2(520, 0)
+	secured_panel.offset_left = -260.0
+	secured_panel.offset_right = 260.0
+	secured_panel.offset_bottom = -64.0
+	secured_panel.offset_top = -200.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.05, 0.02, 0.88)
+	style.border_color = SECURED_COLOR
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 16.0
+	style.content_margin_right = 16.0
+	style.content_margin_top = 10.0
+	style.content_margin_bottom = 10.0
+	secured_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 6)
+	secured_panel.add_child(column)
+	secured_title = _make_label(26, SECURED_COLOR)
+	secured_title.name = "SecuredTitle"
+	secured_title.visible = true
+	secured_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	secured_title.text = LocText.translate("VICTORY SECURED")
+	column.add_child(secured_title)
+	secured_status = _make_label(16, TOAST_COLOR)
+	secured_status.name = "SecuredStatus"
+	secured_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(secured_status)
+	secured_chest_line = _make_prompt_line("SecuredChestLine")
+	column.add_child(secured_chest_line)
+	secured_finish_line = _make_prompt_line("SecuredFinishLine")
+	column.add_child(secured_finish_line)
+	secured_progress = _make_bar(SECURED_COLOR, 8.0)
+	secured_progress.name = "SecuredFinishProgress"
+	secured_progress.visible = true
+	secured_progress.value = 0.0
+	column.add_child(secured_progress)
+	secured_panel.visible = false
+	add_child(secured_panel)
+	# The travel fade stays the topmost HUD widget.
+	if travel_fade != null:
+		move_child(travel_fade, get_child_count() - 1)
+
+
+func _make_prompt_line(node_name: String) -> PromptLine:
+	var line := PromptLine.new()
+	line.name = node_name
+	line.font_size = 18
+	line.glyph_height = SECURED_PROMPT_HEIGHT
+	line.text_color = TOAST_COLOR
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	return line
 
 
 func _make_label(font_size: int, color: Color) -> Label:

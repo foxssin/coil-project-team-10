@@ -292,6 +292,10 @@ var difficulty_health_multiplier: float = 1.0
 var is_elite := false
 # XP this kill is worth; -1 = the definition's xp_reward.
 var xp_reward_override: int = -1
+# A REQUIRED event actor (set by its producer before add_child, never by the
+# director): exempt from distance cleanup, cap replacement and crowd thinning,
+# exactly like the marked rescue carrier. Its kill stays an ordinary kill.
+var is_event_protected := false
 # Seed for behavior randomness (Jackal circling time/direction), so seeded
 # validation runs are reproducible. 0 = randomize.
 var behavior_seed: int = 0
@@ -598,8 +602,10 @@ func _ground_shadow_visible() -> bool:
 
 func _is_despawn_exempt() -> bool:
 	# Hook: true keeps this enemy alive however far away it is.
-	# The marked rescue carrier is exempt here; the boss script overrides it.
-	return is_cure_carrier
+	# The marked rescue carrier and a REQUIRED event actor (is_event_protected,
+	# e.g. a Timed Survival obelisk guardian) are exempt here; the boss script
+	# overrides it.
+	return is_cure_carrier or is_event_protected
 
 
 func get_hit_radius_bonus() -> float:

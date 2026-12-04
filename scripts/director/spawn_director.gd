@@ -63,6 +63,24 @@ extends Node
 # stage) after make_room_for_special() made a slot if the arena was full.
 # Neither the rescue nor the boss ever removes the boss or a marked carrier.
 #
+# TIMED TIMELINE PRESSURE (Timed Survival only; scripts/timed/)
+# The TimedEventController calls set_timeline_pressure(hold, income_scale)
+# every PLAYING frame (defaults mean "no event"):
+#   hold          the normal schedule earns and spends NOTHING (the Runner
+#                 ring briefly pauses ordinary arrivals); markers still follow
+#                 the camera and the rescue path is untouched
+#   income_scale  multiplies ordinary income (the Vulture wave REPLACES part
+#                 of the ordinary arrivals instead of stacking on top)
+# Like boss pressure, every change discards the bank, tick phase and planned
+# pick, so releasing a hold can never spend a saved-up burst. Boss pressure
+# and timeline pressure combine (the smaller income wins).
+#
+# PROTECTED ACTORS
+# An enemy with is_event_protected (a required Timed obelisk guardian) is
+# treated like the marked rescue carrier and the boss: cap replacement
+# (_make_room) and crowd thinning never remove it, and distance cleanup
+# exempts it (Enemy._is_despawn_exempt).
+#
 # AREAS (area travel)
 # The arena keeps THIS director (same SpawnBudget instance, RNG, points,
 # tick phase and statistics) when the player travels. It only calls:
@@ -135,6 +153,12 @@ var enemies_replaced_for_boss: int = 0
 var enemies_thinned: int = 0
 # Pressure ON/OFF transitions (each one discarded the budget's bank).
 var event_transitions: int = 0
+# Timed timeline pressure (see TIMED TIMELINE PRESSURE).
+var timeline_hold := false
+var timeline_income_scale: float = 1.0
+var timeline_transitions: int = 0
+# Ordinary director steps skipped by a timeline hold (diagnostics).
+var timeline_held_steps: int = 0
 
 # The marked rescue carrier (null when none). See RESCUE CARRIER in arena.gd.
 var rescue_carrier: Node3D = null
@@ -216,8 +240,13 @@ func advance(delta: float, elapsed: float) -> int:
 		_spawn_points.update_positions(_camera, _player.global_position.y)
 	if not spawning_enabled or model == null or _enemies == null:
 		return 0
+	if timeline_hold:
+		# See TIMED TIMELINE PRESSURE: no income, no tick, no arrival.
+		timeline_held_steps += 1
+		return 0
 	var cap := get_ordinary_cap()
 	var income_scale := event_income_scale if event_pressure_active else 1.0
+	income_scale = minf(income_scale, timeline_income_scale)
 	var picks := model.advance(delta, elapsed, _enemies.get_child_count(), live_by_id, cap, income_scale)
 	var spawned := 0
 	for pick in picks:
@@ -256,6 +285,25 @@ func set_event_pressure(active: bool, income_scale: float = 1.0, live_cap: int =
 	event_reserved_slots = clampi(reserved_slots, 0, 4)
 
 
+func set_timeline_pressure(hold: bool, income_scale: float = 1.0) -> void:
+	# See TIMED TIMELINE PRESSURE. Instance-local; rules are never touched.
+	var scale := clampf(income_scale, 0.0, 1.0) if is_finite(income_scale) else 1.0
+	if hold != timeline_hold or not is_equal_approx(scale, timeline_income_scale):
+		timeline_transitions += 1
+		if model != null:
+			model.points = 0.0
+			model.tick_accumulator = 0.0
+			model.next_pick = {}
+	timeline_hold = hold
+	timeline_income_scale = scale
+
+
+static func is_protected_actor(enemy: Node) -> bool:
+	# Never removed by cap replacement or crowd thinning (see PROTECTED ACTORS).
+	# Every child of the Enemies container is an enemy.gd instance.
+	return enemy.is_in_group(&"bosses") or bool(enemy.is_cure_carrier) or bool(enemy.is_event_protected)
+
+
 func thin_crowd(max_removals: int, min_distance: float) -> int:
 	# While a boss event is active and MORE ordinary enemies live
 	# than the event cap allows, remove up to max_removals of the FARTHEST
@@ -272,7 +320,7 @@ func thin_crowd(max_removals: int, min_distance: float) -> int:
 		var farthest: Node3D = null
 		var best := min_sq
 		for enemy in _enemies.get_children():
-			if enemy.is_cure_carrier or enemy.is_in_group(&"bosses") or enemy.is_dead:
+			if is_protected_actor(enemy) or enemy.is_dead:
 				continue
 			var offset: Vector3 = enemy.global_position - _player.global_position
 			offset.y = 0.0
@@ -623,7 +671,7 @@ func _make_room() -> int:
 		var farthest: Node3D = null
 		var best := -1.0
 		for enemy in _enemies.get_children():
-			if enemy.is_cure_carrier or enemy.is_in_group(&"bosses"):
+			if is_protected_actor(enemy):
 				continue
 			var distance: float = (enemy.global_position - _player.global_position).length_squared()
 			if distance > best:

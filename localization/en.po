@@ -273,8 +273,8 @@ msgstr "CHOOSE YOUR SURVIVOR"
 msgid "Choose a weapon. Shape your run."
 msgstr "Choose a weapon. Shape your run."
 
-msgid "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
-msgstr "Choose a weapon. Survive 5:00 AND slay the Dune Abomination (it rises at 4:00)."
+msgid "Choose a weapon. Survive the timed events, then slay the Dune Abomination that rises at 5:00."
+msgstr "Choose a weapon. Survive the timed events, then slay the Dune Abomination that rises at 5:00."
 
 msgid "Choose a weapon. Shape your run. A boss rises every five minutes."
 msgstr "Choose a weapon. Shape your run. A boss rises every five minutes."
@@ -1175,7 +1175,8 @@ msgstr "CISTERN TRIAL UNAVAILABLE - Return unlocked"
 msgid "SURVIVE 5 MIN + SLAY THE BOSS"
 msgstr "SURVIVE 5 MIN + SLAY THE BOSS"
 
-#. Timed Survival without a scheduled finale boss (normal enemies only).
+#. A Survival run without a scheduled finale boss (no shipped mode since
+#. Timed Survival Patch 2; kept for the slot-less schedule contract).
 msgid "SURVIVE 5 MIN"
 msgstr "SURVIVE 5 MIN"
 
@@ -1842,3 +1843,76 @@ msgstr "Interact / examine / open"
 
 msgid "More rewards remain in this chest. Open it again."
 msgstr "More rewards remain in this chest. Open it again."
+
+#. Timed Survival authored events (Patch 2). Event warning banners.
+msgid "RUNNER RING  {seconds}s\nBreak through the circle!"
+msgstr "RUNNER RING  {seconds}s\nBreak through the circle!"
+
+msgid "Runner ring: break through and keep moving!"
+msgstr "Runner ring: break through and keep moving!"
+
+msgid "CARRION FLOCK  {seconds}s\nWatch the marked circles!"
+msgstr "CARRION FLOCK  {seconds}s\nWatch the marked circles!"
+
+msgid "Carrion flock: wave {wave} / {waves}"
+msgstr "Carrion flock: wave {wave} / {waves}"
+
+#. Edge arrow tag of the optional Cursed Obelisk circle.
+msgid "OBELISK"
+msgstr "OBELISK"
+
+msgid "A Cursed Obelisk rises. Hold its circle for {seconds} s to summon its guardians."
+msgstr "A Cursed Obelisk rises. Hold its circle for {seconds} s to summon its guardians."
+
+msgid "Cursed Obelisk {distance}m: stand in its circle for {total} s (optional)"
+msgstr "Cursed Obelisk {distance}m: stand in its circle for {total} s (optional)"
+
+msgid "Cursed Obelisk: hold the circle {seconds} / {total} s"
+msgstr "Cursed Obelisk: hold the circle {seconds} / {total} s"
+
+msgid "You left the circle. The obelisk's charge was reset."
+msgstr "You left the circle. The obelisk's charge was reset."
+
+msgid "Guardians summoned! Defeat all {count} for a reward chest."
+msgstr "Guardians summoned! Defeat all {count} for a reward chest."
+
+msgid "Obelisk guardians left: {count}"
+msgstr "Obelisk guardians left: {count}"
+
+msgid "Guardian defeated. {count} left."
+msgstr "Guardian defeated. {count} left."
+
+msgid "The guardians fell! A reward chest appeared."
+msgstr "The guardians fell! A reward chest appeared."
+
+msgid "The guardians vanished into the storm."
+msgstr "The guardians vanished into the storm."
+
+msgid "The Cursed Obelisk sinks into the sand."
+msgstr "The Cursed Obelisk sinks into the sand."
+
+#. Timed Survival finale: the boss kill secured the victory (reward phase).
+msgid "{boss} has fallen! Victory secured. A reward chest appeared."
+msgstr "{boss} has fallen! Victory secured. A reward chest appeared."
+
+msgid "{boss} has fallen! Victory secured."
+msgstr "{boss} has fallen! Victory secured."
+
+msgid "VICTORY SECURED"
+msgstr "VICTORY SECURED"
+
+msgid "Finding a safe spot for the reward chest..."
+msgstr "Finding a safe spot for the reward chest..."
+
+msgid "Reward claimed. The run is ending..."
+msgstr "Reward claimed. The run is ending..."
+
+#. {input:interact} / {input:dash} are drawn as the live button glyphs.
+msgid "Open the reward chest: {input:interact}"
+msgstr "Open the reward chest: {input:interact}"
+
+msgid "Hold {input:dash} to finish without the chest"
+msgstr "Hold {input:dash} to finish without the chest"
+
+msgid "Hold {input:dash} to finish the run"
+msgstr "Hold {input:dash} to finish the run"

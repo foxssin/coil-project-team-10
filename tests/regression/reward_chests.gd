@@ -42,7 +42,9 @@ extends SceneTree
 #                one approach hint, slot-before-Cure on a full pouch, travel
 #                keeps/hides chests, leaving without opening pays nothing,
 #                Restart resets the run-only slot and every chest
-#   Survival     Timed Survival reserves no chest
+#   Survival     Timed Survival reserves no chest before its events (the
+#                Patch 2 finale and obelisk chests are covered by
+#                tests/regression/timed_survival_events.gd)
 #
 # Run (from the project root, after a fresh import):
 #   <godot_console.exe> --headless --path . --audio-driver Dummy \
@@ -1297,4 +1299,5 @@ func _test_timed_survival() -> void:
 		arena.advance_frame(1.0)
 	paused = false
 	check(arena.reward_chests.model.reserved_count == 0 and arena.reward_chests.unopened_in_current_area() == 0
-		and not arena.hud.reward_label.visible, "Timed Survival reserves no chest (its events stay off)")
+		and not arena.hud.reward_label.visible,
+		"Timed Survival reserves no chest in its first 20 s (its finale/obelisk chests: timed_survival_events.gd)")

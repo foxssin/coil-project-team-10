@@ -33,13 +33,21 @@ extends RefCounted
 #   - Survival: exactly one event unless a boss was lost without a kill;
 #     after the kill the schedule is finished for good.
 #
-# NO SCHEDULED EVENTS (RunModePolicy.scheduled_boss_events = false; Timed
-# Survival). disable_scheduled_events() marks the schedule finished BEFORE the
+# NO SCHEDULED EVENTS (RunModePolicy.scheduled_boss_events = false; no
+# shipped mode since Timed Survival Patch 2, kept as a model contract).
+# disable_scheduled_events() marks the schedule finished BEFORE the
 # first frame: is_due() is never true, no slot exists, seconds_until_next()
 # is -1 and a debug force is refused (BossDirector.debug_force_event checks
 # `finished`). There is no finale to slay, so survival_requirement_met()
 # becomes "the full survival time is reached"; finale_settled() is true from
 # the start. This stays the ONE Survival victory rule the Arena asks.
+#
+# FINALE LEAD (RunModePolicy.finale_lead_seconds; Timed Survival passes 0)
+# set_finale_lead(seconds) replaces BossEventRules.survival_lead_seconds for
+# THIS run before any event started: the single Survival event becomes due at
+# max(1, survival_duration - seconds). With 0 the finale warning starts exactly
+# when the timer reaches 5:00; the timer alone never wins, because
+# survival_requirement_met() still needs first_boss_defeated.
 # ---------------------------------------------------------------------------
 
 const HISTORY_LIMIT := 64
@@ -62,6 +70,8 @@ var first_boss_defeated := false
 var scheduled_events := true
 var bosses_defeated: int = 0
 var bosses_lost: int = 0
+# See FINALE LEAD; < 0 = the rules' survival_lead_seconds.
+var finale_lead_seconds: float = -1.0
 # Start times of events (capped), for validation and the report.
 var start_history: Array[float] = []
 
@@ -83,6 +93,15 @@ func disable_scheduled_events() -> void:
 	next_event_time = INF
 
 
+func set_finale_lead(seconds: float) -> bool:
+	# See FINALE LEAD. Survival schedules only, refused once an event started.
+	if not survival or not scheduled_events or event_active or stage > 0 or not is_finite(seconds):
+		return false
+	finale_lead_seconds = clampf(seconds, 0.0, 3600.0)
+	next_event_time = first_event_time()
+	return true
+
+
 func finale_settled() -> bool:
 	# True when no scheduled finale can still be required: it was slain, or
 	# this run has none.
@@ -93,7 +112,8 @@ func first_event_time() -> float:
 	# Survival: the finale arrives survival_lead_seconds before the clock ends
 	# (240 s of a 300 s run), never before 1 s. Endless: the first slot.
 	if survival:
-		return maxf(1.0, survival_duration - rules.survival_lead_seconds)
+		var lead := finale_lead_seconds if finale_lead_seconds >= 0.0 else rules.survival_lead_seconds
+		return maxf(1.0, survival_duration - lead)
 	return rules.first_event_seconds
 
 
@@ -177,6 +197,7 @@ func to_snapshot() -> Dictionary:
 		"finished": finished,
 		"first_boss_defeated": first_boss_defeated,
 		"scheduled_events": scheduled_events,
+		"finale_lead_seconds": finale_lead_seconds,
 		"bosses_defeated": bosses_defeated,
 		"bosses_lost": bosses_lost,
 	}

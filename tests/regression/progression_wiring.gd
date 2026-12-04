@@ -11,8 +11,9 @@ extends SceneTree
 #   result        a finished run commits once; duplicate outcomes, stale
 #                 commits, Restart and Title add nothing; reload repeats
 #                 nothing; one batched save
-#   survival      a genuine Survival win (real scheduled boss kill in
-#                 overtime) counts; a forged victory flag does not
+#   survival      a genuine Survival win (the real Timed finale boss kill in
+#                 overtime, secured once) counts; a forged victory flag and
+#                 the timer alone do not
 #   cistern       a real trial clear commits its milestone immediately and
 #                 survives leaving the run; replays do not count; an aborted
 #                 trial commits nothing
@@ -349,8 +350,9 @@ func _test_survival_victory() -> void:
 	var arena: Node = await new_arena(1, 1)
 	check(arena.is_survival and arena.progress_run.mode == &"survival" and arena.progress_run.character_id == &"desert_reaper",
 		"the Survival run freezes mode and character")
-	# Timed Survival is normal-enemy-only (RunModePolicy): no scheduled finale,
-	# so the real Survival requirement is the full active time alone.
+	# Timed Survival Patch 2 (intentional change of this test): the finale
+	# Dune Abomination rises at 5:00 and only its genuine kill wins; the
+	# former "time alone wins, no scheduled boss" expectations are superseded.
 	paused = true
 	arena.elapsed_time = 239.95
 	arena.advance_frame(0.1)
@@ -361,14 +363,26 @@ func _test_survival_victory() -> void:
 	check(arena.flow_state != FLOW_RESULT and counter(ProgressMetrics.SURVIVAL_VICTORIES) == 0,
 		"nothing counts before the full time")
 	arena.advance_frame(0.5)
+	check(arena.flow_state != FLOW_RESULT and bool(arena.bosses.is_event_active()) and counter(ProgressMetrics.SURVIVAL_VICTORIES) == 0,
+		"the full time alone does not win: the finale boss is coming")
+	for step in range(40):
+		if arena.bosses.get_boss() != null:
+			break
+		arena.advance_frame(0.1)
+	var boss: Node = arena.bosses.get_boss()
+	check(boss != null, "the real finale boss emerged")
+	kill(boss)
 	paused = false
+	await frames(2)
+	check(bool(arena.victory_secured) and counter(ProgressMetrics.SURVIVAL_VICTORIES) == 1 \
+		and profile().set_has(ProgressMetrics.SURVIVAL_VICTORY_CHARACTERS, &"desert_reaper") \
+		and counter(ProgressMetrics.SCHEDULED_BOSSES_DEFEATED) == 1, "the genuine finale kill records the verified win once")
+	arena.finish_run(true)
 	await frames(4)
-	check(arena.flow_state == FLOW_RESULT and arena.boss_kills == 0 and is_equal_approx(arena.elapsed_time, 300.0),
-		"surviving the full time wins Timed Survival (clock clamped to 5:00)")
-	check(counter(ProgressMetrics.SURVIVAL_VICTORIES) == 1 and profile().set_has(ProgressMetrics.SURVIVAL_VICTORY_CHARACTERS, &"desert_reaper") \
-		and counter(ProgressMetrics.SCHEDULED_BOSSES_DEFEATED) == 0, "the verified win is recorded without a scheduled boss")
-	check(gp.is_achievement_earned(&"survival_victory") and not gp.is_achievement_earned(&"abomination_slain"),
-		"Dune Survivor is earned; Abomination Slayer needs a real scheduled boss (Endless)")
+	check(arena.flow_state == FLOW_RESULT and arena.results_shown == 1 and counter(ProgressMetrics.SURVIVAL_VICTORIES) == 1 \
+		and counter(ProgressMetrics.RUNS_COMPLETED) == 2, "the result follows without recording the win twice")
+	check(gp.is_achievement_earned(&"survival_victory") and gp.is_achievement_earned(&"abomination_slain"),
+		"Dune Survivor and Abomination Slayer are earned by the real finale kill")
 	check(counter(ProgressMetrics.OPTIONAL_BOSS_VICTORIES) == 0, "no optional boss is recorded")
 	await to_title()
 	gp.end_debug_lease()

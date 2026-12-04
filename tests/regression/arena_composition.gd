@@ -4,7 +4,9 @@ extends SceneTree
 # Arena composition regression: proves the WIRING and TEARDOWN of the split
 # run architecture with the real arena scene (not isolated models).
 #
-#   composition   eight controllers under one node, one shared RunFlow,
+#   composition   nine controllers under one node (the reward-chest
+#                 controller, added by the reward-chest patch, LAST so it
+#                 receives the interact press first), one shared RunFlow,
 #                 every signal connected exactly once, default authored
 #                 encounter bound, no debug wiring in a normal run, menu
 #                 order preserved
@@ -127,12 +129,17 @@ func _new_arena() -> Node:
 func _test_composition() -> void:
 	var arena = await _new_arena()
 	var controllers: Node = arena.get_node_or_null("Controllers")
-	check(controllers != null and controllers.get_child_count() == 8, "eight controllers composed under one Controllers node")
+	# Reward-chest patch: one more controller (intentional count change 8 -> 9).
+	check(controllers != null and controllers.get_child_count() == 9, "nine controllers composed under one Controllers node")
 	var modules: Array = [arena.combat, arena.cures, arena.level_ups, arena.mutation, arena.optional_boss,
-		arena.discovery, arena.oasis, arena.travel]
+		arena.discovery, arena.oasis, arena.travel, arena.reward_chests]
 	for module in modules:
 		check(is_instance_valid(module) and module.get_parent() == controllers, "controller %s is owned by Controllers" % module.name)
 		check(module.flow == arena.flow, "%s reads the single RunFlow" % module.name)
+	check(controllers.get_child(controllers.get_child_count() - 1) == arena.reward_chests,
+		"the reward-chest controller is composed last (first to receive interact)")
+	check(arena.reward_chests.changed.get_connections().size() == 1 and arena.optional_boss.reward_chests == arena.reward_chests \
+		and arena.encounter_context.reward_chests == arena.reward_chests, "reward chests wired once and shared")
 	check(arena.flow_state == FLOW_PLAYING and arena.flow.history.size() == 1 and arena.flow.history[0] == FLOW_PLAYING,
 		"a fresh run starts in PLAYING")
 	for modal in [arena.level_ups, arena.oasis, arena.mutation, arena.discovery]:
@@ -198,7 +205,8 @@ func _test_two_runs() -> void:
 	first.kill_count = 7
 	var refs: Array = [weakref(first), weakref(first.combat), weakref(first.cures), weakref(first.level_ups),
 		weakref(first.mutation), weakref(first.oasis), weakref(first.optional_boss), weakref(first.discovery),
-		weakref(first.travel), weakref(first.discovery.field), weakref(first.mutation.menu), weakref(first.discovery.menu)]
+		weakref(first.travel), weakref(first.discovery.field), weakref(first.mutation.menu), weakref(first.discovery.menu),
+		weakref(first.reward_chests), weakref(first.reward_chests.model)]
 	for encounter in first.encounters:
 		refs.append(weakref(encounter))
 	var state_ref: WeakRef = weakref(first.run_state)

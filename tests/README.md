@@ -102,7 +102,7 @@ Record the summary and any failures for the exact checkout being reviewed.
     excluded. No historical move list or network connection is required.
 
 - **`arena_composition.gd`**
-  - Composition: eight controllers under `Controllers`, one shared `RunFlow`, every signal connected exactly once, the default authored encounter bound, no debug hooks in a normal run, GameUI menu order.
+  - Composition: nine controllers under `Controllers` (the reward-chest controller last), one shared `RunFlow`, every signal connected exactly once, the default authored encounter bound, no debug hooks in a normal run, GameUI menu order.
   - Two runs: Restart and Title free the old arena with its controllers, menus and models; the second run starts clean; GameInput subscriptions and the pause flag are released.
   - Exclusivity: one paused choice at a time; Escape and travel cannot skip it; redraws never reroll; a result replaces it exactly once; late clicks are ignored.
   - Stale deferred openings after a same-frame result, and resume order (mutation before queued level-up, without an unpaused frame).
@@ -210,7 +210,7 @@ Expected summary: `GUNSLINGER BALANCE checks=N failures=0`.
 
 Expected summary: `CHARACTER BALANCE checks=N failures=0`.
 
-`regression/scarab_challenge.gd`: exclusive wave authoring, real weapons/contact/XP, full three-wave completion, missing-actor replacement, modal freeze and once-only reward; shotgun volley and Double Blast rumble gating.
+`regression/scarab_challenge.gd`: exclusive wave authoring, real weapons/contact/XP, full three-wave completion, missing-actor replacement, modal freeze and once-only reward (since the reward-chest patch: the clear reserves one chest; the second slot, bonus level and Cure are asserted after opening it); shotgun volley and Double Blast rumble gating.
 
 The Scarab fixture also runs the current 83-actor Cistern trial, shared Shotgun
 volley damage and the post-clear pressure: no tick, queue or spawn before the
@@ -306,6 +306,64 @@ damage curve; queued level-ups, restart reset and area-travel retention.
 ```
 
 Expected summary: `FIVE SKILL BUILDS checks=N failures=0`.
+
+## Reward chests regression
+
+`tests/regression/reward_chests.gd` (headless, real arenas, all four
+persistence leases, real profile stamp compared) checks the collectible reward
+chests (`scripts/rewards/`): the run-owned ledger (unique keys, per-chest
+snapshots, once-only payouts, pruning, bounded key history, invalid requests
+refused rather than clamped); OVERFLOW conservation: 24 one-Cure boss
+completions in one area keep all 24 Cures in 12 chests, 20 merged levels are
+all kept, source tags survive merges, the drain pays at most one level and one
+Cure per opening and every accepted unit exactly once; in a real arena the
+merged chest is drained by separate interactions while an upgrade choice,
+repeated/same-frame calls and the result neither pay nor drop the owed
+remainder, and a partly paid chest keeps its remainder across Cistern travel;
+PENDING -> READY -> OPENED with the HUD count and label; no
+walking-over pickup; range, other-area hiding and the deterministic nearest /
+lowest-id target; one real E press opens one chest and never also the
+Forgotten Shelter card; E, pad A, the PlayStation Cross / Xbox A world glyph,
+live locale and a remapped Interact key; LABEL LAYOUT: for a 2-line boss
+chest and a 4-line Cistern chest in English, German and Polish with
+keyboard, PlayStation and Xbox glyphs, the shaped label quads (from
+`generate_triangle_mesh()`, not the orientation-padded AABB) lie entirely
+above the prompt quad at the shared anchor, glyph and verb fit the prompt
+viewport, and the whole label projects on screen; repeated keys, input spam, deferred
+and post-result calls; a bonus level opening the deferred upgrade modal and
+queued levels resolving into Dune Mastery at five MAX skills; stored, full
+(explicit toast, one ground Cure) and infected (heal, mutation choice, then
+the level) Cures; SAFE PLACEMENT: obstacle avoidance; the coordinator
+reproducer (reserved points exhaust the preferred search and a solid box
+stands on the former fallback spot) ends in a relaxed, grounded,
+obstacle-free spot; a fully caged player keeps three rewards reserved with at
+most 12 samples per frame, a wait between cycles and turns for every pending
+chest, then all three are placed safely and apart once the cage is removed; a
+player standing in the portal keeps the reward waiting until they move away;
+no floor means no placement until the ground exists; one placement per frame;
+pause/modal/result freeze of
+placement, opening and animation; the unchanged Memory Cache (same geometry,
+its own card and XP) and shared immutable chest resources; the scheduled boss
+migration (kill XP, counters and achievement at the defeat, the Cure only in
+the chest, replayed callbacks and deletion reserve nothing); the Cistern
+clear (immediate facts, chest inside the room while the 30-tier pressure
+runs, return caption and one approach hint, slot before Cure on a full pouch,
+travel keeps/hides chests, leaving unopened pays nothing, Restart resets);
+Timed Survival reserves no chest.
+
+Intentionally changed expectations in older suites (reward timing only):
+`arena_composition.gd` counts nine controllers; `saint_independent.gd` and
+`scarab_challenge.gd` assert the bonus level, Cure and second slot after
+opening the reserved chest instead of at the defeat/clear. Within
+`reward_chests.gd` the coordinator review replaced the former clamp
+assertion (oversized data was clamped) by refusal, and the former immediate
+fallback assertion by the safe-or-retry placement checks above.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/reward_chests.gd
+```
+
+Expected summary: `REWARD CHESTS checks=N failures=0`.
 
 ## Enemy geometry regression (crowd optimization)
 

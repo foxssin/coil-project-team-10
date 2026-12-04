@@ -1671,3 +1671,72 @@ msgstr "Skarabäus"
 
 msgid "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"
 msgstr "ZISTERNE GESCHAFFT - Rückweg offen\nNächster Schwarm: {count} in {seconds}s - Limit {cap}"
+
+msgid "Reward Chest"
+msgstr "Belohnungstruhe"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Bonus level"
+msgstr "Bonusstufe"
+
+msgid "{count} bonus levels"
+msgstr "{count} Bonusstufen"
+
+msgid "Cure"
+msgstr "Heilmittel"
+
+msgid "{count} Cures"
+msgstr "{count} Heilmittel"
+
+msgid "Second Cure slot for this run"
+msgstr "Zweiter Heilmittelplatz für diesen Lauf"
+
+msgid "Reward chest opened!"
+msgstr "Belohnungstruhe geöffnet!"
+
+msgid "Second Cure slot unlocked for this run"
+msgstr "Zweiter Heilmittelplatz für diesen Lauf freigeschaltet"
+
+msgid "Bonus level gained"
+msgstr "Bonusstufe erhalten"
+
+msgid "{count} bonus levels gained"
+msgstr "{count} Bonusstufen erhalten"
+
+msgid "The Cure cleansed your infection"
+msgstr "Das Heilmittel hat deine Infektion geheilt"
+
+msgid "Cure stored ({cures}/{capacity})"
+msgstr "Heilmittel eingesteckt ({cures}/{capacity})"
+
+msgid "Cure pouch full ({cures}/{capacity}) - the Cure was left on the ground"
+msgstr "Heilmittelbeutel voll ({cures}/{capacity}) – das Heilmittel liegt am Boden"
+
+msgid "{boss} has fallen! A reward chest appeared."
+msgstr "{boss} wurde besiegt! Eine Belohnungstruhe ist erschienen."
+
+msgid "{boss} has fallen! A reward chest holds a bonus level + Cure."
+msgstr "{boss} wurde besiegt! Eine Belohnungstruhe enthält eine Bonusstufe + Heilmittel."
+
+msgid "Cistern cleared! A reward chest holds a bonus level, a Cure and a second Cure slot for this run."
+msgstr "Zisterne geschafft! Eine Belohnungstruhe enthält eine Bonusstufe, ein Heilmittel und einen zweiten Heilmittelplatz für diesen Lauf."
+
+msgid "Victory: a reward chest with +1 level (normal upgrade choice) and a Cure."
+msgstr "Sieg: eine Belohnungstruhe mit +1 Stufe (normale Verbesserungsauswahl) und einem Heilmittel."
+
+msgid "RETURN - REWARD CHEST UNOPENED"
+msgstr "RÜCKWEG – BELOHNUNGSTRUHE UNGEÖFFNET"
+
+msgid "An unopened reward chest remains here. Open it before you return."
+msgstr "Hier steht noch eine ungeöffnete Belohnungstruhe. Öffne sie vor der Rückkehr."
+
+msgid "Unopened reward chests here: {count}"
+msgstr "Ungeöffnete Belohnungstruhen hier: {count}"
+
+msgid "Interact / examine / open"
+msgstr "Interagieren / Untersuchen / Öffnen"
+
+msgid "More rewards remain in this chest. Open it again."
+msgstr "In dieser Truhe liegt noch mehr. Öffne sie erneut."

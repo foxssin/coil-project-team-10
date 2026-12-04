@@ -1671,3 +1671,72 @@ msgstr "Skarabeusz"
 
 msgid "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"
 msgstr "CYSTERNA UKOŃCZONA - Powrót odblokowany\nNastępny rój: {count} za {seconds}s - Limit {cap}"
+
+msgid "Reward Chest"
+msgstr "Skrzynia z nagrodą"
+
+msgid "Open"
+msgstr "Otwórz"
+
+msgid "Bonus level"
+msgstr "Dodatkowy poziom"
+
+msgid "{count} bonus levels"
+msgstr "Dodatkowe poziomy: {count}"
+
+msgid "Cure"
+msgstr "Lek"
+
+msgid "{count} Cures"
+msgstr "Leki: {count}"
+
+msgid "Second Cure slot for this run"
+msgstr "Drugie miejsce na lek w tej rozgrywce"
+
+msgid "Reward chest opened!"
+msgstr "Skrzynia z nagrodą otwarta!"
+
+msgid "Second Cure slot unlocked for this run"
+msgstr "Odblokowano drugie miejsce na lek w tej rozgrywce"
+
+msgid "Bonus level gained"
+msgstr "Zdobyto dodatkowy poziom"
+
+msgid "{count} bonus levels gained"
+msgstr "Zdobyte dodatkowe poziomy: {count}"
+
+msgid "The Cure cleansed your infection"
+msgstr "Lek usunął infekcję"
+
+msgid "Cure stored ({cures}/{capacity})"
+msgstr "Lek schowany ({cures}/{capacity})"
+
+msgid "Cure pouch full ({cures}/{capacity}) - the Cure was left on the ground"
+msgstr "Sakwa na leki pełna ({cures}/{capacity}) – lek został na ziemi"
+
+msgid "{boss} has fallen! A reward chest appeared."
+msgstr "{boss} — zwycięstwo! Pojawiła się skrzynia z nagrodą."
+
+msgid "{boss} has fallen! A reward chest holds a bonus level + Cure."
+msgstr "{boss} — zwycięstwo! Skrzynia z nagrodą kryje dodatkowy poziom + lek."
+
+msgid "Cistern cleared! A reward chest holds a bonus level, a Cure and a second Cure slot for this run."
+msgstr "Cysterna ukończona! Skrzynia z nagrodą kryje dodatkowy poziom, lek i drugie miejsce na lek w tej rozgrywce."
+
+msgid "Victory: a reward chest with +1 level (normal upgrade choice) and a Cure."
+msgstr "Zwycięstwo: skrzynia z nagrodą z +1 poziomem (zwykły wybór ulepszenia) i lekiem."
+
+msgid "RETURN - REWARD CHEST UNOPENED"
+msgstr "POWRÓT – SKRZYNIA Z NAGRODĄ NIEOTWARTA"
+
+msgid "An unopened reward chest remains here. Open it before you return."
+msgstr "Została tu nieotwarta skrzynia z nagrodą. Otwórz ją przed powrotem."
+
+msgid "Unopened reward chests here: {count}"
+msgstr "Nieotwarte skrzynie z nagrodą tutaj: {count}"
+
+msgid "Interact / examine / open"
+msgstr "Interakcja / Zbadaj / Otwórz"
+
+msgid "More rewards remain in this chest. Open it again."
+msgstr "W tej skrzyni zostało więcej nagród. Otwórz ją ponownie."

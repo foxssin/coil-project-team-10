@@ -108,6 +108,7 @@ Each controller is a child of the `Controllers` node, created in `_compose_contr
 | `OptionalBossController` | optional-boss summon permission, reward ledger commit | (called by Discovery and the kill pipeline) |
 | `DiscoveryController` (`RunModal`) | DISCOVERY modal, Insight sites (field, model, menu), Interact input | `resolved`, `changed` |
 | `TravelController` | AREA_TRAVEL sequence, portal channel, generation-guarded fade tween | `arrived`, `entered`, `resolved`, `changed` |
+| `RewardChestController` (composed LAST) | collectible reward chests: run-owned ledger (`RewardChestModel`), bounded placement, Interact opening (gets the press before Discovery/encounters), return-portal hint; pays bonus levels, Cures and the run-only second slot through `RunState`/`CureController` | `changed`, `opened(id, outcome)`; producers call `request_chest()` (Arena kill pipeline, `OptionalBossController`, `context.reward_chests`) |
 | `RunEncounter` nodes | authored map- or area-specific encounters (children of `Encounters` in the arena scene: `CisternTrial`, `ForgottenShelter`); per-run state, optional `EncounterModal` | answers to blocker queries; `context.request_level_up`, `context.request_modal`, `context.grant_blessing`; `milestone_committed(id, subject)` |
 
 ### Shared scene nodes
@@ -209,7 +210,7 @@ The end of Sand Step protection replays the first three steps with zero added ti
 **`Arena._ready()`:**
 
 1. Debug hooks (only `debug_fixture` in a debug engine), `RunFlow`, `RunState`, the run's `ProgressRun` (`GameProgress.begin_run`), player upgrade bindings.
-2. `_compose_controllers()` in this order: combat, cures, level-ups, mutation, optional boss, discovery, oasis, travel.
+2. `_compose_controllers()` in this order: combat, cures, level-ups, mutation, optional boss, discovery, oasis, travel, reward chests (last: it receives the Interact press first; the optional boss gets its reference right after).
    - Every signal is connected **once** here.
    - Menu creation order is preserved (MutationMenu before the discovery card).
 3. Pause menu signals, contact protection, cursor, spawn markers.

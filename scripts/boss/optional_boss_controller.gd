@@ -13,8 +13,10 @@ extends Node
 #   - starting the event after the discovery claim reserved its ledger slots
 #   - recognising an optional kill in the Arena's kill pipeline BEFORE any
 #     score/XP/drop effect (replays and stale callbacks are rejected)
-#   - paying the reward exactly once: one bonus level (the normal upgrade
-#     choice follows) and ONE guaranteed ground Cure tagged "insight"
+#   - reserving the reward exactly once: ONE reward chest holding one bonus
+#     level (the normal upgrade choice follows on opening) and ONE Cure
+#     tagged "insight" (RewardChestController); both are paid only when the
+#     player opens the chest, never at the defeat
 #   - player-facing status toasts (presentation only, never a reward)
 #
 # INVARIANTS
@@ -25,7 +27,9 @@ extends Node
 #
 # META PROGRESSION
 #   reward_committed(boss_id) is emitted ONLY after commit_optional_reward()
-#   succeeded, i.e. once per run for a genuine kill. A lost actor, aborted
+#   succeeded, i.e. once per run for a genuine kill. It is a DEFEAT fact and
+#   stays at the defeat (an unopened chest never withholds the milestone);
+#   rewards_granted counts these verified victories (result screen). A lost actor, aborted
 #   summon, late status change, refused commit or replayed defeat never
 #   emits it. The Arena forwards it to the run's progression record; the
 #   scheduled boss is reported separately through the run result.
@@ -34,10 +38,10 @@ extends Node
 signal reward_committed(boss_id: StringName)
 
 const BOSS_DIRECTOR := preload("res://scripts/boss/boss_director.gd")
-# The reward cure is placed this close to where the boss fell.
-const REWARD_DROP_RADIUS := 1.5
 
 var flow: RunFlow
+# The run's chest service, assigned by the Arena right after composition.
+var reward_chests: RewardChestController
 var run_state: RunState
 var bosses: Node3D
 var areas: AreaController
@@ -126,11 +130,20 @@ func _grant_reward(origin: Vector3, fallen_name: String) -> void:
 		hud.show_toast(LocText.msg("{boss} has fallen.", {"boss": LocText.msg(fallen_name)}))
 		return
 	rewards_granted += 1
-	run_state.grant_bonus_level()
-	var point := areas.find_safe_point_near(origin, REWARD_DROP_RADIUS)
-	cures.spawn_cure(point, false, true, CureEconomyModel.SOURCE_INSIGHT)
-	GameAudio.play_sfx(&"insight_claim")
-	hud.show_toast(LocText.msg("{boss} has fallen! Bonus level + Cure.", {"boss": LocText.msg(fallen_name)}))
+	# The completion id (activation + ".victory") is unique per run and was
+	# just spent in the ledger: it is the chest's reservation key. The chest
+	# is the ONLY payout path (bonus level + Cure on opening).
+	var chest_id := 0
+	if reward_chests != null:
+		chest_id = reward_chests.request_chest({"key": String(bosses.get_optional_completion_id()),
+			"source": &"optional_boss", "origin": origin,
+			"reward": {"levels": 1, "cures": 1, "cure_source": CureEconomyModel.SOURCE_INSIGHT}})
+	if chest_id > 0:
+		hud.show_toast(LocText.msg("{boss} has fallen! A reward chest holds a bonus level + Cure.",
+			{"boss": LocText.msg(fallen_name)}))
+	else:
+		reward_rejections += 1
+		hud.show_toast(LocText.msg("{boss} has fallen.", {"boss": LocText.msg(fallen_name)}))
 	reward_committed.emit(_optional_boss_id())
 
 

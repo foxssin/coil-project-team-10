@@ -119,6 +119,16 @@ var portal_progress: ProgressBar
 var portal_locator: Control
 var travel_fade: ColorRect
 
+# ---------------------------------------------------------------------------
+# REWARD CHESTS
+# reward_label  one side-panel line below the portal bar while unopened
+#               reward chests exist in the CURRENT area (count only; the
+#               chest itself shows the live interact glyph). Hidden at 0 and
+#               under a result (hide_event_widgets).
+# ---------------------------------------------------------------------------
+const REWARD_COLOR := Color(1.0, 0.8, 0.42)
+var reward_label: Label
+
 
 # ---------------------------------------------------------------------------
 # LANGUAGE AND CONTROLLER PROMPTS
@@ -148,9 +158,11 @@ func _ready() -> void:
 	_build_blessing_widgets()
 	_build_portal_widgets()
 	_build_build_widget()
+	_build_reward_widget()
 	for label: Label in [mode_label, time_label, kills_label, difficulty_label, level_label, xp_label,
 			character_label, cure_label, infection_label, ability_label, boss_name_label, boss_phase_label,
-			boss_banner, boss_line, oasis_label, toast_label, blessing_label, portal_label, build_label]:
+			boss_banner, boss_line, oasis_label, toast_label, blessing_label, portal_label, build_label,
+			reward_label]:
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	ability_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ability_label.custom_minimum_size.x = 220.0
@@ -493,6 +505,17 @@ func update_portal_locator(active: bool, screen_position: Vector2, distance: flo
 	portal_locator.set_target(active, screen_position)
 
 
+func update_reward_chests(count: int) -> void:
+	# See REWARD CHESTS.
+	if reward_label == null:
+		return
+	reward_label.visible = count > 0
+	if count > 0:
+		var text := LocText.tr_format("Unopened reward chests here: {count}", {"count": count})
+		if reward_label.text != text:
+			reward_label.text = text
+
+
 func set_travel_fade(alpha: float) -> void:
 	# 0 = invisible, 1 = black. Called by the travel sequence's tween.
 	if travel_fade == null:
@@ -571,6 +594,8 @@ func hide_event_widgets() -> void:
 		portal_progress.visible = false
 		portal_locator.set_target(false, Vector2.ZERO)
 		set_travel_fade(0.0)
+	if reward_label != null:
+		reward_label.visible = false
 
 
 func _build_event_widgets() -> void:
@@ -682,6 +707,17 @@ func _build_build_widget() -> void:
 	build_label.name = "BuildLabel"
 	box.add_child(build_label)
 	box.move_child(build_label, xp_progress.get_index() + 1)
+
+
+func _build_reward_widget() -> void:
+	# Below the portal channel bar, same 220 px wrapped width.
+	var box := kills_label.get_parent()
+	reward_label = _make_label(16, REWARD_COLOR)
+	reward_label.name = "RewardChestLabel"
+	reward_label.custom_minimum_size.x = 220.0
+	reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(reward_label)
+	box.move_child(reward_label, portal_progress.get_index() + 1)
 
 
 func _make_label(font_size: int, color: Color) -> Label:

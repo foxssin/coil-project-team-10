@@ -18,6 +18,9 @@ extends RefCounted
 #   areas                current area, safe points, portal cooldown
 #   hud                  objective banner and toasts
 #   cures                guaranteed, source-tagged reward pickups
+#   reward_chests        RewardChestController: reserve ONE collectible reward
+#                        chest per verified completion (request_chest); the
+#                        player opens it later with `interact`
 #   blessings            READ-ONLY view of the run's one temporary blessing
 #                        (card previews such as "Replaces ..."); grant through
 #                        grant_blessing only
@@ -51,6 +54,7 @@ var bosses: Node3D
 var areas: AreaController
 var hud: Control
 var cures: CureController
+var reward_chests: RewardChestController
 var blessings: BlessingState
 var clock: Callable
 var request_level_up: Callable

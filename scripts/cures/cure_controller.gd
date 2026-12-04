@@ -22,6 +22,9 @@ extends Node
 # PLAYING. An ORDINARY kill first asks CureEconomyModel whether it may roll at
 # all; boss, rescue, insight and challenge cures bypass those gates and, at
 # the global cap, replace an older ordinary pickup (never the current rescue).
+# REWARD CHESTS: boss, insight and challenge Cures are no longer dropped at
+# the defeat/clear; their reward chest pays them through grant_reward_cure()
+# (the same collect policy; only a full pouch leaves a ground pickup).
 #
 # RESCUE CARRIER
 # An infected player who carries no cure gets ONE rescue per infection
@@ -237,8 +240,12 @@ func spawn_cure(origin: Vector3, rescue: bool, guaranteed: bool = false, source:
 
 
 func on_enemy_killed(enemy: Node3D, origin: Vector3, drop_chance: float, carrier: bool,
-		boss_kill: bool, optional_kill: bool) -> void:
+		boss_kill: bool, optional_kill: bool) -> int:
 	# One kill from the Arena's kill pipeline, after its XP was granted.
+	# Returns the number of boss reward Cures EARNED by this kill (0 or 1).
+	# REWARD CHESTS: the scheduled boss's guaranteed Cure is no longer dropped
+	# on the ground here; the Arena puts it into the boss's reward chest
+	# (scripts/rewards/reward_chest_controller.gd), paid on opening.
 	if carrier:
 		# The rescue carrier's cure is guaranteed and does not roll loot_rng.
 		director.forget_carrier(enemy)
@@ -248,11 +255,42 @@ func on_enemy_killed(enemy: Node3D, origin: Vector3, drop_chance: float, carrier
 		pass
 	elif boss_kill:
 		# The boss reward is EXEMPT from the economy gates. A chance below 1.0
-		# in some future boss data still rolls loot_rng.
+		# in some future boss data still rolls loot_rng (same draw as before).
 		if drop_chance > 0.0 and (drop_chance >= 1.0 or loot_rng.randf() < drop_chance):
-			spawn_cure(origin, false, true, CureEconomyModel.SOURCE_BOSS)
+			return 1
 	else:
 		_try_normal_drop(origin, drop_chance)
+	return 0
+
+
+func grant_reward_cure(point: Vector3, source: StringName) -> StringName:
+	# ONE Cure paid by an opened reward chest, through the existing RunState
+	# policy (RunState.collect_cure):
+	#   infected       -> PICKUP_HEALED: cured on the spot (normal immunity,
+	#                     mutation recovery), infection_cleared is emitted
+	#   room in pouch  -> PICKUP_STORED: carried
+	#   pouch full     -> PICKUP_FULL: exactly like the former ground reward a
+	#                     full pouch cannot take, the Cure is left as ONE
+	#                     ordinary guaranteed ground pickup at `point` (normal
+	#                     lifetime and global cap; no stash, no extra capacity)
+	#   run over       -> PICKUP_ENDED: nothing
+	# Telemetry counts the reward as spawned plus healed/stored, like a
+	# collected ground pickup of the same source.
+	var result := run_state.collect_cure()
+	if result == RunState.PICKUP_HEALED or result == RunState.PICKUP_STORED:
+		economy.record_spawn(source)
+		economy.record_pickup(source, result == RunState.PICKUP_HEALED)
+		if result == RunState.PICKUP_HEALED:
+			GameAudio.play_sfx(&"cure_heal")
+			hud.flash(&"cure")
+			infection_cleared.emit()
+		else:
+			GameAudio.play_sfx(&"cure_pickup")
+		changed.emit()
+	elif result == RunState.PICKUP_FULL:
+		spawn_cure(point, false, true, source)
+		changed.emit()
+	return result
 
 
 func _try_normal_drop(origin: Vector3, chance: float) -> Node3D:

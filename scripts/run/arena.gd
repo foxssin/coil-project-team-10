@@ -11,7 +11,8 @@ extends Node3D
 #     (pause, cursor, music duck, disarming, modal exclusivity)
 #   - the ONE active clock (elapsed_time) and the fixed per-frame and
 #     per-physics-step ORDER in which controllers advance
-#   - the generic kill pipeline (kill count, XP, scheduled boss bookkeeping)
+#   - the generic kill pipeline (kill count, XP, scheduled boss bookkeeping;
+#     a genuine scheduled boss defeat reserves its reward chest)
 #   - the Survival victory decision, the result (finalized exactly once),
 #     pause, Restart/Title and controller-loss handling, run teardown
 #   - combining blockers from the generic boss director and every encounter
@@ -27,6 +28,9 @@ extends Node3D
 #   OptionalBossController  optional boss summon permission and reward
 #   DiscoveryController     DISCOVERY modal, Insight sites, interact input
 #   TravelController        AREA_TRAVEL sequence, generation-guarded fade
+#   RewardChestController   collectible reward chests (reservation, bounded
+#                           placement, explicit interact opening); composed
+#                           LAST so it gets the interact press first
 #   RunEncounter nodes      authored map/area encounters (Encounters node); an
 #                           encounter may own ONE EncounterModal (flow state
 #                           ENCOUNTER), registered here like every modal
@@ -198,6 +202,7 @@ var oasis: OasisController
 var optional_boss: OptionalBossController
 var discovery: DiscoveryController
 var travel: TravelController
+var reward_chests: RewardChestController
 var encounters: Array[RunEncounter] = []
 var encounter_context: EncounterContext
 var debug_hooks: RefCounted
@@ -378,6 +383,16 @@ func _compose_controllers() -> void:
 	# so closing the card never activates either under the player.
 	discovery.add_channel_interrupt(travel.interrupt_channel)
 	discovery.add_channel_interrupt(oasis.interrupt_channel)
+
+	# Reward chests are composed LAST: of all interact owners this one gets
+	# the press first and consumes it only when it opened a chest (see
+	# scripts/rewards/reward_chest_controller.gd INTERACTION).
+	reward_chests = RewardChestController.new()
+	reward_chests.name = "RewardChests"
+	root.add_child(reward_chests)
+	reward_chests.setup(flow, run_state, player, areas, cures, hud, check_level_up, _reserved_points)
+	reward_chests.changed.connect(refresh_hud)
+	optional_boss.reward_chests = reward_chests
 	_modals = [level_ups, oasis, mutation, discovery]
 	for modal in _modals:
 		modal.set_music_ducked = GameAudio.set_music_ducked
@@ -400,6 +415,7 @@ func _bind_encounters() -> void:
 	encounter_context.areas = areas
 	encounter_context.hud = hud
 	encounter_context.cures = cures
+	encounter_context.reward_chests = reward_chests
 	encounter_context.clock = get_elapsed_time
 	encounter_context.request_level_up = check_level_up
 	encounter_context.refresh_portal = travel.refresh_portal_visual
@@ -546,6 +562,7 @@ func _enter_result() -> void:
 	player.combat_enabled = false
 	for modal in _modals:
 		modal.cancel_for_result()
+	reward_chests.cancel_for_result()
 	hud.update_locator(false, Vector2.ZERO)
 	hud.hide_event_widgets()
 	for encounter in encounters:
@@ -743,6 +760,7 @@ func advance_frame(delta: float) -> void:
 	_update_locators()
 	refresh_hud()
 	discovery.advance()
+	reward_chests.advance(delta)
 
 
 func get_elapsed_time() -> float:
@@ -788,7 +806,9 @@ func sealed_portal_caption() -> String:
 	for encounter in encounters:
 		if encounter.travel_block_reason() != AreaTravelModel.BLOCK_NONE:
 			return encounter.sealed_portal_caption()
-	return ""
+	# An OPEN return portal of a non-home area names an unopened reward chest
+	# left in this area (a hint only; leaving stays possible).
+	return reward_chests.portal_caption()
 
 
 func interaction_block_reason() -> String:
@@ -818,6 +838,7 @@ func _reserved_points() -> Array[Vector3]:
 	if oasis_point is Vector3:
 		points.append(oasis_point)
 	points.append_array(discovery.field.reserved_points())
+	points.append_array(reward_chests.reserved_points())
 	return points
 
 
@@ -894,7 +915,8 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 			drop_chance = enemy.definition.cure_drop_chance
 	# XP is awarded immediately; RunState queues one choice per level gained.
 	run_state.add_xp(reward)
-	cures.on_enemy_killed(enemy, origin, drop_chance, carrier, boss_kill, optional_kill)
+	# Boss reward Cures earned by this kill (rolled here, paid by its chest).
+	var reward_cures: int = cures.on_enemy_killed(enemy, origin, drop_chance, carrier, boss_kill, optional_kill)
 	if optional_kill:
 		# Never boss_kills, never the schedule or the Survival requirement.
 		optional_boss.on_defeated(enemy, origin, fallen_name)
@@ -902,12 +924,24 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 			return
 	elif boss_kill:
 		# The scheduled boss's kill is THIS kill. Decide a Survival win BEFORE
-		# a level-up from this XP could open the modal.
+		# a level-up from this XP could open the modal. Kill, boss and
+		# achievement facts stay HERE (genuine defeat); only the transferable
+		# Cure moves into the reward chest, opened later by the player. No
+		# shipped mode ends the run on a boss kill (Timed Survival has no
+		# scheduled boss), so a run-ending finale reserves no chest.
 		boss_kills += 1
 		if progress_run != null:
 			progress_run.record_scheduled_boss(enemy.get_instance_id())
-		bosses.on_boss_defeated(enemy, elapsed_time)
-		hud.show_toast(LocText.msg("{boss} has fallen!", {"boss": LocText.msg(fallen_name)}))
+		var accepted: bool = bosses.on_boss_defeated(enemy, elapsed_time)
+		var chest_id := 0
+		if accepted and reward_cures > 0 and not is_victory_due():
+			chest_id = reward_chests.request_chest({"key": "boss:%d" % enemy.get_instance_id(),
+				"source": &"scheduled_boss", "origin": origin,
+				"reward": {"cures": reward_cures, "cure_source": CureEconomyModel.SOURCE_BOSS}})
+		if chest_id > 0:
+			hud.show_toast(LocText.msg("{boss} has fallen! A reward chest appeared.", {"boss": LocText.msg(fallen_name)}))
+		else:
+			hud.show_toast(LocText.msg("{boss} has fallen!", {"boss": LocText.msg(fallen_name)}))
 		if _check_survival_victory():
 			return
 	refresh_hud()
@@ -1077,6 +1111,7 @@ func _update_event_hud() -> void:
 		hud.update_boss(bosses.get_hud_state(elapsed_time), is_survival, elapsed_time, maxf(0.1, survival_duration))
 	oasis.refresh_hud()
 	travel.refresh_hud()
+	hud.update_reward_chests(reward_chests.unopened_in_current_area())
 
 
 func _update_ability_hud() -> void:
@@ -1140,6 +1175,7 @@ func _apply_area_context(retarget_map: bool) -> void:
 	bosses.set_area_context(areas.get_music_cue(), areas.get_bounds())
 	oasis.set_area_presence(areas.is_oasis_allowed())
 	discovery.set_area_context(areas.get_current_id(), areas.get_bounds())
+	reward_chests.set_area_context(areas.get_current_id(), areas.get_bounds())
 	cures.set_area_presence(areas.get_current_id())
 
 

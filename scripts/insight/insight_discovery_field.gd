@@ -26,6 +26,13 @@ const DEFINITIONS := [
 	preload("res://data/insight/thirsting_saint.tres"),
 ]
 const MAX_AREAS := 16
+# The Memory Cache placeholder chest: [box size, offset, colour] per part.
+# Reward chests (scripts/rewards/reward_chest_controller.gd) build the SAME
+# geometry from this table with their own shared, immutable materials.
+const CACHE_MODEL := [
+	[Vector3(0.85, 0.55, 0.55), Vector3(0, 0.3, 0), Color(0.3, 0.85, 0.95, 0.42)],
+	[Vector3(0.9, 0.08, 0.08), Vector3(0, 0.55, 0), Color(1, 0.8, 0.4, 0.7)],
+]
 var state: RunState
 var player: Node3D
 var area: StringName = &""
@@ -227,8 +234,8 @@ func _build_placeholder(parent: Node3D, kind: String) -> void:
 			shape.height = 1.4
 			_mesh(parent, shape, Vector3(0, 0.9, -1), Color(0.5, 0.8, 1, 0.18))
 		"cache":
-			_box(parent, Vector3(0.85, 0.55, 0.55), Vector3(0, 0.3, 0), cyan)
-			_box(parent, Vector3(0.9, 0.08, 0.08), Vector3(0, 0.55, 0), Color(1, 0.8, 0.4, 0.7))
+			for part: Array in CACHE_MODEL:
+				_box(parent, part[0], part[1], part[2])
 		"shrine":
 			_box(parent, Vector3(1.3, 0.15, 1.3), Vector3(0, 0.1, 0), cyan)
 			_box(parent, Vector3(0.5, 1.3, 0.5), Vector3(0, 0.8, 0), Color(0.55, 0.45, 0.8, 0.5))

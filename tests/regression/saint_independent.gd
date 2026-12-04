@@ -49,6 +49,24 @@ func summon(a):
 		actor._physics_process(3.0)
 	return actor
 
+func open_only_chest(a) -> int:
+	# Place the reserved chest on real PLAYING frames, stand next to it and
+	# open it through the controller's single opening path (as interact does).
+	for step in range(12):
+		if a.reward_chests.model.live_count() == 0 or a.reward_chests.reserved_points().size() > 0:
+			break
+		a.reward_chests.advance(0.016)
+	var points: Array = a.reward_chests.reserved_points()
+	if points.is_empty():
+		return 0
+	a.player.global_position = (points[0] as Vector3) + Vector3(0.0, 0.0, 1.2)
+	root.gui_release_focus()
+	var target: int = a.reward_chests.select_target()
+	if not a.reward_chests.try_open():
+		return 0
+	await frames(1)
+	return target
+
 func run():
 	progress = root.get_node("GameProgress")
 	progress.begin_debug_lease()
@@ -111,8 +129,17 @@ func run():
 		check(a.optional_boss.rewards_granted == 1 and a.optional_boss.kills == 1, "one genuine victory reward")
 		check(a.boss_kills == 0 and not a.bosses.schedule.first_boss_defeated, "optional never required boss")
 		check(a.flow_state != 3 and not a.bosses.survival_requirement_met(301.0), "optional never Survival win")
+		# Reward-chest patch (intentional timing change): the victory RESERVES
+		# one chest; the bonus level and Cure are paid when it is opened.
+		check(a.run_state.level == 1 and a.run_state.pending_level_ups == 0 and a.run_state.cures == 0,
+			"the defeat itself pays no level or Cure")
+		check(a.reward_chests.model.live_count() == 1, "exactly one reward chest reserved")
+		var chest_id: int = await open_only_chest(a)
+		check(chest_id > 0, "the Saint's reward chest opens through the real interaction path")
 		check(a.run_state.level == 2 and a.run_state.pending_level_ups == 1, "exactly one bonus level")
 		check(a.run_state.total_xp == a.run_state.xp_required(1) and a.run_state.get_capacity() == 1, "no extra XP or capacity")
+		check(a.run_state.cures == 1 and a.cures.economy.spawned[CureEconomyModel.SOURCE_INSIGHT] == 1, "exactly one insight Cure")
+		check(not a.reward_chests.try_open() and a.run_state.level == 2, "the opened chest never pays again")
 		check(a.run_state.insight.has_discovered(&"insight.thirsting_saint.victory"), "completion committed")
 		check(a.run_state.insight.get_reserved_count() == 0, "reservation spent")
 		check(not a.bosses.commit_optional_reward(), "duplicate reward refused")
@@ -133,6 +160,7 @@ func run():
 		a.bosses.advance(0.01, a.elapsed_time)
 		check(a.bosses.get_optional_snapshot().status == "LOST", "lost actor status")
 		check(a.optional_boss.rewards_granted == 0 and a.run_state.level == 1, "lost actor no reward")
+		check(a.reward_chests.model.reserved_count == 0, "a despawned Saint is no genuine defeat and reserves no chest")
 		check(a.run_state.insight.get_reserved_count() == 0, "lost actor releases reservation")
 		check(not a.bosses.is_event_active(), "lost actor frees director")
 	# Freeze the real arrival through the real pause flow.

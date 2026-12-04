@@ -221,12 +221,38 @@ func run() -> void:
 	check(not trial._banner.text.contains("swarm") and not trial._banner.text.contains("Limit"), "completion banner hides spawn countdown and cap")
 	check(trial.phase == 4 and trial.defeated == 83 and scarabs_seen == 62, "all 83 deaths including 62 Scarabs clear authored challenge")
 	check(trial.replacements == 1, "missing Scarab is requeued without free completion")
-	check(arena.run_state.get_capacity() == 2, "verified trial clear grants second run-owned Cure slot")
-	arena.refresh_hud()
-	check(arena.hud.cure_label.text.replace(" ", "").contains("/2"), "HUD displays the second Cure slot")
+	# Reward-chest patch (intentional timing change): the verified clear
+	# RESERVES one reward chest; the second slot, bonus level and Cure are
+	# paid when the player opens it. Clear, return and milestone stay immediate.
+	check(arena.run_state.get_capacity() == 1 and trial.reward_chest_id > 0
+		and arena.reward_chests.unopened_in_current_area() == 1, "verified trial clear reserves one reward chest (slot paid on opening)")
 	check(trial.reward_claims == 1 and not trial.blocks_return(), "one reward unlocks return")
 	trial._complete()
-	check(trial.reward_claims == 1 and arena.run_state.get_capacity() == 2, "duplicate completion cannot repeat reward or add slots")
+	check(trial.reward_claims == 1 and arena.run_state.get_capacity() == 1 and arena.reward_chests.model.live_count() == 1,
+		"duplicate completion cannot repeat reward, add slots or reserve a second chest")
+	# Resolve level-ups earned by the wave kills before opening the chest.
+	for attempt in range(10):
+		await frames(2)
+		if arena.flow_state == 2 and not arena.level_ups.current_offer.is_empty():
+			arena.level_ups.choose(arena.level_ups.current_offer[0])
+		if arena.flow_state == 0:
+			break
+	for step in range(12):
+		if not arena.reward_chests.reserved_points().is_empty():
+			break
+		await frames(1)
+	var chest_points: Array = arena.reward_chests.reserved_points()
+	check(chest_points.size() == 1, "the Cistern chest is placed while the pressure room is live")
+	var level_before_chest: int = arena.run_state.level
+	if chest_points.size() == 1:
+		arena.player.global_position = (chest_points[0] as Vector3) + Vector3(0.0, 0.0, 1.2)
+		root.gui_release_focus()
+		check(arena.reward_chests.try_open(), "the chest opens through the real interaction path")
+	check(arena.run_state.get_capacity() == 2, "opening grants the second run-owned Cure slot")
+	check(arena.run_state.level == level_before_chest + 1, "opening grants exactly one bonus level")
+	arena.refresh_hud()
+	check(arena.hud.cure_label.text.replace(" ", "").contains("/2"), "HUD displays the second Cure slot")
+	check(not arena.reward_chests.try_open() and arena.run_state.get_capacity() == 2, "an opened chest pays nothing again")
 	# Resolve the real bonus upgrade before returning to the surface.
 	for attempt in range(10):
 		await frames(2)

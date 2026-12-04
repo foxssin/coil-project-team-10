@@ -7,7 +7,8 @@ A **Bullet Heaven** (survivor-like) game made as a university team project in Go
 - **Input and language:** keyboard/mouse and PC gamepads (Xbox, PlayStation, Nintendo, Steam-style or generic button prompts), rebindable controls, and an English text catalog prepared for more languages. See [Controllers and input](#controllers-and-input) and [Localization](#localization).
 - **Infection instead of HP:** the first zombie hit starts a 30 s countdown. Each later infection in the same run starts 3 s shorter, down to 5 s. Another hit while infected removes 5 s. Every accepted hit gives 2 s of immunity. You can carry **1 Cure**. A carried Cure is used automatically by the hit that would infect you. Picking one up while infected heals you at once.
 - **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards. A run builds at most **five** skills; once they are maxed the HUD shows `MAX LEVEL` and further level-ups offer the endless *Dune Mastery* reward.
-- **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run grants one bonus level (a real upgrade choice) and a guaranteed Cure.
+- **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run leaves a **reward chest** with one bonus level (a real upgrade choice), a Cure and a second carried-Cure slot for that run.
+- **Reward chests:** boss victories and the cistern trial leave a collectible chest (the Memory Cache placeholder model in amber) near where they were won. Open it with **Interact** (E / A / Cross, rebindable) within 2.6 m; walking over it never collects it. See [Reward chests](#reward-chests).
 - **Also in the game:** rescue carriers (a marked Tank that always drops a Cure if you are infected with none in hand), rare oases with a gift choice, elites, and the Bloated Zombie's infectious death puddles.
 - **Combat and Identity:** two specialist enemies on the desert surface, the **Carrion Vulture** (untouchable in the air, dives onto a marked circle, then is stuck on the ground) and the **Burrowing Scorpion** (digs in, travels under a visible sand trace, erupts under a marked circle). Also the optional **Forgotten Shelter**, a rare place whose one choice reads differently for a Human and for a mutated survivor. See [Combat and Identity](#combat-and-identity).
 - **Meta progression (local, offline):** achievements and a Progress screen (Title and Pause) backed by one versioned local profile. Unlock rules for characters and starting worlds exist; every shipped character and the current world stay available. No permanent stat boosts and no currency. See [Meta progression](#meta-progression).
@@ -40,6 +41,7 @@ Default bindings. Labels on the controller follow the active prompt family (the 
 | Attack | **Hold** left mouse button (rebindable) | **Hold** right trigger RT / R2 (rebindable) |
 | Sand Step dash | Space (rebindable). Desert Reaper with *Sand Step* only | Left trigger LT / L2 (rebindable) |
 | Examine (Insight discovery, Forgotten Shelter) | E within 3 m of a revealed site (rebindable) | A / Cross (rebindable) |
+| Open a reward chest | E within 2.6 m (same Interact binding) | A / Cross (same Interact binding) |
 | Pause (Continue / Options / Progress / Restart / Title) | Esc | Menu / Options (Start); the prompt shows the button's icon |
 | Menus | Mouse, or arrows + Enter; Esc = Back | D-pad or left stick, A / Cross = confirm, B / Circle = back |
 
@@ -402,7 +404,7 @@ The run can still be completed without taking it.
 | 1 | Fading tracks and a ghostly silhouette | A short Human/mutated-flavored hint; no combat or loot |
 | 2 | Memory Cache | 25% of the current level requirement as XP, once per area |
 | 3 | Echo Shrine | One bonus level with a normal upgrade choice, once per run across all areas |
-| 3 | Mirrored Oasis (surface only) | An **optional** boss summon, the Thirsting Saint (see below). Victory: one bonus level + one Cure on the ground, once per run |
+| 3 | Mirrored Oasis (surface only) | An **optional** boss summon, the Thirsting Saint (see below). Victory: a reward chest with one bonus level + one Cure, once per run |
 
 Approach within **3 m** and press **Interact** (E / A / Cross by default) to examine a cache/shrine. A paused,
 quietened menu shows the exact reward and offers **Accept the memory** or
@@ -494,8 +496,10 @@ attacks only after it has been on screen for a moment. If you run far away, it
 sinks and rises near you again after a new marked warning. Portals stay sealed
 during the fight, as with any boss.
 
-**Reward**: one genuine kill grants **one bonus level** (the normal three-card
-upgrade choice) and **one Cure on the ground**. Carried cure capacity stays 1.
+**Reward**: one genuine kill leaves a **reward chest** holding **one bonus
+level** (the normal three-card upgrade choice) and **one Cure**, paid when you
+open it. The victory milestone/achievement is recorded at the kill itself.
+Carried cure capacity stays 1.
 Its kill gives no XP of its own and counts neither as "the" boss nor toward
 Survival. The scheduled Dune Abomination is still required. The encounter
 happens **at most once per run**. A summon that cannot spawn (broken data)
@@ -777,7 +781,8 @@ Command line (after installing templates): `godot --headless --path . --export-r
 - **Export:** the coordinator exported the resource pack and passed a 19-check packaged smoke test. The final standalone Windows EXE is deliberately deferred until the user feedback, fixes and remaining assets are integrated; matching Godot 4.7.2 export templates will be required.
 - The game has two areas, one scheduled boss and one optional Insight boss (the Thirsting Saint). Cistern trial recipes and the debug area choices are still defined in code; debug character choices come from the character catalog.
 - Insight tracks, memory caches, the Echo Shrine and the optional Thirsting Saint are implemented. The Forgotten Shelter is the first identity-specific encounter; its reward is identical for both identities by design. The Saint's, the specialists' and the Shelter's visuals are code-built placeholders.
-- The Carrion Vulture and Burrowing Scorpion are surface-only; the Sunken Cistern pool and the cistern trial waves are unchanged. The Forgotten Shelter is placed once per run near the player and stays put. In the endless desert you may leave it far behind (there is no edge arrow for it). An oasis or Insight site that appears *later* may be placed near it. When two interaction prompts overlap, the Insight site is examined first.
+- The Carrion Vulture and Burrowing Scorpion are surface-only; the Sunken Cistern pool and the cistern trial waves are unchanged. The Forgotten Shelter is placed once per run near the player and stays put. In the endless desert you may leave it far behind (there is no edge arrow for it). An oasis or Insight site that appears *later* may be placed near it. When two interaction prompts overlap, a reward chest is opened first, then the Insight site is examined, then the Shelter; one press acts on exactly one of them.
+- Reward chests reuse the Memory Cache placeholder model (amber tint) and the existing world prompt; there is no final chest artwork yet. A cistern chest left unopened stays below when you return (the return portal and a toast warn first). No existing boss ends a run (Timed Survival has no scheduled boss), so there is no secured boss-victory reward phase yet; a timed finale and its chest are planned for a later patch.
 
 ### Planned languages and proofreading
 
@@ -841,9 +846,53 @@ surface restores the normal 240 cap/schedule. After returning to the surface,
 the quicksand disappears for the rest of the run, preventing a second visit;
 travel clears pending spawns. No extra completion rewards.
 
-Trial completion grants a bonus level, a guaranteed ground Cure and a second
-carried-Cure slot for this run. The slot survives travel/snapshots and resets
-for a new run/Restart; it does not refill the pouch or modify base rules.
+Trial completion leaves one reward chest beside you holding a bonus level, a
+Cure and a second carried-Cure slot for this run, all paid when you open it
+(the slot first, so a full 1/1 pouch still stores the Cure). The clear
+milestone/achievement, the unlocked Return and the post-clear pressure start
+immediately; the chest stays available while the pressure runs. The slot
+survives travel/snapshots and resets for a new run/Restart; it does not refill
+the pouch or modify base rules.
+
+### Reward chests
+
+`scripts/rewards/` holds a run-owned chest ledger (`RewardChestModel`) and its
+controller (`RewardChestController`, composed last under `Controllers`).
+
+| Producer | Recorded at the defeat/clear | Paid when the chest opens |
+|---|---|---|
+| Scheduled boss (Dune Abomination) | kill, kill XP, boss counter, schedule, achievement | its guaranteed Cure (formerly dropped on the ground) |
+| Optional Thirsting Saint | kill, ledger completion, milestone/achievement | one bonus level + one Cure |
+| Cistern trial | clear, milestone/achievement, Return unlock, pressure | second Cure slot (run only), one bonus level, one Cure |
+
+- **Opening:** press Interact within 2.6 m; the world prompt shows the live
+  glyph of your binding and family. One press opens one chest (the nearest;
+  ties go to the oldest) and never also triggers an Insight site or the
+  Forgotten Shelter. Opening is impossible while paused, in a menu, during
+  travel or after the result.
+- **Cures** follow the normal pickup rule: infected heals, room stores,
+  healthy with a full pouch leaves the Cure as a normal ground pickup (the
+  toast says "full"). Bonus levels open the normal upgrade choice, including
+  Dune Mastery once five skills are maxed.
+- **Placement** is bounded (one chest and at most 12 candidate spots per
+  frame) and every placed chest is safe: inside the room, on the floor, clear
+  of cacti/walls, not on you and never within reach of the portal ring. It
+  first keeps its distance from other event spaces; if that fails it looks
+  right around you without that cosmetic spacing. If no safe spot exists
+  (e.g. you stand in a tight spot or in the portal), the reward stays
+  reserved, is counted in the HUD and is placed after you move (retries wait
+  1 s of play). Several pending chests take turns. Chests have no collision,
+  belong to their area and travel with the run; Restart clears them.
+- **Overflow:** at most 12 unopened chests exist per area. Further rewards
+  are added exactly to the oldest unopened chest of that area (levels, Cures
+  per source and the slot); nothing is clamped or dropped. One interaction
+  pays at most one bonus level, one Cure and the slot; every shipped reward
+  (boss Cure, Saint level + Cure, Cistern slot + level + Cure) is one
+  interaction. A chest that still holds more says so and is opened again.
+- **Once only:** a completion reserves its reward under a unique key; each
+  payout is taken out of the chest before any effect, so duplicate kills,
+  input spam, deferred calls, travel, menus or the result never pay twice or
+  lose what is still owed.
 
 Extra Pellets shares a growing Shotgun volley budget: ranks 0/1/2/3 have
 5/7/9/11 pellets and 5/6/7/8 total base damage respectively. Per-pellet damage

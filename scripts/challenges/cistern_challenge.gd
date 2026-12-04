@@ -26,11 +26,14 @@ extends RunEncounter
 # the next wave. Existing boss events are never frozen, despawned or rewarded
 # as challenge kills. Global run time and boss slots keep their normal values.
 #
-# Reward is committed ONCE before opening UI: XP to exactly the next level
-# (the real three-card modal), one guaranteed ground Cure and a second
-# carried-Cure slot for this run only.
-# Hard pickup cap/replacement rules are retained and a full carried slot leaves
-# the pickup available on the ground. Re-entering never grants it again.
+# The reward is RESERVED once at the verified clear as one collectible reward
+# chest (RewardChestController, EncounterContext.reward_chests) placed beside
+# the player in this room: a second carried-Cure slot for this run only, a
+# bonus level (the real three-card modal) and one Cure, all paid when the
+# player opens the chest (slot first). A full pouch leaves that Cure as a
+# normal ground pickup. Re-entering, replays or input spam never pay again.
+# The pressure keeps running around the chest; the return portal names an
+# unopened chest, and leaving without it is allowed (it stays here).
 #
 # Meta progression: the verified clear commits MILESTONE_ID once, right after
 # the reward reservation. ABORTED (invalid data), an unfinished trial, a
@@ -47,8 +50,6 @@ const MAX_WAVE_ENEMIES := 120
 const ENEMY_PATH := "res://data/enemies/%s.tres"
 # The travel block reason reported while the return is sealed.
 const BLOCK_REASON := &"challenge"
-# The reward cure lands this close to the player.
-const REWARD_DROP_RADIUS := 2.0
 # Meta-progression milestone (ProgressMetrics.MILESTONE_CISTERN_TRIAL).
 const MILESTONE_ID := &"cistern_trial_cleared"
 const WAVES := [
@@ -98,8 +99,8 @@ var remaining := 0.0
 var defeated := 0
 var replacements := 0
 var reward_claims := 0
-var reward_xp := 0
-var reward_pickup: WeakRef
+# The chest reserved by the verified clear (0 = none).
+var reward_chest_id := 0
 # Private per-run recipe copy: validation and live rechecks never modify the
 # shared default table. It also lets a fixture exercise invalid authoring data.
 var wave_plan: Array = WAVES.duplicate(true)
@@ -322,16 +323,18 @@ func _complete() -> void:
 	# This happens once only; later ordinary trips retain their reuse timer.
 	context.areas.model.cooldown_remaining = 0.0
 	context.refresh_portal.call()
-	# Unlock BEFORE dropping the reward so a previously full 1/1 pouch
-	# can collect into the new slot. Travel keeps the same RunState alive.
-	context.run_state.unlock_cistern_cure_slot()
-	reward_xp = context.run_state.grant_bonus_level()
-	var point := context.areas.find_safe_point_near(context.player.global_position, REWARD_DROP_RADIUS)
-	var pickup := context.cures.spawn_cure(point, false, true, CureEconomyModel.SOURCE_CHALLENGE)
-	if pickup != null:
-		reward_pickup = weakref(pickup)
-	context.hud.show_toast(LocText.msg("Cistern cleared! Bonus level + Cure + second Cure slot for this run."))
-	context.request_level_up.call()
+	# REWARD CHEST: the transferable benefits (second Cure slot for THIS run,
+	# bonus level, Cure) are reserved in ONE chest beside the player and paid
+	# only when it is opened (slot first, so a full 1/1 pouch has room). The
+	# clear itself, the milestone, the unlocked return and the pressure stay
+	# immediate facts of the verified clear.
+	if context.reward_chests != null:
+		reward_chest_id = context.reward_chests.request_chest({"key": "encounter:" + String(MILESTONE_ID),
+			"source": &"cistern_trial", "origin": context.player.global_position, "area": area_id,
+			"reward": {"levels": 1, "cures": 1, "cure_slot": true,
+				"cure_source": CureEconomyModel.SOURCE_CHALLENGE}})
+	context.hud.show_toast(LocText.msg(
+		"Cistern cleared! A reward chest holds a bonus level, a Cure and a second Cure slot for this run."))
 
 
 func _refresh_banner() -> void:
@@ -357,7 +360,7 @@ func _refresh_banner() -> void:
 func snapshot() -> Dictionary:
 	return {"phase": phase, "wave": wave, "remaining": remaining,
 		"pending": _pending.size(), "alive": _live.size(), "defeated": defeated,
-		"replacements": replacements, "reward_claims": reward_claims, "reward_xp": reward_xp,
+		"replacements": replacements, "reward_claims": reward_claims, "reward_chest_id": reward_chest_id,
 		"configuration_error": configuration_error, "area_id": area_id,
 		"pressure_remaining": pressure_remaining, "pressure_next_group": pressure_next_group,
 		"pressure_current_limit": pressure_current_limit, "pressure_stage": pressure_stage,

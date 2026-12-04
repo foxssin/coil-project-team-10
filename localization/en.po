@@ -1777,3 +1777,72 @@ msgstr "Scarab"
 
 msgid "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"
 msgstr "CISTERN CLEARED - Return unlocked\nNext swarm: {count} in {seconds}s - Limit {cap}"
+
+msgid "Reward Chest"
+msgstr "Reward Chest"
+
+msgid "Open"
+msgstr "Open"
+
+msgid "Bonus level"
+msgstr "Bonus level"
+
+msgid "{count} bonus levels"
+msgstr "{count} bonus levels"
+
+msgid "Cure"
+msgstr "Cure"
+
+msgid "{count} Cures"
+msgstr "{count} Cures"
+
+msgid "Second Cure slot for this run"
+msgstr "Second Cure slot for this run"
+
+msgid "Reward chest opened!"
+msgstr "Reward chest opened!"
+
+msgid "Second Cure slot unlocked for this run"
+msgstr "Second Cure slot unlocked for this run"
+
+msgid "Bonus level gained"
+msgstr "Bonus level gained"
+
+msgid "{count} bonus levels gained"
+msgstr "{count} bonus levels gained"
+
+msgid "The Cure cleansed your infection"
+msgstr "The Cure cleansed your infection"
+
+msgid "Cure stored ({cures}/{capacity})"
+msgstr "Cure stored ({cures}/{capacity})"
+
+msgid "Cure pouch full ({cures}/{capacity}) - the Cure was left on the ground"
+msgstr "Cure pouch full ({cures}/{capacity}) - the Cure was left on the ground"
+
+msgid "{boss} has fallen! A reward chest appeared."
+msgstr "{boss} has fallen! A reward chest appeared."
+
+msgid "{boss} has fallen! A reward chest holds a bonus level + Cure."
+msgstr "{boss} has fallen! A reward chest holds a bonus level + Cure."
+
+msgid "Cistern cleared! A reward chest holds a bonus level, a Cure and a second Cure slot for this run."
+msgstr "Cistern cleared! A reward chest holds a bonus level, a Cure and a second Cure slot for this run."
+
+msgid "Victory: a reward chest with +1 level (normal upgrade choice) and a Cure."
+msgstr "Victory: a reward chest with +1 level (normal upgrade choice) and a Cure."
+
+msgid "RETURN - REWARD CHEST UNOPENED"
+msgstr "RETURN - REWARD CHEST UNOPENED"
+
+msgid "An unopened reward chest remains here. Open it before you return."
+msgstr "An unopened reward chest remains here. Open it before you return."
+
+msgid "Unopened reward chests here: {count}"
+msgstr "Unopened reward chests here: {count}"
+
+msgid "Interact / examine / open"
+msgstr "Interact / examine / open"
+
+msgid "More rewards remain in this chest. Open it again."
+msgstr "More rewards remain in this chest. Open it again."

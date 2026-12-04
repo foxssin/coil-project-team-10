@@ -86,7 +86,7 @@ func options(state: RunState, area: StringName, player_point: Vector3, permissio
 	var enabled := can_claim(state, area, player_point)
 	if is_summon():
 		var lines: Array = [LocText.msg("An optional boss fight. A marked warning shows where it rises."),
-			LocText.msg("Victory: +1 level with a normal upgrade choice and a Cure on the ground.")]
+			LocText.msg("Victory: a reward chest with +1 level (normal upgrade choice) and a Cure.")]
 		if not enabled:
 			lines = [LocText.msg("Unavailable: already answered, out of reach, or the discovery ledger is full.")]
 		elif not permission.is_empty():

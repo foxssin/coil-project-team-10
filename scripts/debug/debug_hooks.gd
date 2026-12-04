@@ -370,6 +370,7 @@ func snapshot() -> Dictionary:
 		# The optional event's source (ledger id) and status.
 		"optional_boss": a.bosses.get_optional_snapshot(),
 		"optional_rewards": a.optional_boss.snapshot(),
+		"reward_chests": a.reward_chests.snapshot(),
 		"economy": a.get_economy_telemetry(), "travel": a.get_travel_snapshot(),
 		"combat": a.combat.snapshot(), "cures_detail": a.cures.snapshot(),
 		"hazards": a.hazards.get_child_count(),

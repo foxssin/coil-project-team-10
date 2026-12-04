@@ -61,7 +61,7 @@ const MUTED_COLOR := Color(0.72, 0.65, 0.55)
 const ACTION_NAMES := {
 	&"move_forward": "Move up", &"move_back": "Move down", &"move_left": "Move left",
 	&"move_right": "Move right", &"shoot": "Attack", &"dash": "Sand Step (dash)",
-	&"interact": "Interact / examine",
+	&"interact": "Interact / examine / open",
 }
 const FAMILY_NAMES := {
 	&"auto": "Automatic", &"xbox": "Xbox", &"playstation": "PlayStation",

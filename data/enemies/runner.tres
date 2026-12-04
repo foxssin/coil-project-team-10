@@ -18,3 +18,6 @@ spawn_sound = &"runner_shriek"
 spawn_sound_chance = 0.7
 hit_sound = &"enemy_hit"
 death_sound = &"runner_death"
+body_shove_resistance = 0.5
+body_shove_max_speed = 3.5
+body_mass = 0.8

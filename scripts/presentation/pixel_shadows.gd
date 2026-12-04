@@ -3,7 +3,10 @@ extends RefCounted
 
 # Shared, nearest-filtered ground shadows matching the pixel-art props.
 # Only two opacity bands, no gradient, soft filter or temporal dithering.
-# Textures are cached per footprint; materials remain private for fading.
+# Textures AND the flat plane geometry are cached per footprint (the plane
+# is immutable; spreading is a node scale); materials remain private for
+# fading (the Carrion Vulture writes its own shadow alpha).
+const SharedGeometry := preload("res://scripts/presentation/shared_geometry.gd")
 const CELL_SIZE := 0.1
 const SHADOW_COLOR := Color(0.18, 0.12, 0.07, 0.28)
 const GROUND_LIFT := 0.045
@@ -31,9 +34,7 @@ static func add_to(parent: Node3D, size: Vector2, offset: Vector3 = Vector3.ZERO
 	var shadow := MeshInstance3D.new()
 	shadow.name = "GroundShadow"
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(cells) * CELL_SIZE
-	shadow.mesh = plane
+	shadow.mesh = SharedGeometry.plane(Vector2(cells) * CELL_SIZE)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

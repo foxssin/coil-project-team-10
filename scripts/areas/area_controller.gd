@@ -377,6 +377,20 @@ func fail_travel(target_id: StringName) -> void:
 		portal.set_progress(0.0)
 
 
+func set_travel_enabled(enabled: bool) -> void:
+	# RunModePolicy.optional_events, once by Arena._ready(). Disabled: the run
+	# never discovers, places, shows or channels a portal (AreaTravelModel
+	# travel_enabled), so it never leaves the home area.
+	if enabled or model == null:
+		return
+	model.disable_travel()
+	_refresh_portal_node()
+
+
+func is_travel_enabled() -> bool:
+	return model != null and model.travel_enabled
+
+
 # ------------------------------------------------------------------- debug --
 
 func debug_discover_now() -> void:

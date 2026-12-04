@@ -49,7 +49,22 @@ extends CharacterBody3D
 # scythe swing rotates the model across the payload's REAL arc, centred on
 # the aim, in WeaponDefinition.swing_seconds; the ground sector drawn by the
 # arena shows the exact reach and arc of the one hit test.
+#
+# BODY COLLISIONS (rules and layers: scripts/physics/body_contacts.gd)
+# The player is blocked by grounded enemy bodies (layer value 16) and walls, and
+# enemies are blocked by the player; nothing an enemy does ever moves the
+# player. Walking into a pushable enemy offers it the pressing part of the
+# walking velocity (at most MAX_PLAYER_SHOVE_CONTACTS contacts per step); the
+# enemy's data decides how much it yields (Walker/Runner/Scarab with real
+# resistance, Jackal/surfaced Scorpion slightly, a landed Vulture lightly,
+# Tank/Bloated/bosses not at all) and it only moves if it has room, so a
+# crowded line or a wall stops the player instead of a pushed train.
+# Sand Step (dash + grace) drops the enemy-body bit: it phases through bodies,
+# never walls. When protection ends inside a body, that body is excepted
+# until the two separate (no pop), while contact infection is judged as
+# before by the enemies' ContactAreas.
 const CHARACTERS := preload("res://scripts/characters/character_catalog.gd")
+const BODY := preload("res://scripts/physics/body_contacts.gd")
 signal shot_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
 signal melee_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
 # Sand Step feedback for the HUD/tests, and the end of contact protection so
@@ -179,6 +194,17 @@ var dash_count: int = 0
 var last_move_direction := Vector3.FORWARD
 var _dash_action_available := false
 
+# Body collisions (see BODY COLLISIONS). The restore flag is set when contact
+# protection ends and handled in the next movement step, inside physics.
+var _body_release: BODY.OverlapRelease = BODY.OverlapRelease.new()
+var _body_restore_pending := false
+# Position after the last physics step (idle guard in _physics_process). INF
+# forces the first step to resolve motion.
+var _motion_anchor := Vector3.INF
+# Diagnostics for validation (never read by gameplay).
+var body_shoves_sent: int = 0
+var body_restore_overlaps: int = 0
+
 # Status pushed by the arena (see STATUS VISUALS). warning: 0 calm,
 # 1 urgent, 2 critical. Read by validation as plain values.
 var status_infected := false
@@ -241,6 +267,8 @@ func _ready() -> void:
 		body_mesh.visible = not uses_sprite
 	_build_weapon_model()
 	_build_aim_indicator()
+	# Solid enemy bodies block the player from the first frame.
+	_refresh_body_collision()
 
 
 func _build_weapon_model() -> void:
@@ -412,6 +440,9 @@ func _physics_process(delta: float) -> void:
 	if combat_enabled and not debug_typing and not _pointer_blocked() and _dash_action_available \
 			and GameInput.gameplay_just_pressed(DASH_ACTION):
 		request_dash(choose_dash_direction(move_direction, direction))
+	# After the phase is final for this step: phase through bodies while
+	# protected, restore blocking (with overlap release) when it ended.
+	_update_body_collision(delta)
 
 	if move_phase == MovePhase.DASHING:
 		# Move by the remaining distance at most, so the dash covers exactly
@@ -427,9 +458,20 @@ func _physics_process(delta: float) -> void:
 		var walk_speed := get_walk_speed()
 		velocity.x = input_direction.x * walk_speed
 		velocity.z = input_direction.y * walk_speed
+	var intended := Vector3(velocity.x, 0.0, velocity.z)
 	if not is_on_floor():
 		velocity += get_gravity() * delta
-	move_and_slide()
+	# A stationary grounded character is an obstacle, not a passive object
+	# carried by tiny neighbour recovery corrections. Keep aim/actions/timers
+	# running, but do not ask the motion solver to depenetrate an idle body.
+	# Falling, every intentional walking/dash movement and the first step
+	# after anything else moved us (travel, discovery or debug placement:
+	# is_on_floor() would be stale there) still resolve fully.
+	var moved_externally := global_position.distance_squared_to(_motion_anchor) > 0.000001
+	if velocity.length_squared() > 0.000001 or not is_on_floor() or moved_externally:
+		move_and_slide()
+		_shove_enemy_bodies(intended)
+	_motion_anchor = global_position
 	_update_sprite_animation(move_direction, direction)
 
 	if direction != Vector3.ZERO:
@@ -681,6 +723,9 @@ func _set_move_phase(next: MovePhase) -> void:
 			# emission off blindly; see STATUS VISUALS.
 			_refresh_body_visual()
 			if previous != MovePhase.NORMAL:
+				# Body blocking returns in the next movement step, excepting
+				# any body we ended inside (see BODY COLLISIONS).
+				_body_restore_pending = true
 				# The arena re-checks enemies still overlapping the player.
 				contact_protection_ended.emit()
 
@@ -771,6 +816,98 @@ func _update_dash_timers(delta: float) -> void:
 		if dash_cooldown_remaining <= 0.0 and has_dash():
 			# A soft cue tells the player Sand Step is ready again.
 			GameAudio.play_sfx(&"sand_step_ready")
+
+
+# -------------------------------------------------------- body collisions --
+
+func is_body_present() -> bool:
+	return true
+
+
+func get_body_radius() -> float:
+	var shape_node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape_node != null and shape_node.shape is CapsuleShape3D:
+		return (shape_node.shape as CapsuleShape3D).radius
+	return 0.45
+
+
+func get_body_release_count() -> int:
+	return _body_release.size()
+
+
+func _update_body_collision(delta: float) -> void:
+	# Called from _physics_process once the movement phase of this step is
+	# final. Restoration happens here (inside physics) so the overlap query
+	# and the mask change land before this step's move_and_slide.
+	if not is_contact_protected() and _body_restore_pending:
+		_body_restore_pending = false
+		_release_overlapping_bodies()
+	if not _body_release.is_empty():
+		_body_release.update(self, get_body_radius(), delta)
+	_refresh_body_collision()
+
+
+func _refresh_body_collision() -> void:
+	# Walls (and anything else in the scene mask) always; solid enemy bodies
+	# only outside Sand Step protection.
+	var mask := collision_mask & ~(BODY.ENEMY_BODY | BODY.ENEMY_PRESENT)
+	if not is_contact_protected():
+		mask |= BODY.ENEMY_PRESENT
+	if collision_mask != mask:
+		collision_mask = mask
+
+
+func _release_overlapping_bodies() -> void:
+	# Protection ended: except every solid body we are still inside (bounded
+	# query, at most OverlapRelease.MAX_ENTRIES) until we separate, instead
+	# of being popped out. Contact infection is unaffected (areas).
+	if not is_inside_tree():
+		return
+	var shape_node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape_node == null or shape_node.shape == null:
+		return
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape_node.shape
+	query.transform = shape_node.global_transform
+	query.collision_mask = BODY.ENEMY_PRESENT
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var excluded: Array[RID] = [get_rid()]
+	query.exclude = excluded
+	var hits := get_world_3d().direct_space_state.intersect_shape(query, BODY.OverlapRelease.MAX_ENTRIES)
+	for hit in hits:
+		var other := hit.get("collider") as CollisionObject3D
+		if other != null and BODY.is_present(other) and _body_release.add(self, other):
+			body_restore_overlaps += 1
+
+
+func _shove_enemy_bodies(intended: Vector3) -> void:
+	# After move_and_slide: offer each blocking enemy the part of the walking
+	# velocity that pressed into it. The enemy's data and room decide whether
+	# and how far it yields (see BODY COLLISIONS). Never during Sand Step.
+	if is_contact_protected():
+		return
+	var planar := Vector3(intended.x, 0.0, intended.z)
+	if planar.length_squared() < 0.0001:
+		return
+	var count := mini(get_slide_collision_count(), BODY.MAX_SLIDE_SCAN)
+	var handled := 0
+	for index in range(count):
+		if handled >= BODY.MAX_PLAYER_SHOVE_CONTACTS:
+			break
+		var collision := get_slide_collision(index)
+		var other := collision.get_collider() as Node
+		if other == null or not other.has_method("receive_body_shove"):
+			continue
+		var normal := BODY.flat_direction(collision.get_normal())
+		if normal == Vector3.ZERO:
+			continue
+		var into := -planar.dot(normal)
+		if into <= 0.0:
+			continue
+		handled += 1
+		if float(other.receive_body_shove(-normal * into, self)) > 0.0:
+			body_shoves_sent += 1
 
 
 # --------------------------------------------------------- status visuals --

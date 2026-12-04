@@ -41,9 +41,29 @@ extends RefCounted
 # Drawing a fixed number of values per decision keeps seeded sequences stable
 # when chances change. Seed 0 randomizes (same convention as Arena seeds).
 #
+# PACING CLOCK (RunModePolicy.director_pacing_scale; 1.0 in Endless)
+# advance() receives the REAL active run time. The pacing clock is
+# pacing_time(elapsed) = elapsed x pacing_scale (Timed Survival: 2.0). Which
+# calculation reads which clock:
+#   pacing time   the map spawn STAGE (unlocks/weights), points_per_second
+#                 (spawn-rate progression) and cost_bias (the cost-weighted
+#                 mixture shift): "60 s of Survival spawns like 120 s Endless".
+#   real time     health_multiplier / roll_health_multiplier, elite_chance,
+#                 xp_for, rescue_health_multiplier, difficulty_level (HUD),
+#                 last_elapsed. Survival therefore does NOT get doubled
+#                 health, elite, XP or HUD-difficulty scaling.
+# At t = 0 both clocks are 0, so the initial income is the same; the scale
+# only accelerates the progression. Caps, max_spawns_per_tick, the reserve
+# bank, max_frame_delta (the credited STEP) and pause behaviour are unchanged:
+# the scale never multiplies delta, only the curve position.
+#
 # The numbers themselves (income, curves, caps, XP policy) are documented in
 # scripts/definitions/director_rules.gd.
 # ---------------------------------------------------------------------------
+
+# Bounds of the pacing multiplier (see PACING CLOCK). 1.0 = real time.
+const MIN_PACING_SCALE := 1.0
+const MAX_PACING_SCALE := 4.0
 
 # Numeric overflow guard for the health curve (see DirectorRules header):
 # one million times the base health is unreachable in real play (it would take
@@ -69,6 +89,10 @@ var tick_accumulator: float = 0.0
 var next_pick: Dictionary = {}
 # The elapsed time passed to the most recent advance() call.
 var last_elapsed: float = 0.0
+# Pacing multiplier (see PACING CLOCK). Set once per run by the director.
+var pacing_scale: float = 1.0:
+	set(value):
+		pacing_scale = clampf(value, MIN_PACING_SCALE, MAX_PACING_SCALE) if is_finite(value) else 1.0
 
 # Statistics for validation and the report (never read by gameplay).
 var spawned_total: int = 0
@@ -99,6 +123,13 @@ static func _minutes(elapsed: float, limit: float) -> float:
 	if not is_finite(elapsed):
 		return 0.0
 	return clampf(elapsed, 0.0, limit) / 60.0
+
+
+func pacing_time(elapsed: float) -> float:
+	# The director pacing clock for a REAL active time (see PACING CLOCK).
+	if not is_finite(elapsed):
+		return 0.0
+	return clampf(elapsed, 0.0, DirectorRules.CURVE_TIME_LIMIT) * pacing_scale
 
 
 func points_per_second(elapsed: float) -> float:
@@ -185,8 +216,8 @@ func advance(delta: float, elapsed: float, live_total: int, live_by_id: Dictiona
 	if next_pick.is_empty():
 		_plan_next(elapsed, live_by_id)
 
-	# 2. + 3. Income, clamped to the reserve cap.
-	var income := points_per_second(elapsed) * step * scale
+	# 2. + 3. Income (on the PACING clock), clamped to the reserve cap.
+	var income := points_per_second(pacing_time(elapsed)) * step * scale
 	points += income
 	points_earned += income
 	var reserve := get_reserve_cap()
@@ -286,15 +317,17 @@ func roll_health_multiplier(elapsed: float, elite: bool) -> float:
 func _plan_next(elapsed: float, counts: Dictionary) -> void:
 	# Roll the next enemy type (and its elite flag) from the current stage.
 	# Two randf() draws, always; re-plans after a full type add one more.
+	# Stage and mixture use the PACING clock, the elite roll the REAL time.
 	next_pick = {}
 	var type_roll := rng.randf()
 	var elite_roll := rng.randf()
 	var definition: EnemyDefinition = null
 	if map != null:
-		var stage := map.get_stage(elapsed)
+		var paced := pacing_time(elapsed)
+		var stage := map.get_stage(paced)
 		if stage == null:
 			return
-		definition = stage.choose_filtered(type_roll, cost_bias(elapsed), _full_types(stage, counts))
+		definition = stage.choose_filtered(type_roll, cost_bias(paced), _full_types(stage, counts))
 		if definition == null:
 			return
 	var elite := elite_roll < elite_chance(elapsed)
@@ -336,6 +369,7 @@ func to_snapshot() -> Dictionary:
 		"rng_seed": rng.seed,
 		"rng_state": rng.state,
 		"spawned_total": spawned_total,
+		"pacing_scale": pacing_scale,
 	}
 
 

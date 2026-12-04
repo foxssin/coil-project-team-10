@@ -2,11 +2,11 @@
 
 A **Bullet Heaven** (survivor-like) game made as a university team project in Godot 4. You fight waves of desert zombies on an endless sand plain. The world is top-down 3D: the player and enemies are `CharacterBody3D` nodes on the X/Z plane, viewed from a tilted camera.
 
-- **Modes:** *Endless* with recurring boss events, and *Survive 5 Min*. In Survive 5 Min you win only when at least 300 s have passed **and** the Dune Abomination is dead. Its event is scheduled for 4:00; a live cistern wave can delay it until the intermission. If it is still alive at 5:00, the run goes into overtime.
+- **Modes:** *Endless* with recurring boss events and every optional event, and *Survive 5 Min* (Timed Survival). Timed Survival is normal-enemies-only: no Cistern/quicksand, no oasis, no Insight sites or Insight (Dune Sight) upgrades, no Forgotten Shelter, no optional summon and no scheduled boss. You win after 300 active seconds. Its ordinary spawn stages, income and mixture advance on a director pacing clock at twice the active time: 60 s of Survival spawns like 120 s of Endless, from the same initial rate. Enemy health, elites, XP and the run clock keep real time. One `RunModePolicy` (`scripts/run/run_mode_policy.gd`) holds these rules.
 - **Characters**, in menu order: Gunslinger (Pistol, Easy), Scattergunner (Shotgun, Medium), Desert Reaper (Scythe, Hard).
 - **Input and language:** keyboard/mouse and PC gamepads (Xbox, PlayStation, Nintendo, Steam-style or generic button prompts), rebindable controls, and an English text catalog prepared for more languages. See [Controllers and input](#controllers-and-input) and [Localization](#localization).
 - **Infection instead of HP:** the first zombie hit starts a 30 s countdown. Each later infection in the same run starts 3 s shorter, down to 5 s. Another hit while infected removes 5 s. Every accepted hit gives 2 s of immunity. You can carry **1 Cure**. A carried Cure is used automatically by the hit that would infect you. Picking one up while infected heals you at once.
-- **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards.
+- **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards. A run builds at most **five** skills; once they are maxed the HUD shows `MAX LEVEL` and further level-ups offer the endless *Dune Mastery* reward.
 - **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run grants one bonus level (a real upgrade choice) and a guaranteed Cure.
 - **Also in the game:** rescue carriers (a marked Tank that always drops a Cure if you are infected with none in hand), rare oases with a gift choice, elites, and the Bloated Zombie's infectious death puddles.
 - **Combat and Identity:** two specialist enemies on the desert surface, the **Carrion Vulture** (untouchable in the air, dives onto a marked circle, then is stuck on the ground) and the **Burrowing Scorpion** (digs in, travels under a visible sand trace, erupts under a marked circle). Also the optional **Forgotten Shelter**, a rare place whose one choice reads differently for a Human and for a mutated survivor. See [Combat and Identity](#combat-and-identity).
@@ -221,7 +221,10 @@ Valid stat keys are the entries of `WeaponStats.STAT_RULES`. Each key also has a
 **Things to know about offers**
 - A rank is offered only if it **changes at least one final stat after the weapon caps**. For example, `crit_chance` on a weapon with `max_crit_chance = 0` is never offered.
 - An offer has up to 3 **distinct**, weighted cards and includes at least one OFFENSE card when one is eligible. The offer is frozen until you make a valid choice. Late in a run you may see fewer cards.
-- *Dune Mastery* (`max_rank 0`, `uncapped_stats`, `requires_exhausted_pool`) appears after no finite card has an eligible, effective rank left; weapon caps can make a rank ineffective before its nominal maximum.
+- **Five-skill builds (every mode and character).** A run selects at most **five** distinct finite skills (`UpgradeState.MAX_SELECTED_SKILLS`); every finite card counts, including Sand Step and Dune Sight. Further ranks of a selected skill take no slot. Once five are selected, only their ranks are offered, and a sixth skill is refused at the `apply()` boundary as well (`build_full`), so stale cards and crafted IDs cannot add one. Bonus levels, the second Cure slot and challenge XP are not skill picks.
+- **MAX LEVEL.** When every selected skill is maxed, or *effectively* maxed (its next rank would change no final stat; shown as `[MAX]`), the HUD and the level-up card show `MAX LEVEL`. Character levels and XP keep counting.
+- *Dune Mastery* (`max_rank 0`, `uncapped_stats`, `requires_exhausted_pool`) is the separate endless reward. It appears from the next level-up after the selected build is exhausted, not after the whole catalog, and it never takes a build slot. It stays uncapped with its unchanged `1 + 0.1 * sqrt(rank)` damage curve. Weapon caps can make a rank ineffective before its nominal maximum. If a later stat change gives such a rank an effect again, the rank is offered again and Mastery waits behind it; nothing is latched.
+- **Timed Survival** excludes every card whose stats include `insight_rank` (Dune Sight) through `RunModePolicy`, not through ID checks.
 - `UpgradeCatalog.validate()` returns a list of data mistakes: duplicate IDs, unknown stats, wrong array lengths, bad prerequisites. Nothing in the repo calls it automatically.
 
 **A new stat** needs code. Add it to:
@@ -788,7 +791,7 @@ To proofread, edit only `msgstr` in `localization/de.po` or `localization/pl.po`
 
 Fading Tracks and Memory Caches are surface-only. The Echo Shrine keeps its existing area permissions. Nearby usable discovery sites show the live interaction glyph, including drawn controller symbols; blocked sites show the reason instead. Reveal notices direct players to the site without spelling out controller button names. Cosmetic cistern water draws before transparent player billboards, while retaining ordinary depth testing against walls.
 
-The regular Overworld SpawnDirector live cap is **500 enemies**, including bosses and rescue carriers. Post-trial Cistern pressure uses its separate **1000** live cap. Spawn income and enemy health scale independently. Future surface horde events require a separately authored event budget.
+The shipped live cap is **240 enemies in both areas** (`DirectorRules.SHIPPED_MAX_LIVE_ENEMIES`), including bosses and rescue carriers: the Overworld SpawnDirector default and the Cistern's top pressure tier. The 300 Overworld candidate failed native rendered profiling, so the user-authorized 240 fallback ships; 300 remains only as an explicit research value (`CANDIDATE_MAX_LIVE_ENEMIES`). A 500-actor technical guard exists only for isolated research harnesses; no gameplay mode, default or data file reaches 300 or 500 (data is clamped to 240). Spawn income and enemy health scale independently. Future surface horde events require a separately authored event budget.
 
 The Progress screen lists earned achievements first, with a gold completion card, a checkmark and a full progress bar. Unfinished achievements retain their counters and show a partial bar. Live refresh preserves the focused achievement when ordering changes.
 
@@ -810,21 +813,22 @@ three waves: 20 Scarabs + 12 Runners; 20 Scarabs + 6 Runners; 22 Scarabs +
 2 Runners + 1 elite Runner. Total: 62 Scarabs / 21 Runners / 83 enemies.
 Ordinary pre-clear Cistern scheduling is suspended by the trial; the map's
 fallback spawn pool and even its rescue carrier use Runners only. Surface
-spawns retain their existing variety with a 500 live cap.
+spawns retain their existing variety with the shipped 240 live cap.
 
 Scarab base stats: 3 HP, 4.8 m/s, 20% knockback resistance, 3 XP, 0.4% cure
 roll under normal economy gates. It weaves laterally while pursuing, is
 always vulnerable and infectious on contact, and uses the common pixel shadow.
 
-After clearing the trial, remaining underground queues a new Runner/Scarab
-group every 7 active seconds: 10, 20, 40, 80, 160, 320, 640, then 1000 repeatedly.
-Groups alternate types equally and spawn at most eight actors per frame.
-The total live population (including a Runner rescue carrier) and pending
-queue each cap at 1000. Existing boss events suspend pressure. Pause, upgrade
-modals and travel freeze it; returning to the surface restores the normal
-cap/schedule. After returning to the surface, the quicksand disappears for the rest of the
-run, preventing a second visit; travel clears pending spawns. No extra completion rewards.
-The technical ceiling is deliberately raised to 1000; Overworld uses 500.
+After clearing the trial, remaining underground refills the Runner/Scarab
+population every 7 active seconds TO 30, 60, 120 and 240 (exactly four tiers),
+then back to 240 every 7 seconds. Each refill queues only the gap to its tier,
+so lost actors are replaced and a full room queues nothing; live plus pending
+actors (including a Runner rescue carrier) never exceed the reached tier.
+Types alternate and at most eight actors spawn per frame. Existing boss events
+suspend pressure. Pause, upgrade modals and travel freeze it; returning to the
+surface restores the normal 240 cap/schedule. After returning to the surface,
+the quicksand disappears for the rest of the run, preventing a second visit;
+travel clears pending spawns. No extra completion rewards.
 
 Trial completion grants a bonus level, a guaranteed ground Cure and a second
 carried-Cure slot for this run. The slot survives travel/snapshots and resets
@@ -866,8 +870,9 @@ the boundary for later Steam synchronization; no Steam SDK is introduced here.
 
 Scarabs now move at 4.8 m/s (Runner: 3.5), with a stronger alternating weave
 at 5 radians/s and per-spawn seeded phase. After the Cistern trial, hidden
-pressure groups arrive every 7 active seconds up to 1000, with at most eight
-arrivals per frame; the overall live and queued caps are both 1000. Overworld
-live cap is 500, with its income curve and per-tick spawn rate unchanged.
+pressure refills every 7 active seconds to 30/60/120/240 and then 240, with at
+most eight arrivals per frame; live plus queued actors never exceed the reached
+tier. Overworld live cap is the shipped 240 (300 failed native profiling), with
+its income curve and per-tick spawn rate unchanged.
 The completion banner briefly confirms the unlocked return, then disappears.
 It never exposes the next swarm timer or population limit.

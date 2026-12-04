@@ -359,6 +359,21 @@ msgstr "Ausstehende Stufenaufstiege: {count}"
 msgid "Upgrades left to offer: {count}"
 msgstr "Noch verfügbare Verbesserungen: {count}"
 
+msgid "Skills: {count} / {max}"
+msgstr "Fähigkeiten: {count} / {max}"
+
+msgid "Your skills: {skills}"
+msgstr "Deine Fähigkeiten: {skills}"
+
+msgid "Build full: only ranks of your {max} skills can appear."
+msgstr "Build voll: Es erscheinen nur noch Ränge deiner {max} Fähigkeiten."
+
+msgid "MAX LEVEL"
+msgstr "MAX LEVEL"
+
+msgid "[MAX]"
+msgstr "[MAX]"
+
 msgid "{name}  {rank}"
 msgstr "{name}  {rank}"
 
@@ -494,8 +509,8 @@ msgstr "Chance auf eine schwächere Folgesalve."
 msgid "DUNE MASTERY"
 msgstr "DÜNENMEISTERSCHAFT"
 
-msgid "Every other upgrade is maxed. Modest extra damage."
-msgstr "Alle anderen Verbesserungen sind ausgereizt. Etwas mehr Schaden."
+msgid "Your skill build is maxed. Modest extra damage."
+msgstr "Dein Fähigkeiten-Build ist ausgereizt. Etwas mehr Schaden."
 
 msgid "DUNE SIGHT"
 msgstr "DÜNENSICHT"
@@ -1039,6 +1054,12 @@ msgstr "ZISTERNENPRÜFUNG NICHT VERFÜGBAR – Rückweg geöffnet"
 
 msgid "SURVIVE 5 MIN + SLAY THE BOSS"
 msgstr "ÜBERLEBE 5 MINUTEN + BESIEGE DEN BOSS"
+
+msgid "SURVIVE 5 MIN"
+msgstr "ÜBERLEBE 5 MINUTEN"
+
+msgid "Not available in this mode."
+msgstr "In diesem Modus nicht verfügbar."
 
 msgid "ENDLESS"
 msgstr "ENDLOS"

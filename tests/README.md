@@ -50,6 +50,7 @@ All of these use `--headless --audio-driver Dummy`:
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/specialist_enemies.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/identity_encounter.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/combat_identity_progression.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/body_collisions.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/combat_identity_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/presentation_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/controls_rumble_validation.gd
@@ -74,6 +75,7 @@ All of these use `--headless --audio-driver Dummy`:
 | `regression/specialist_enemies.gd` | `SPECIALIST ENEMIES checks=N failures=M` |
 | `regression/identity_encounter.gd` | `IDENTITY ENCOUNTER checks=N failures=M` |
 | `regression/combat_identity_progression.gd` | `COMBAT IDENTITY PROGRESSION checks=N failures=M` |
+| `regression/body_collisions.gd` | `BODY COLLISIONS checks=N failures=M` |
 | `validation/combat_identity_validation.gd` | `COMBAT IDENTITY VALIDATION checks=N failures=M` |
 | `validation/presentation_validation.gd` | `PRESENTATION VALIDATION passed=N failed=M` |
 | `validation/controls_rumble_validation.gd` | `CONTROLS RUMBLE VALIDATION passed=N failed=M` |
@@ -205,8 +207,114 @@ Expected summary: `GUNSLINGER BALANCE checks=N failures=0`.
 `regression/scarab_challenge.gd`: exclusive wave authoring, real weapons/contact/XP, full three-wave completion, missing-actor replacement, modal freeze and once-only reward; shotgun volley and Double Blast rumble gating.
 
 The Scarab fixture also runs the current 83-actor Cistern trial, shared Shotgun
-volley damage, post-clear doubling groups, the real 250-actor cap and Runner
-rescue at capacity, surface-cap restoration, seeded discovery odds and once-only
-portal retirement. Physics load is a smoke check, not a frame-rate benchmark.
+volley damage and the post-clear pressure: no tick, queue or spawn before the
+verified clear; exactly four refill tiers (30, 60, 120, 240, then 240 every
+7 active seconds) that queue only the gap to the tier; a full room queues
+nothing (no additive bank); removed actors are refilled by exactly the gap;
+live + pending never exceed the reached tier, even when other arrivals take
+slots; at most eight spawns per frame; Runner rescue at the 240 tier; a paused
+clock; the technical 500 guard only as an explicit research clamp that the
+next pressure frame replaces with the tier; surface restoration of the shipped
+240 cap (the same cap in both areas); seeded discovery odds and once-only
+portal retirement. Physics load is
+a smoke check, not a frame-rate benchmark.
 
-`regression/runtime_achievements.gd`: live threshold crossings, cumulative-delta deduplication, real enemy callbacks, non-completion on abandonment, taint/stale exclusion, batched saves, save failure/retry and persisted reload. The Scarab fixture now validates the 7-second interval, stronger weave, hidden banner and 1000-actor smoke load with 500 surface cap restoration.
+`regression/runtime_achievements.gd`: live threshold crossings, cumulative-delta deduplication, real enemy callbacks, non-completion on abandonment, taint/stale exclusion, batched saves, save failure/retry and persisted reload. Its world-cap fixture instantiates the shipped Overworld cap of 240 real actors and rejects the 241st.
+
+## Body collisions regression
+
+`tests/regression/body_collisions.gd` drives real physics frames (never
+`_physics_process` or `move_and_slide` directly) in an isolated sandbox scene
+(floor, wall boxes, the real `player.tscn` and enemy scenes) and in the real
+arena. It checks: Tank, Bloated and both bosses block the walking player and
+are never moved; Walker, Runner and Scarab yield with real resistance bounded
+by their data; Jackal and a surfaced Scorpion yield only slightly, a grounded
+Vulture lightly, and a telegraphing Jackal not at all; a crowded line stops the
+player (no train), walls and a 2.2 m corridor stop a pushed body; overlapping
+spawns separate; a weapon-knocked enemy nudges a light neighbour a bounded
+little without knockback, damage, bleed or recursion, and never moves a Tank;
+airborne Vultures, buried Scorpions and emerging/burrowed bosses never block
+anyone while their damage phases stay intact, and landing/surfacing on the
+player never pops it; Sand Step phases through bodies but never walls and
+restores blocking (ending inside a body is excepted until separated while the
+ContactArea still sees it); a dead enemy stops blocking in the same step;
+surrounding crowds never move the player, pushing out is slowed and Sand Step
+escapes; a Jackal charge follows its lane through a crowd; a charging Jackal
+or boss keeps the player-facing presence bit 16 (a MOVING player never walks
+through it, it stops the charge) while dropping crowd bit 8 (it phases through
+a Walker in its lane), bullets still use bit 4, and the Sand Step restore query
+finds a bit-16-only body; a blocked distant pursuer rests its motion queries
+(really fewer native queries, bleed and AI clocks still tick, no rest longer
+than 100 ms, a removed blocker or wall opens the path within 100 ms, a shove
+or knockback wakes it for the next step, no banked motion), while chasers near
+the player and specialists never rest; a blocked zombie still infects through
+the real contact poll and a real bullet kill rewards once; and 240 real actors
+(the shipped cap, never the 300 research candidate or the technical 500
+guard) run through real
+physics frames with the rest engaging (wall-clock time per frame is printed for
+information only). Movement uses
+`Input.action_press/release` on the real move actions. It takes all four
+persistence leases and compares the real profile stamp before and after.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/body_collisions.gd
+```
+
+Expected summary: `BODY COLLISIONS checks=N failures=0`.
+
+## Timed Survival regression
+
+`tests/regression/timed_survival.gd` (headless, real arenas, all four
+persistence leases, real profile stamp compared) checks the RunModePolicy:
+Timed Survival binds no encounter, never discovers a portal, places no oasis,
+builds no Insight site and refuses travel, Insight interaction and the optional
+summon (including the debug entry points) after long active-time advancement;
+it never schedules a boss and wins at exactly the survival time; Insight cards
+are absent for every character across seeded offers, queued level-ups and a
+restart, while Endless still offers them and keeps its portal, oasis, encounters
+and boss schedule; the director pacing clock runs at 2x (stage, income and mixture
+at 60 s equal Endless at 120 s, the initial income is unchanged) while health,
+elite chance, XP and the HUD difficulty keep real time; pause freezes the
+pacing clock; live and per-tick arrivals stay within the shipped cap.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/timed_survival.gd
+```
+
+Expected summary: `TIMED SURVIVAL checks=N failures=0`.
+
+## Five-skill build regression
+
+`tests/regression/five_skill_builds.gd` (headless, all four persistence leases)
+checks the five-skill limit for every character in both modes with
+deterministic seeded offers and exact upgrade IDs: rank-ups of a selected skill
+take no slot; a sixth skill is refused at the apply() boundary and by the real
+level-up controller (stale cards included); prerequisites and no-effect ranks
+never leave an empty modal; "MAX LEVEL" appears in the HUD and the level-up card
+once the build is exhausted; Dune Mastery is offered from the next level-up
+while other catalog cards stay unowned, remains uncapped and keeps its exact
+damage curve; queued level-ups, restart reset and area-travel retention.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/five_skill_builds.gd
+```
+
+Expected summary: `FIVE SKILL BUILDS checks=N failures=0`.
+
+## Enemy geometry regression (crowd optimization)
+
+`tests/regression/enemy_geometry.gd` (headless) spawns two copies of all ten
+enemy types through the real director and checks the shared immutable render
+geometry (`scripts/presentation/shared_geometry.gd`): equal parts share one
+cached mesh, different dimensions never do, resized telegraph lanes stay
+private, the merged Scarab body equals its nine former BoxMesh parts, hit
+flash / squash / phases / lanes / Vulture shadow fade stay per instance, no
+shared mesh property changes, collision shapes stay private, and the bounded
+cache falls back to private meshes when full. It takes all four persistence
+leases.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/enemy_geometry.gd
+```
+
+Expected summary: `ENEMY GEOMETRY checks=N failures=0`.

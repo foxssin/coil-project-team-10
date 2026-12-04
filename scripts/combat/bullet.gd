@@ -188,7 +188,9 @@ func _ricochet_from(impact: Vector3) -> bool:
 
 
 func _find_ricochet_target(from: Vector3) -> Node3D:
-	# Linear scan of the live enemy group (the director caps it at 100 nodes).
+	# Linear scan of the live enemy group (the director caps it at the shipped
+	# 240). It runs once per ricochet event, not per frame; a spatial query is
+	# a candidate if native profiling with Ricochet builds shows it.
 	var best: Node3D = null
 	var best_distance := payload.ricochet_range * payload.ricochet_range
 	for node in get_tree().get_nodes_in_group("enemies"):

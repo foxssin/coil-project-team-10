@@ -26,7 +26,8 @@ extends Resource
 # The income, the health multiplier and the elite chance keep rising for as
 # long as an Endless run lasts. Everything the player has to READ stays hard
 # bounded instead:
-#   max_live_enemies       live enemies (also the rescue carrier); <= 1000
+#   max_live_enemies       live enemies (also the rescue carrier); <= 240
+#                          (shipped in both areas; see LIVE CAPS below)
 #   max_spawns_per_tick    arrivals per director tick (no "wall" of spawns)
 #   max_reserve_points     points that can be banked while the cap is full,
 #                          so leaving the cap never releases a giant burst
@@ -99,8 +100,9 @@ extends Resource
 @export var max_frame_delta: float = 0.1
 
 @export_group("Limits")
-# Live enemy hard cap (the rescue carrier counts too). Clamped to 1..1000.
-@export var max_live_enemies: int = 500
+# Live enemy cap (the rescue carrier and bosses count too). Clamped to
+# 1..SHIPPED_MAX_LIVE_ENEMIES (240, both areas). See LIVE CAPS.
+@export var max_live_enemies: int = 240
 
 @export_group("Difficulty level")
 # The HUD "Difficulty" number: 1 + floor(active seconds / this). It keeps
@@ -140,8 +142,28 @@ extends Resource
 # The rescue carrier's health follows the curve only up to this factor.
 @export var rescue_health_scale_cap: float = 3.0
 
-# Absolute live-enemy bound, independent of any data file.
-const HARD_MAX_LIVE_ENEMIES := 1000
+# LIVE CAPS: the shipped gameplay cap versus research values.
+#   SHIPPED_MAX_LIVE_ENEMIES   240  the ONE shipped cap for BOTH areas: the
+#                                   Overworld default (standard_director_rules
+#                                   .tres, the SpawnDirector default) and the
+#                                   Cistern pressure top tier
+#                                   (CisternChallenge.PRESSURE_CAP). No data file
+#                                   can exceed it: sanitized() clamps
+#                                   max_live_enemies to it. This is the
+#                                   user-authorized fallback: the 300 Overworld
+#                                   candidate failed native rendered profiling.
+#   CANDIDATE_MAX_LIVE_ENEMIES 300  RESEARCH ONLY: the rejected Overworld
+#                                   candidate, kept so a benchmark harness can
+#                                   re-measure it by an explicit assignment. No
+#                                   gameplay mode, default or data file uses it.
+#   HARD_MAX_LIVE_ENEMIES      500  TECHNICAL GUARD ONLY. The SpawnDirector's
+#                                   max_enemies setter clamps to it, so an
+#                                   isolated research harness may assign up to
+#                                   500 explicitly. No gameplay mode, default or
+#                                   data file reaches it.
+const SHIPPED_MAX_LIVE_ENEMIES := 240
+const CANDIDATE_MAX_LIVE_ENEMIES := 300
+const HARD_MAX_LIVE_ENEMIES := 500
 # Absolute bound on spawns per tick.
 const HARD_MAX_SPAWNS_PER_TICK := 6
 # Curve inputs are clamped to this many seconds (see NUMERIC SAFEGUARDS).
@@ -159,7 +181,8 @@ func sanitized() -> DirectorRules:
 	copy.max_spawns_per_tick = clampi(max_spawns_per_tick, 1, HARD_MAX_SPAWNS_PER_TICK)
 	copy.max_reserve_points = _finite_clamp(max_reserve_points, 1.0, 1000.0, 12.0)
 	copy.max_frame_delta = _finite_clamp(max_frame_delta, 0.01, 0.5, 0.1)
-	copy.max_live_enemies = clampi(max_live_enemies, 1, HARD_MAX_LIVE_ENEMIES)
+	# Shipped data never reaches the technical guard (see LIVE CAPS).
+	copy.max_live_enemies = clampi(max_live_enemies, 1, SHIPPED_MAX_LIVE_ENEMIES)
 	copy.difficulty_level_seconds = _finite_clamp(difficulty_level_seconds, 1.0, 3600.0, 30.0)
 	copy.health_scale_start_seconds = _finite_clamp(health_scale_start_seconds, 0.0, CURVE_TIME_LIMIT, 240.0)
 	copy.health_growth_per_minute = _finite_clamp(health_growth_per_minute, 0.0, 10.0, 0.10)

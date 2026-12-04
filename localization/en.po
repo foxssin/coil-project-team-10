@@ -400,6 +400,26 @@ msgstr "Level-up choices still waiting: {count}"
 msgid "Upgrades left to offer: {count}"
 msgstr "Upgrades left to offer: {count}"
 
+#. Five-skill build: selected skills / the slot limit (HUD and level-up card).
+msgid "Skills: {count} / {max}"
+msgstr "Skills: {count} / {max}"
+
+#. The owned skill build, a comma-separated list of "{name}  {rank}" entries.
+msgid "Your skills: {skills}"
+msgstr "Your skills: {skills}"
+
+msgid "Build full: only ranks of your {max} skills can appear."
+msgstr "Build full: only ranks of your {max} skills can appear."
+
+#. Exact status once the selected skill build is maxed (user-requested
+#. wording; keep it "MAX LEVEL" in every language).
+msgid "MAX LEVEL"
+msgstr "MAX LEVEL"
+
+#. Badge of a selected skill that is maxed or can no longer improve.
+msgid "[MAX]"
+msgstr "[MAX]"
+
 #. Card heading: upgrade name, two spaces, rank badge.
 msgid "{name}  {rank}"
 msgstr "{name}  {rank}"
@@ -542,8 +562,8 @@ msgstr "Chance to fire one weaker follow-up volley."
 msgid "DUNE MASTERY"
 msgstr "DUNE MASTERY"
 
-msgid "Every other upgrade is maxed. Modest extra damage."
-msgstr "Every other upgrade is maxed. Modest extra damage."
+msgid "Your skill build is maxed. Modest extra damage."
+msgstr "Your skill build is maxed. Modest extra damage."
 
 msgid "DUNE SIGHT"
 msgstr "DUNE SIGHT"
@@ -1110,6 +1130,14 @@ msgstr "CISTERN TRIAL UNAVAILABLE - Return unlocked"
 
 msgid "SURVIVE 5 MIN + SLAY THE BOSS"
 msgstr "SURVIVE 5 MIN + SLAY THE BOSS"
+
+#. Timed Survival without a scheduled finale boss (normal enemies only).
+msgid "SURVIVE 5 MIN"
+msgstr "SURVIVE 5 MIN"
+
+#. Refusal shown when a run mode switched an event off (Timed Survival).
+msgid "Not available in this mode."
+msgstr "Not available in this mode."
 
 msgid "ENDLESS"
 msgstr "ENDLESS"

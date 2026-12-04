@@ -48,6 +48,11 @@ var victory_check: Callable
 var channel_interrupts: Array[Callable] = []
 # Only an authorized debug fixture enables debug_visit().
 var debug_enabled := false
+# RunModePolicy.optional_events (set once by the Arena). False (Timed
+# Survival): no Insight site is ever built, hinted or interacted with, even if
+# a debug edit raised the Insight rank; the optional summon therefore cannot
+# be reached either.
+var events_enabled := true
 
 
 func setup(run_flow: RunFlow, state: RunState, actor: Node3D, area_controller: AreaController,
@@ -83,6 +88,8 @@ func set_area_context(area_id: StringName, bounds: Rect2) -> void:
 
 func advance() -> void:
 	# Every PLAYING frame, after the HUD refresh (site hints follow blockers).
+	if not events_enabled:
+		return
 	field.block_hint = _block_reason()
 	field.advance()
 
@@ -112,7 +119,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func try_interaction(id: StringName = &"", from_debug: bool = false) -> bool:
-	if not flow.is_playing() or run_state.expired:
+	if not events_enabled or not flow.is_playing() or run_state.expired:
 		return false
 	if from_debug and not debug_enabled:
 		return false
@@ -141,7 +148,7 @@ func try_interaction(id: StringName = &"", from_debug: bool = false) -> bool:
 func debug_visit(id: StringName) -> bool:
 	# Explicit fixture-only convenience: move to an EXISTING unlocked site,
 	# then use the real proximity/offer/reward pipeline. Never fake a claim.
-	if not debug_enabled or not flow.is_playing() or not _block_reason().is_empty():
+	if not events_enabled or not debug_enabled or not flow.is_playing() or not _block_reason().is_empty():
 		return false
 	field.ensure_sites()
 	var point: Variant = field.get_point(id)

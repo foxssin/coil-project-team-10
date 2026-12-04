@@ -32,6 +32,14 @@ extends RefCounted
 #     at least min_gap after the previous event finished;
 #   - Survival: exactly one event unless a boss was lost without a kill;
 #     after the kill the schedule is finished for good.
+#
+# NO SCHEDULED EVENTS (RunModePolicy.scheduled_boss_events = false; Timed
+# Survival). disable_scheduled_events() marks the schedule finished BEFORE the
+# first frame: is_due() is never true, no slot exists, seconds_until_next()
+# is -1 and a debug force is refused (BossDirector.debug_force_event checks
+# `finished`). There is no finale to slay, so survival_requirement_met()
+# becomes "the full survival time is reached"; finale_settled() is true from
+# the start. This stays the ONE Survival victory rule the Arena asks.
 # ---------------------------------------------------------------------------
 
 const HISTORY_LIMIT := 64
@@ -50,6 +58,8 @@ var event_active := false
 # Survival only: no further event will ever start.
 var finished := false
 var first_boss_defeated := false
+# False: this run has no scheduled boss events at all (see NO SCHEDULED EVENTS).
+var scheduled_events := true
 var bosses_defeated: int = 0
 var bosses_lost: int = 0
 # Start times of events (capped), for validation and the report.
@@ -61,6 +71,22 @@ func _init(source_rules: BossEventRules = null, survival_mode: bool = false, dur
 	survival = survival_mode
 	survival_duration = maxf(0.1, duration if is_finite(duration) else 300.0)
 	next_event_time = first_event_time()
+
+
+func disable_scheduled_events() -> void:
+	# See NO SCHEDULED EVENTS. Refused once an event has started (the policy
+	# is applied at configure time, before the first PLAYING frame).
+	if event_active or stage > 0:
+		return
+	scheduled_events = false
+	finished = true
+	next_event_time = INF
+
+
+func finale_settled() -> bool:
+	# True when no scheduled finale can still be required: it was slain, or
+	# this run has none.
+	return first_boss_defeated or not scheduled_events
 
 
 func first_event_time() -> float:
@@ -133,9 +159,9 @@ func seconds_until_next(elapsed: float) -> float:
 func survival_requirement_met(elapsed: float) -> bool:
 	# Survival victory needs BOTH the full time and the boss defeated. The
 	# Arena makes the decision; this is the single rule it asks.
-	if not survival:
+	if not survival or not is_finite(elapsed):
 		return false
-	return first_boss_defeated and elapsed + TIME_EPSILON >= survival_duration
+	return finale_settled() and elapsed + TIME_EPSILON >= survival_duration
 
 
 func to_snapshot() -> Dictionary:
@@ -150,6 +176,7 @@ func to_snapshot() -> Dictionary:
 		"event_active": event_active,
 		"finished": finished,
 		"first_boss_defeated": first_boss_defeated,
+		"scheduled_events": scheduled_events,
 		"bosses_defeated": bosses_defeated,
 		"bosses_lost": bosses_lost,
 	}

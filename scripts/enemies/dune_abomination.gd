@@ -32,7 +32,13 @@ extends "res://scripts/enemies/enemy.gd"
 #             (0.65 s). Knockback is ignored from here until RECOVERY, so
 #             nothing can push the body off the marked lane.
 #   ATTACK    CHARGE: committed sprint along the snapshot (not homing) until
-#             charge_distance is covered, a body blocks it, or a safety time.
+#             charge_distance is covered, a wall or the player blocks it, or
+#             a safety time. It passes ordinary enemies (_passes_enemy_bodies).
+#
+# BODY (enemy.gd BODY COLLISIONS)
+# Present (solid, blocks the player) only in APPROACH/WINDUP/ATTACK/RECOVERY
+# (is_grounded). Immovable by walking pushes and knocked neighbours
+# (body_shove_resistance 1.0 in its data); an obstacle, never a pushable.
 #             SLAM: planted for attack_seconds while the discs fire.
 #   RECOVERY  stands still, dim purple glow: the punish window.
 #   BURROW    (relocation) sinks into the sand, intangible, then HIDDEN.
@@ -116,6 +122,8 @@ var screen_check_override: int = -1
 # keep the full pattern distance (the open-desert behaviour is unchanged).
 var arena_bounds: Rect2 = Rect2()
 var charge_distance_snapshot: float = -1.0
+# False while underground (BURROW, HIDDEN): bullet rays skip the capsule.
+var _tangible := true
 
 # Diagnostics for validation (never read by gameplay).
 var state_history: Array[int] = [BossState.EMERGE]
@@ -519,19 +527,34 @@ func emerge_at(point: Vector3) -> bool:
 
 
 func _set_tangible(value: bool) -> void:
-	# Underground: no collision layer (bullet rays skip it), no player push.
-	collision_layer = 4 if value else 0
-	if not value:
-		set_collision_mask_value(2, false)
+	# Underground: no hit layer (bullet rays skip it). The body bits follow
+	# the shared hooks below (enemy.gd BODY COLLISIONS).
+	_tangible = value
+	_refresh_body_collision()
 
 
-func _update_player_collision() -> void:
-	# While rising, sinking or hidden the boss must never shove the player.
-	if state == BossState.EMERGE or state == BossState.BURROW or state == BossState.HIDDEN:
-		if get_collision_mask_value(2):
-			set_collision_mask_value(2, false)
-		return
-	super()
+func is_hit_layer_enabled() -> bool:
+	return _tangible
+
+
+func is_grounded() -> bool:
+	# Fully present only: while rising, sinking or hidden the boss never
+	# blocks or shoves the player or any other body (EMERGE stays shootable).
+	return state == BossState.APPROACH or state == BossState.WINDUP \
+		or state == BossState.ATTACK or state == BossState.RECOVERY
+
+
+func _passes_enemy_bodies() -> bool:
+	# A committed CHARGE follows its marked lane through ordinary enemies;
+	# walls and the player still stop it (is_on_wall ends the sprint).
+	return state == BossState.ATTACK and active_pattern != null \
+		and active_pattern.kind == BossAttackPattern.Kind.CHARGE
+
+
+func accepts_body_shove() -> bool:
+	# Bosses are immovable by walking (data: resistance 1.0); this also keeps
+	# telegraphs honest should a future boss be authored as pushable.
+	return super() and (state == BossState.APPROACH or state == BossState.RECOVERY)
 
 
 func apply_knockback(direction: Vector3, strength: float) -> void:
@@ -676,16 +699,20 @@ func _build_body_visual(radius: float, height: float, _color: Color) -> void:
 	add_child(body_root)
 	visual_root = body_root
 	var s := radius / 1.1
+	# Body GEOMETRY is shared (SharedGeometry, immutable; the same exact
+	# sizes as before): the rise/sink, lean, arm swings and the death collapse
+	# are NODE transforms, and every material stays private. The charge lane
+	# (_build_lane) stays PRIVATE because _show_lane() resizes it.
 	# [mesh, position, rotation] for the skin: legs, hips, torso, back hump,
 	# low head and jaw.
 	var skin_parts := [
-		[_box(Vector3(0.55, 1.1, 0.6) * s), Vector3(0.5, 0.55, 0.1) * s, Vector3.ZERO],
-		[_box(Vector3(0.55, 1.1, 0.6) * s), Vector3(-0.5, 0.55, 0.1) * s, Vector3.ZERO],
-		[_box(Vector3(1.4, 0.55, 0.9) * s), Vector3(0.0, 1.25, 0.05) * s, Vector3.ZERO],
-		[_box(Vector3(2.0, 1.25, 1.35) * s), Vector3(0.0, 1.95, -0.1) * s, Vector3(0.35, 0.0, 0.0)],
-		[_sphere(0.85 * s), Vector3(0.0, 2.55, 0.35) * s, Vector3.ZERO],
-		[_box(Vector3(0.65, 0.55, 0.65) * s), Vector3(0.0, 2.3, -0.95) * s, Vector3.ZERO],
-		[_box(Vector3(0.55, 0.22, 0.55) * s), Vector3(0.0, 2.0, -1.05) * s, Vector3(0.25, 0.0, 0.0)],
+		[SharedGeometry.box(Vector3(0.55, 1.1, 0.6) * s), Vector3(0.5, 0.55, 0.1) * s, Vector3.ZERO],
+		[SharedGeometry.box(Vector3(0.55, 1.1, 0.6) * s), Vector3(-0.5, 0.55, 0.1) * s, Vector3.ZERO],
+		[SharedGeometry.box(Vector3(1.4, 0.55, 0.9) * s), Vector3(0.0, 1.25, 0.05) * s, Vector3.ZERO],
+		[SharedGeometry.box(Vector3(2.0, 1.25, 1.35) * s), Vector3(0.0, 1.95, -0.1) * s, Vector3(0.35, 0.0, 0.0)],
+		[SharedGeometry.ball(0.85 * s), Vector3(0.0, 2.55, 0.35) * s, Vector3.ZERO],
+		[SharedGeometry.box(Vector3(0.65, 0.55, 0.65) * s), Vector3(0.0, 2.3, -0.95) * s, Vector3.ZERO],
+		[SharedGeometry.box(Vector3(0.55, 0.22, 0.55) * s), Vector3(0.0, 2.0, -1.05) * s, Vector3(0.25, 0.0, 0.0)],
 	]
 	for part in skin_parts:
 		_add_part(body_root, part[0], part[1], part[2], hit_material)
@@ -695,29 +722,30 @@ func _build_body_visual(radius: float, height: float, _color: Color) -> void:
 		pivot.position = Vector3(1.2 * side, 2.35, -0.2) * s
 		body_root.add_child(pivot)
 		arm_pivots.append(pivot)
-		_add_part(pivot, _box(Vector3(0.48, 1.15, 0.48) * s), Vector3(0.1 * side, -0.55, 0.0) * s,
+		_add_part(pivot, SharedGeometry.box(Vector3(0.48, 1.15, 0.48) * s), Vector3(0.1 * side, -0.55, 0.0) * s,
 			Vector3(0.0, 0.0, 0.18 * side), hit_material)
-		_add_part(pivot, _box(Vector3(0.75, 1.0, 0.75) * s), Vector3(0.2 * side, -1.6, -0.15) * s,
+		_add_part(pivot, SharedGeometry.box(Vector3(0.75, 1.0, 0.75) * s), Vector3(0.2 * side, -1.6, -0.15) * s,
 			Vector3.ZERO, hit_material)
 	# Bone spikes along the hump.
 	var bone := _flat_material(BONE_COLOR)
+	var spike := SharedGeometry.prism(Vector3(0.22, 0.55, 0.22) * s)
 	for index in range(4):
-		var spike := PrismMesh.new()
-		spike.size = Vector3(0.22, 0.55, 0.22) * s
 		_add_part(body_root, spike, Vector3(0.0, 3.05 - 0.12 * float(index), 0.55 - 0.32 * float(index)) * s,
 			Vector3(-0.3, 0.0, 0.0), bone)
 	# Glowing eyes and infected pustules (do not flash with the skin).
 	var eye := _flat_material(EYE_COLOR)
 	for side in [-1.0, 1.0]:
-		_add_part(body_root, _box(Vector3(0.12, 0.08, 0.05) * s), Vector3(0.17 * side, 2.38, -1.28) * s,
+		_add_part(body_root, SharedGeometry.box(Vector3(0.12, 0.08, 0.05) * s), Vector3(0.17 * side, 2.38, -1.28) * s,
 			Vector3.ZERO, eye)
 	var pustule := _flat_material(SKIN_SPOT_COLOR)
 	var spots := [Vector3(0.85, 2.5, -0.35), Vector3(-0.9, 2.3, -0.2), Vector3(0.45, 2.9, 0.2),
 		Vector3(-0.35, 2.75, 0.55), Vector3(0.7, 1.7, -0.75)]
 	for spot in spots:
-		_add_part(body_root, _sphere(0.14 * s), spot * s, Vector3.ZERO, pustule)
+		_add_part(body_root, SharedGeometry.ball(0.14 * s), spot * s, Vector3.ZERO, pustule)
 
 
+# PRIVATE (unshared, resizable) primitives. Body parts above use the shared
+# SharedGeometry cache instead; keep these for anything written at runtime.
 static func _box(size: Vector3) -> BoxMesh:
 	var box := BoxMesh.new()
 	box.size = size
@@ -839,3 +867,8 @@ func _hide_lane() -> void:
 
 func _ground_shadow_visible() -> bool:
 	return state != BossState.HIDDEN
+
+
+func _allows_crowd_rest() -> bool:
+	# Phase/charge motion and attack bookkeeping always resolve at full rate.
+	return false

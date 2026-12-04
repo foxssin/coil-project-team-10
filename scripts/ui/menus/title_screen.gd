@@ -47,9 +47,9 @@ func _ready() -> void:
 	# them at display, so get_item_text() keeps returning the stable source.
 	mode_selector.clear()
 	mode_selector.add_item(LocText.mark("Endless"), RunSession.Mode.ENDLESS)
-	# Survival is not "just survive": the finale boss
-	# arrives at 4:00 and must be slain; the run is won once BOTH the five
-	# minutes are over and the boss is dead (it can go into overtime).
+	# Timed Survival (RunModePolicy): normal enemies only, no events and no
+	# finale boss; the run is won after five active minutes, with the director
+	# pacing clock at 2x.
 	mode_selector.add_item(LocText.mark("Survive 5 Min"), RunSession.Mode.SURVIVAL)
 	# Keep the mode labels short and leave their hover tooltips empty.
 	# The Survival rules still belong to the arena; this is presentation only.

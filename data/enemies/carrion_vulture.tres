@@ -31,3 +31,6 @@ hit_sound = &"vulture_hit"
 death_sound = &"vulture_death"
 telegraph_sound = &"vulture_warning"
 attack_sound = &"vulture_dive"
+body_shove_resistance = 0.65
+body_shove_max_speed = 2.4
+body_mass = 0.7

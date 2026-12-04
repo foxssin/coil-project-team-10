@@ -14,12 +14,43 @@ extends RefCounted
 # THE RULES (approved upgrade design)
 # A card is ELIGIBLE when all of these hold (check_rank_up() returns &""):
 #   - the ID exists in this character's pool ("unknown" / "not_in_pool");
+#   - the run mode does not exclude it ("mode_excluded": every card whose
+#     stats contain one of excluded_stats, e.g. insight_rank = Dune Sight in
+#     Timed Survival; set by the Arena from RunModePolicy);
 #   - its rank is below max_rank, unless it is uncapped Mastery ("maxed");
+#   - FIVE-SKILL BUILD (below): a NEW skill needs a free slot ("build_full");
 #   - every prerequisite rank is owned ("prerequisite");
 #   - Mastery only: no finite card is eligible any more ("pool_not_exhausted");
 #   - buying the next rank changes at least one final stat after all caps
 #     ("no_effect"). This is what stops, for example, a sixth projectile
 #     rank being offered after max_projectiles was reached through data.
+#
+# FIVE-SKILL BUILD (every mode and character)
+#   A run may SELECT at most MAX_SELECTED_SKILLS (5) distinct BUILD SKILLS:
+#   every finite card (max_rank > 0, not requires_exhausted_pool), including
+#   Sand Step and Dune Sight. The selected skills are the build skills with
+#   rank > 0 (get_selected_skills(), in first-selection order). Further ranks
+#   of a selected skill never take another slot. Uncapped DUNE MASTERY is the
+#   separate endless reward: never a build skill, never in the slot counter.
+#   Run rewards (a bonus level, a Cure slot, challenge XP) and character base
+#   stats are not upgrade ranks, so they never take a slot either.
+#   With 5 selected, a new skill is refused ("build_full") HERE, in
+#   check_rank_up(), so offers, stale cards and crafted IDs at the apply()
+#   boundary all obey it; only ranks of the selected skills stay eligible.
+#   BUILD COMPLETE (is_build_complete(), shown as "MAX LEVEL"): at least one
+#   skill is selected and no finite card is eligible any more, i.e. every
+#   selected skill is maxed or EFFECTIVELY maxed (its next rank would change
+#   no final stat: "no_effect") and no slot/new skill is left. Mastery's
+#   pool_not_exhausted rule asks exactly this question, so Dune Mastery is
+#   offered from the next level-up after the build completes, even while
+#   other catalog cards stay unowned (no global catalog scan). The question
+#   is re-asked live: should a later stat change (e.g. Mastery damage lifting
+#   a weapon above 1 damage) give an effectively maxed rank an effect again,
+#   that rank becomes eligible again and Mastery waits behind it, exactly as
+#   before; no state is latched, so nothing can wait forever on an
+#   unreachable rank. Character levels and XP never stop.
+#   Restart creates a new Player and therefore a new, empty build; area travel
+#   keeps the same Player and UpgradeState (same build).
 #
 # OFFERS (generate_offers)
 #   1. Collect the eligible IDs in catalog order (deterministic).
@@ -52,6 +83,10 @@ const REASON_PREREQUISITE := &"prerequisite"
 const REASON_POOL_NOT_EXHAUSTED := &"pool_not_exhausted"
 const REASON_NO_EFFECT := &"no_effect"
 const REASON_DISABLED := &"disabled"
+const REASON_BUILD_FULL := &"build_full"
+const REASON_MODE_EXCLUDED := &"mode_excluded"
+# See FIVE-SKILL BUILD.
+const MAX_SELECTED_SKILLS := 5
 
 var character_id: StringName = &""
 # Arena enables this ONLY for an explicitly gated debug fixture. It never
@@ -70,6 +105,12 @@ var mutations: MutationState
 # Accepted ranks in order, e.g. [&"quickdraw", &"deadeye"]; useful for tests
 # and for a future run summary screen.
 var history: Array[StringName] = []
+# Stat keys whose cards this run's mode excludes (RunModePolicy
+# excluded_upgrade_stats; see "mode_excluded"). Empty = nothing excluded.
+var excluded_stats := PackedStringArray()
+# get_build_status() cache (presentation only; never read by eligibility).
+var _build_status_key: Array = []
+var _build_status: Dictionary = {}
 
 
 func _init(character: CharacterDefinition = null, pool_override: Array = []) -> void:
@@ -130,24 +171,109 @@ func _build_stats(source_ranks: Dictionary) -> WeaponStats:
 	return result
 
 
+func set_excluded_stats(stat_names: PackedStringArray) -> void:
+	# Arena, once at run start (RunModePolicy). Cards using one of these stats
+	# are "mode_excluded" everywhere: offers, apply() and build completion.
+	excluded_stats = stat_names.duplicate()
+
+
+func is_mode_excluded(definition: UpgradeDefinition) -> bool:
+	if definition == null:
+		return false
+	for stat in excluded_stats:
+		if definition.has_stat(stat):
+			return true
+	return false
+
+
+static func is_build_skill(definition: UpgradeDefinition) -> bool:
+	# A normal, finite, self-selected skill (see FIVE-SKILL BUILD). Uncapped
+	# Mastery (requires_exhausted_pool) is the separate endless reward.
+	return definition != null and not definition.is_uncapped() and not definition.requires_exhausted_pool
+
+
+func get_selected_skills() -> Array[StringName]:
+	# The selected build skills (rank > 0), in first-selection order. Ranks
+	# set outside apply() (a validated debug edit) follow in pool order.
+	var result: Array[StringName] = []
+	for id in history:
+		if not result.has(id) and get_rank(id) > 0 and is_build_skill(get_definition(id)):
+			result.append(id)
+	for definition in pool:
+		if not result.has(definition.id) and get_rank(definition.id) > 0 and is_build_skill(definition):
+			result.append(definition.id)
+	return result
+
+
+func get_selected_count() -> int:
+	var count := 0
+	for definition in pool:
+		if get_rank(definition.id) > 0 and is_build_skill(definition):
+			count += 1
+	return count
+
+
+func is_build_full() -> bool:
+	# Five skills selected: only their ranks can still be offered.
+	return get_selected_count() >= MAX_SELECTED_SKILLS
+
+
+func is_build_complete() -> bool:
+	# "MAX LEVEL" (see FIVE-SKILL BUILD): a selected build that cannot grow.
+	return get_selected_count() > 0 and not _has_eligible_finite_card()
+
+
+func get_build_status() -> Dictionary:
+	# {"selected": int, "max": 5, "full": bool, "complete": bool} for the HUD,
+	# which asks every PLAYING frame. Cached by a cheap key (ranks, the live
+	# stats object, which every rebuild replaces, and the exclusions), so the
+	# hypothetical-stat scan behind "complete" runs only after a real change.
+	var key := [hash(ranks), stats.get_instance_id() if stats != null else 0, hash(excluded_stats)]
+	if key != _build_status_key:
+		_build_status_key = key
+		var selected := get_selected_count()
+		_build_status = {"selected": selected, "max": MAX_SELECTED_SKILLS,
+			"full": selected >= MAX_SELECTED_SKILLS, "complete": is_build_complete()}
+	return _build_status
+
+
+func is_skill_exhausted(id: StringName) -> bool:
+	# A selected skill that is maxed or effectively maxed (no eligible rank).
+	return get_rank(id) > 0 and is_build_skill(get_definition(id)) and not is_eligible(id)
+
+
 func check_rank_up(id: StringName) -> StringName:
 	# Full eligibility check with a reason code (see header). Pure: no state
 	# changes, so menus and tests may call it as often as they like.
 	var definition := get_definition(id)
 	if definition == null:
 		return REASON_UNKNOWN if Catalog.get_definition(id) == null else REASON_NOT_IN_POOL
-	if not definition.enabled_in_runs and not allow_disabled_upgrades:
-		return REASON_DISABLED
-	var rank := get_rank(id)
-	if not definition.is_uncapped() and rank >= definition.max_rank:
-		return REASON_MAXED
-	for key in definition.prerequisites.keys():
-		if get_rank(StringName(key)) < int(definition.prerequisites[key]):
-			return REASON_PREREQUISITE
+	var reason := _static_reason(definition)
+	if reason != OK_REASON:
+		return reason
 	if definition.requires_exhausted_pool and _has_eligible_finite_card():
 		return REASON_POOL_NOT_EXHAUSTED
 	if not _rank_has_effect(id):
 		return REASON_NO_EFFECT
+	return OK_REASON
+
+
+func _static_reason(definition: UpgradeDefinition) -> StringName:
+	# Every rule except the Mastery exhaustion and the stat-effect tests, in
+	# the documented order. Shared by check_rank_up() and the exhaustion scan,
+	# so both always agree (and Mastery never asks about itself: no recursion).
+	if not definition.enabled_in_runs and not allow_disabled_upgrades:
+		return REASON_DISABLED
+	if is_mode_excluded(definition):
+		return REASON_MODE_EXCLUDED
+	var rank := get_rank(definition.id)
+	if not definition.is_uncapped() and rank >= definition.max_rank:
+		return REASON_MAXED
+	if rank <= 0 and is_build_skill(definition) and get_selected_count() >= MAX_SELECTED_SKILLS:
+		return REASON_BUILD_FULL
+	for key in definition.prerequisites.keys():
+		if get_rank(StringName(key)) < int(definition.prerequisites[key]):
+			return REASON_PREREQUISITE
 	return OK_REASON
 
 
@@ -170,20 +296,13 @@ func is_finite_pool_exhausted() -> bool:
 func _has_eligible_finite_card() -> bool:
 	# Same checks as check_rank_up() but skipping Mastery cards, which avoids
 	# infinite recursion (Mastery asks "is anything else still available?").
+	# The build-slot and mode rules are part of _static_reason(), so with five
+	# selected skills only THEIR ranks are asked about: Mastery unlocks from
+	# the selected build, never from a scan of every catalog card.
 	for definition in pool:
 		if definition.requires_exhausted_pool:
 			continue
-		if not definition.enabled_in_runs and not allow_disabled_upgrades:
-			continue
-		var rank := get_rank(definition.id)
-		if not definition.is_uncapped() and rank >= definition.max_rank:
-			continue
-		var prerequisites_met := true
-		for key in definition.prerequisites.keys():
-			if get_rank(StringName(key)) < int(definition.prerequisites[key]):
-				prerequisites_met = false
-				break
-		if not prerequisites_met:
+		if _static_reason(definition) != OK_REASON:
 			continue
 		if _rank_has_effect(definition.id):
 			return true
@@ -289,6 +408,19 @@ func apply(id: StringName) -> bool:
 	history.append(id)
 	stats = _build_stats(ranks)
 	return true
+
+
+func describe_selected_skills() -> String:
+	# The owned build in the current language: "QUICKDRAW  [2/5], DEADEYE
+	# [MAX]". [MAX] marks a selected skill that is maxed or EFFECTIVELY maxed
+	# (its next rank would change nothing), so a "3/5" skill that can never
+	# grow further reads as finished instead of as a missing offer.
+	var parts := PackedStringArray()
+	for id in get_selected_skills():
+		var definition := get_definition(id)
+		var badge := LocText.translate("[MAX]") if is_skill_exhausted(id) else describe_rank(id)
+		parts.append(LocText.tr_format("{name}  {rank}", {"name": LocText.msg(definition.display_name), "rank": badge}))
+	return ", ".join(parts)
 
 
 func describe_rank(id: StringName) -> String:

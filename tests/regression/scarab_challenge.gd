@@ -184,9 +184,13 @@ func run() -> void:
 	paused = true
 	var scarabs_seen := 0
 	var replaced := false
+	var premature_pressure := false
 	for step in range(500):
 		if trial.phase == 4:
 			break
+		# Post-clear pressure must not start (or even tick) during the trial.
+		if trial.pressure_rounds != 0 or trial.pressure_spawned != 0 or trial.pressure_pending != 0:
+			premature_pressure = true
 		if arena.flow_state == 2:
 			await frames(2)
 			var frozen: Dictionary = trial.snapshot()
@@ -212,6 +216,7 @@ func run() -> void:
 					scarabs_seen += 1
 				enemy.take_hit(enemy.health + 1.0)
 	paused = false
+	check(not premature_pressure, "no pressure tick, queue or spawn before the verified clear")
 	check(is_equal_approx(trial.PRESSURE_INTERVAL, 7.0), "post-clear groups arrive every seven active seconds")
 	check(not trial._banner.text.contains("swarm") and not trial._banner.text.contains("Limit"), "completion banner hides spawn countdown and cap")
 	check(trial.phase == 4 and trial.defeated == 83 and scarabs_seen == 62, "all 83 deaths including 62 Scarabs clear authored challenge")
@@ -243,28 +248,115 @@ func run() -> void:
 	arena.flow.request(RunFlow.State.PLAYING)
 	await frames(2)
 	paused = true
-	for group_size in [10, 20, 40, 80, 160, 320, 640, 1000]:
-		check(trial.pressure_next_group == group_size, "next pressure group doubles up to 1000")
+	var director: Node = arena.director
+	# Shipped caps versus the technical guard (DirectorRules LIVE CAPS).
+	check(DirectorRules.SHIPPED_MAX_LIVE_ENEMIES == 240 and DirectorRules.CANDIDATE_MAX_LIVE_ENEMIES == 300
+		and DirectorRules.HARD_MAX_LIVE_ENEMIES == 500, "shipped 240, research candidate 300 and the technical 500 guard are distinct constants")
+	check(trial.PRESSURE_TIERS == [30, 60, 120, 240] and trial.PRESSURE_BATCH == 8,
+		"exactly four refill tiers 30/60/120/240 with eight spawns per frame")
+	check(trial.PRESSURE_CAP == 240 and trial.PRESSURE_CAP == DirectorRules.SHIPPED_MAX_LIVE_ENEMIES
+		and trial.PRESSURE_CAP < DirectorRules.CANDIDATE_MAX_LIVE_ENEMIES,
+		"the Cistern top tier is the shipped 240, never the 300 candidate or the technical guard")
+	check(trial.pressure_rounds == 0 and trial.pressure_pending == 0 and director.max_enemies == 30,
+		"before the first tick nothing is queued and the cap is the first tier")
+	# Twelve actors already alive: the first tick queues only the gap to 30.
+	var runner_definition: EnemyDefinition = load("res://data/enemies/runner.tres")
+	for attempt in range(60):
+		if director.live_enemy_count() >= 12:
+			break
+		director.spawn_definition(runner_definition, {})
+	var already_alive: int = director.live_enemy_count()
+	check(already_alive >= 12 and already_alive < 30, "a dozen actors stand before the first tick (%d)" % already_alive)
+	var expected_tiers := [30, 60, 120, 240, 240]
+	for round_index in range(expected_tiers.size()):
+		var tier: int = expected_tiers[round_index]
+		check(trial.pressure_next_group == tier, "tick %d refills to %d" % [round_index + 1, tier])
+		var live_before: int = director.live_enemy_count()
 		var spawned_before: int = trial.pressure_spawned
 		trial.advance(7.0)
-		check(trial.pressure_spawned - spawned_before <= 8, "one frame emits at most eight pressure actors")
-		for batch in range(130):
+		check(trial.pressure_rounds == round_index + 1 and trial.pressure_current_limit == tier
+			and director.max_enemies == tier, "tick %d reaches tier %d (cap %d)" % [round_index + 1, tier, director.max_enemies])
+		check(trial.pressure_pending + (trial.pressure_spawned - spawned_before) == maxi(0, tier - live_before),
+			"tick %d queues only the gap to %d (no additive group)" % [round_index + 1, tier])
+		var first_batch: int = int(trial.pressure_spawned) - spawned_before
+		var first_bound: int = int(director.live_enemy_count()) + int(trial.pressure_pending)
+		var batch_ok: bool = first_batch <= 8
+		var bound_ok: bool = first_bound <= tier
+		for batch in range(ceili(float(tier) / 8.0) + 24):
+			if trial.pressure_pending <= 0:
+				break
+			var batch_before: int = trial.pressure_spawned
 			trial.advance(0.001)
-		check(arena.director.live_enemy_count() <= 1000 and trial.pressure_pending <= 1000, "live actors and pending queue stay bounded")
-	check(arena.director.live_enemy_count() == 1000 and trial.pressure_spawned >= 1000 and arena.director.max_enemies == 1000, "real director creates 1000 actors without old 120 truncation")
+			batch_ok = batch_ok and trial.pressure_spawned - batch_before <= 8
+			bound_ok = bound_ok and director.live_enemy_count() + trial.pressure_pending <= tier
+		check(batch_ok, "tier %d: every frame creates at most eight actors" % tier)
+		check(bound_ok, "tier %d: live + pending never exceed the reached tier" % tier)
+		check(director.live_enemy_count() == tier and trial.pressure_pending == 0,
+			"tier %d is filled exactly (%d live)" % [tier, director.live_enemy_count()])
+	check(trial.pressure_stage == 4 and trial.pressure_next_group == 240, "after four tiers every tick refills to 240")
+	# Already full: later ticks queue nothing, so nothing is banked.
+	for idle_round in range(3):
+		var full_spawned: int = trial.pressure_spawned
+		trial.advance(7.0)
+		trial.advance(0.001)
+		check(trial.pressure_pending == 0 and trial.pressure_spawned == full_spawned and director.live_enemy_count() == 240,
+			"a full room queues and spawns nothing on tick (round %d)" % idle_round)
+	# Lost actors are refilled by exactly the gap, never more. They leave like
+	# distance cleanup/cap replacement (remove_child + queue_free); a real kill
+	# frees its node the same way after the death squash. Real kills are not
+	# used here: their XP could open a level-up modal mid-check.
+	var victims: Array = []
 	for enemy in arena.enemies.get_children():
-		check(enemy.definition.id in [&"runner", &"scarab"], "post-clear swarm contains only requested types")
+		if victims.size() >= 10:
+			break
+		if not enemy.is_dead and not enemy.is_cure_carrier:
+			victims.append(enemy)
+	for victim: Node in victims:
+		victim.get_parent().remove_child(victim)
+		victim.queue_free()
+	check(director.live_enemy_count() == 230, "ten actors were removed (%d live)" % director.live_enemy_count())
+	var refill_spawned: int = trial.pressure_spawned
+	trial.advance(7.0)
+	check(trial.pressure_pending + (trial.pressure_spawned - refill_spawned) == 10, "the next tick queues exactly the ten missing actors")
+	# Something else takes slots meanwhile (as a rescue would): pending shrinks.
+	for index in range(4):
+		director.spawn_definition(runner_definition, {})
+	trial.advance(0.001)
+	check(director.live_enemy_count() + trial.pressure_pending <= 240, "pending is clamped when other arrivals take slots")
+	for batch in range(8):
+		trial.advance(0.001)
+	check(director.live_enemy_count() == 240 and trial.pressure_pending == 0, "the refill ends exactly at 240")
+	check(trial.pressure_spawned - refill_spawned <= 10, "the refill never exceeds the missing gap")
+	var swarm_runners := 0
+	var swarm_scarabs := 0
+	var swarm_foreign := false
+	for enemy in arena.enemies.get_children():
+		if enemy.definition.id == &"runner":
+			swarm_runners += 1
+		elif enemy.definition.id == &"scarab":
+			swarm_scarabs += 1
+		else:
+			swarm_foreign = true
+	check(not swarm_foreign and swarm_runners > 0 and swarm_scarabs > 0, "post-clear swarm contains only Runners and Scarabs sharing the cap")
+	check(not trial._banner.text.contains("240") and not trial._banner.text.contains("30"), "no cap or tier number in the banner")
 	# Rescue remains possible at the cap and also uses a Fast Zombie in Cistern.
-	check(arena.director.provide_rescue(false), "rescue can reserve a slot at the 1000 cap")
-	check(arena.director.rescue_carrier.definition.id == &"runner" and arena.director.live_enemy_count() == 1000, "Cistern rescue is a Runner, never a hidden Tank or 1001st actor")
+	check(director.provide_rescue(false), "rescue can reserve a slot at the 240 tier")
+	check(director.rescue_carrier.definition.id == &"runner" and director.live_enemy_count() == 240, "Cistern rescue is a Runner, never a hidden Tank or 241st actor")
+	# The technical guard is a research clamp only; gameplay re-applies its tier.
+	director.max_enemies = 1000
+	check(director.max_enemies == DirectorRules.HARD_MAX_LIVE_ENEMIES, "the setter clamps research requests to the technical guard")
+	trial.advance(0.001)
+	check(director.max_enemies == 240, "the next pressure frame restores the shipped 240 tier")
 	paused = false
 	for frame in range(5):
 		await physics_frame
-	check(arena.director.live_enemy_count() <= 1000, "1000 crowd runs through real physics frames within cap")
+	check(director.live_enemy_count() <= 240 and director.max_enemies == 240, "the 240 crowd runs through real physics frames within its tier")
 	check(arena.travel.debug_travel_now(true), "return to surface after clear")
 	await frames(8)
 	check(arena.get_area_id() == &"surface" and arena.run_state.get_capacity() == 2, "second slot survives area travel")
-	check(arena.director.max_enemies == 500, "leaving Cistern restores the surface 500 cap")
+	check(director.max_enemies == 240 and director.max_enemies == DirectorRules.SHIPPED_MAX_LIVE_ENEMIES,
+		"leaving Cistern restores the shipped surface 240 cap (the same cap in both areas)")
+	check(trial.pressure_pending == 0, "travel clears pending pressure")
 	check(arena.areas.model.home_portal_retired and not arena.areas.model.has_portal(&"surface"), "verified return permanently removes quicksand for this run")
 	check(not arena.areas.get_hud_state(&"").visible and arena.areas.get_portal_point() == null, "retired portal has no HUD marker or world target")
 	check(not arena.travel.debug_travel_now(true), "even debug travel cannot revisit the cleared Cistern")

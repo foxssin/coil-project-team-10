@@ -349,24 +349,27 @@ func _test_survival_victory() -> void:
 	var arena: Node = await new_arena(1, 1)
 	check(arena.is_survival and arena.progress_run.mode == &"survival" and arena.progress_run.character_id == &"desert_reaper",
 		"the Survival run freezes mode and character")
+	# Timed Survival is normal-enemy-only (RunModePolicy): no scheduled finale,
+	# so the real Survival requirement is the full active time alone.
 	paused = true
 	arena.elapsed_time = 239.95
 	arena.advance_frame(0.1)
-	check(bool(arena.bosses.is_event_active()), "the scheduled boss event starts at 4:00")
-	arena.elapsed_time = 301.0
-	arena.bosses.advance(10.0, arena.elapsed_time)
-	var boss: Node = arena.bosses.get_boss()
-	check(is_instance_valid(boss), "the scheduled boss spawns after its warning")
-	check(counter(ProgressMetrics.SURVIVAL_VICTORIES) == 0, "nothing counts before the result")
-	kill(boss)
+	check(not bool(arena.bosses.is_event_active()) and arena.bosses.get_boss() == null,
+		"Timed Survival starts no scheduled boss event at 4:00")
+	arena.elapsed_time = 299.5
+	arena.advance_frame(0.1)
+	check(arena.flow_state != FLOW_RESULT and counter(ProgressMetrics.SURVIVAL_VICTORIES) == 0,
+		"nothing counts before the full time")
+	arena.advance_frame(0.5)
 	paused = false
 	await frames(4)
-	check(arena.flow_state == FLOW_RESULT and arena.boss_kills == 1, "a real overtime kill wins Survival")
+	check(arena.flow_state == FLOW_RESULT and arena.boss_kills == 0 and is_equal_approx(arena.elapsed_time, 300.0),
+		"surviving the full time wins Timed Survival (clock clamped to 5:00)")
 	check(counter(ProgressMetrics.SURVIVAL_VICTORIES) == 1 and profile().set_has(ProgressMetrics.SURVIVAL_VICTORY_CHARACTERS, &"desert_reaper") \
-		and counter(ProgressMetrics.SCHEDULED_BOSSES_DEFEATED) == 1, "the verified win and the scheduled boss are recorded")
-	check(gp.is_achievement_earned(&"survival_victory") and gp.is_achievement_earned(&"abomination_slain"),
-		"Dune Survivor and Abomination Slayer are earned")
-	check(counter(ProgressMetrics.OPTIONAL_BOSS_VICTORIES) == 0, "the scheduled boss never counts as an optional boss")
+		and counter(ProgressMetrics.SCHEDULED_BOSSES_DEFEATED) == 0, "the verified win is recorded without a scheduled boss")
+	check(gp.is_achievement_earned(&"survival_victory") and not gp.is_achievement_earned(&"abomination_slain"),
+		"Dune Survivor is earned; Abomination Slayer needs a real scheduled boss (Endless)")
+	check(counter(ProgressMetrics.OPTIONAL_BOSS_VICTORIES) == 0, "no optional boss is recorded")
 	await to_title()
 	gp.end_debug_lease()
 

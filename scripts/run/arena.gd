@@ -67,9 +67,23 @@ extends Node3D
 # travel could commit. The end of Sand Step protection replays the first
 # three steps with zero added time.
 #
+# RUN MODE POLICY (scripts/run/run_mode_policy.gd)
+# _ready() builds one RunModePolicy from RunSession.selected_mode and hands
+# its plain flags to the owners, once, before the first frame:
+#   UpgradeState.set_excluded_stats   mode-excluded cards (Survival: Insight)
+#   OasisController.set_events_enabled / DiscoveryController.events_enabled
+#   AreaController.set_travel_enabled no portal, so no other area at all
+#   SpawnDirector.set_pacing_scale    the director pacing clock (Survival 2x)
+#   BossDirector.apply_mode_policy    no scheduled slot / no optional summon
+#   _bind_encounters                  authored encounters are never bound
+#   interaction/summon blockers       "Not available in this mode."
+# No other script compares mode ids. Endless keeps every event.
+#
 # SURVIVAL VICTORY
 # Victory needs BOTH elapsed_time >= survival_duration AND the scheduled
-# Survival boss defeated (BossSchedule.survival_requirement_met).
+# Survival boss defeated (BossSchedule.survival_requirement_met). A mode
+# without a scheduled finale (Timed Survival) needs only the time: the same
+# rule answers "finale settled" from the start.
 # _check_survival_victory() is the single decision; it runs at the start of
 # every PLAYING frame (before the infection clock), right after a boss or
 # optional-boss kill (before a level-up from that XP could open), before a
@@ -189,6 +203,10 @@ var debug_hooks: RefCounted
 # This run's meta-progression record (see META PROGRESSION).
 var progress_run: ProgressRun
 
+# What this run's MODE switches on or off (see RUN MODE POLICY). Rebuilt from
+# RunSession.selected_mode by every new Arena (start and Restart).
+var mode_policy: RunModePolicy = RunModePolicy.new()
+
 # Run statistics. A reloaded Arena begins with zero time, zero kills, level 1.
 var is_survival := false
 var elapsed_time: float = 0.0
@@ -238,10 +256,15 @@ func _ready() -> void:
 	# statistics, ranks and models are local and reset by a scene reload.
 	run_state = RunState.new(run_rules)
 	is_survival = RunSession.selected_mode == RunSession.Mode.SURVIVAL
+	mode_policy = RunModePolicy.for_mode(RunSession.selected_mode)
 	_begin_progress_run()
 	player.upgrades.allow_disabled_upgrades = debug_hooks != null
+	# Mode-excluded cards (Timed Survival: Insight) BEFORE any offer exists.
+	player.upgrades.set_excluded_stats(mode_policy.excluded_upgrade_stats)
 	player.upgrades.bind_mutations(run_state.mutations)
 	_compose_controllers()
+	oasis.set_events_enabled(mode_policy.optional_events)
+	discovery.events_enabled = mode_policy.optional_events
 	pause_menu.toggle_requested.connect(toggle_pause)
 	pause_menu.restart_requested.connect(leave_paused_run.bind(true))
 	pause_menu.title_requested.connect(leave_paused_run.bind(false))
@@ -252,16 +275,19 @@ func _ready() -> void:
 	# The home area is loaded synchronously, so its floor exists before the
 	# first physics step. It uses this arena's `map` export as fallback.
 	areas.configure(player, map, area_seed)
+	areas.set_travel_enabled(mode_policy.optional_events)
 	# The director announces every enemy before it enters the tree.
 	director.enemy_spawned.connect(_on_enemy_spawned)
 	director.configure(player, camera, spawn_points, enemies, areas.get_map(), spawn_seed,
 		run_state.rules.rescue_health_multiplier)
+	director.set_pacing_scale(mode_policy.director_pacing_scale)
 	hazards.ground_reference = player
 	# The boss director hands the music back to the CURRENT area's cue after
 	# a boss dies.
 	var map_cue: StringName = areas.get_music_cue()
 	bosses.configure(player, camera, director, hazards, map_cue, is_survival,
 		maxf(0.1, survival_duration), boss_seed)
+	bosses.apply_mode_policy(mode_policy.scheduled_boss_events, mode_policy.optional_events)
 	_apply_area_context(false)
 	_bind_encounters()
 	refresh_hud()
@@ -386,11 +412,15 @@ func _bind_encounters() -> void:
 	encounter_context.debug_enabled = debug_hooks != null
 	if encounter_root == null:
 		return
+	# A mode without optional events (Timed Survival) never binds authored
+	# encounters: they are freed before their first frame, exactly like the
+	# debug skip, so no trial, site, marker, prompt or reward can exist.
+	var skip_all := not mode_policy.optional_events or (debug_hooks != null and debug_skip_encounters)
 	for child in encounter_root.get_children():
 		var encounter := child as RunEncounter
 		if encounter == null:
 			continue
-		if debug_hooks != null and debug_skip_encounters:
+		if skip_all:
 			encounter_root.remove_child(encounter)
 			encounter.queue_free()
 			continue
@@ -670,8 +700,9 @@ func advance_frame(delta: float) -> void:
 	elapsed_time += delta
 	if is_survival:
 		var limit := maxf(0.1, survival_duration)
-		if bosses.is_first_boss_defeated():
-			# Clamp to the exact limit once the boss fell; otherwise overtime.
+		if bosses.is_survival_finale_settled():
+			# Clamp to the exact limit once the boss fell (or when the mode has
+			# no finale at all); otherwise overtime.
 			elapsed_time = minf(elapsed_time, limit)
 		if _check_survival_victory():
 			return
@@ -759,6 +790,8 @@ func sealed_portal_caption() -> String:
 
 func interaction_block_reason() -> String:
 	# Source messages (translated where shown: site hint and toast).
+	if not mode_policy.optional_events:
+		return LocText.mark("Not available in this mode.")
 	if _boss_blocks():
 		return LocText.mark("Finish the boss first")
 	for encounter in encounters:
@@ -795,6 +828,8 @@ func _interrupt_channels() -> void:
 func _summon_block_reason() -> String:
 	# The run-level part of an optional summon permission after "run over"
 	# (see OptionalBossController); the director adds its event rules.
+	if not mode_policy.optional_events:
+		return LocText.mark("Not available in this mode.")
 	if is_victory_due():
 		return LocText.mark("Victory is at hand.")
 	for encounter in encounters:
@@ -1009,8 +1044,11 @@ func _on_presentation_changed() -> void:
 func refresh_hud() -> void:
 	# The HUD owns label paths and formatting; the run and its controllers
 	# hand over plain data.
-	hud.update_run(is_survival, elapsed_time, kill_count, difficulty_level, maxf(0.1, survival_duration))
+	hud.update_run(is_survival, elapsed_time, kill_count, difficulty_level, maxf(0.1, survival_duration),
+		mode_policy.scheduled_boss_events)
 	hud.update_level(run_state.level, run_state.xp, run_state.xp_to_next_level())
+	var build: Dictionary = player.upgrades.get_build_status()
+	hud.update_build(int(build.selected), int(build.max), bool(build.complete))
 	# The bar and the "/ 27s" suffix use THIS infection's start duration.
 	hud.update_condition(run_state.is_infected(), run_state.infection_remaining,
 		run_state.get_infection_duration(), run_state.immunity_remaining,

@@ -80,6 +80,11 @@ var current_area: StringName = &"surface"
 var discovery_elapsed: float = 0.0
 var discovered := false
 var home_portal_retired := false
+# RunModePolicy.optional_events. False (Timed Survival): area travel does not
+# exist in this run. No discovery time accrues, no roll is made, no portal is
+# placed (neither discovered nor fixed, including debug placement/forcing),
+# so no channel or commit can ever start. Set once before the first frame.
+var travel_enabled := true
 var discovery_attempts := 0
 var discovery_next_time := 90.0
 var discovery_rng := RandomNumberGenerator.new()
@@ -203,7 +208,7 @@ func advance(delta: float, area_id: StringName) -> StringName:
 		if float(portal["forming_remaining"]) <= 0.0:
 			portal["state"] = PortalState.OPEN
 			event = EVENT_PORTAL_OPEN
-	if not discovered and not home_portal_retired and not discovery_pending and area_id == home_area:
+	if travel_enabled and not discovered and not home_portal_retired and not discovery_pending and area_id == home_area:
 		discovery_elapsed += delta
 		if _force_discovery:
 			_discovery_won = true
@@ -231,7 +236,8 @@ func roll_portal_offset() -> Vector3:
 func place_portal(area_id: StringName, position_value: Vector3, target: StringName, forming: bool = true) -> bool:
 	# Places the ONE portal of area_id. Refused (false) if it already exists:
 	# a portal never moves and is never stacked.
-	if (area_id == home_area and home_portal_retired) or portals.has(area_id) or not position_value.is_finite():
+	if not travel_enabled or (area_id == home_area and home_portal_retired) or portals.has(area_id) \
+			or not position_value.is_finite():
 		return false
 	portals[area_id] = {
 		"state": PortalState.FORMING if forming else PortalState.OPEN,
@@ -266,7 +272,7 @@ func open_now(area_id: StringName) -> void:
 
 func force_discovery_due() -> void:
 	# Debug/preview hook: the next advance() in the home area discovers.
-	if not discovered and not home_portal_retired:
+	if travel_enabled and not discovered and not home_portal_retired:
 		_force_discovery = true
 
 
@@ -370,6 +376,7 @@ func to_snapshot() -> Dictionary:
 		"channel_progress": channel_progress,
 		"commit_pending": commit_pending,
 		"portals": portal_copy,
+		"travel_enabled": travel_enabled,
 		"travels": travels,
 		"failed_travels": failed_travels,
 		"failed_destinations": failed_destinations.keys(),
@@ -379,6 +386,19 @@ func to_snapshot() -> Dictionary:
 
 func get_discovery_chance() -> float:
 	return minf(rules.discovery_max_chance, rules.discovery_base_chance + rules.discovery_chance_step * discovery_attempts)
+
+
+func disable_travel() -> void:
+	# See travel_enabled. Drops any (impossible before the first frame)
+	# pending discovery, channel or commit as well, and any portal a fixed
+	# home layout registered at configure time.
+	travel_enabled = false
+	portals.clear()
+	discovery_pending = false
+	_discovery_won = false
+	_force_discovery = false
+	channel_progress = 0.0
+	commit_pending = false
 
 
 func retire_home_portal() -> void:

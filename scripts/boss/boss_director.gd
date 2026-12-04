@@ -145,6 +145,9 @@ const THIN_MIN_DISTANCE := 12.0
 @export var optional_definition: BossDefinition = preload("res://data/bosses/thirsting_saint.tres")
 
 var schedule: BossSchedule
+# RunModePolicy.optional_events (see apply_mode_policy). False: every summon is
+# refused with a mode reason before anything is recorded.
+var optional_events_enabled := true
 # Sanitized copy of boss_definition (the REGULAR boss; external callers such
 # as the cistern trial and debug filters read this, never the optional one).
 var boss: BossDefinition
@@ -227,6 +230,21 @@ func configure(player: Node3D, camera: Camera3D, spawn_director: Node, hazards: 
 		placement_rng.randomize()
 		optional_rng.randomize()
 	_build_marker()
+
+
+func apply_mode_policy(scheduled_events: bool, optional_events: bool) -> void:
+	# Called once by Arena._ready() right after configure() (RunModePolicy).
+	# Timed Survival passes false/false: the schedule holds no slot at all
+	# (BossSchedule NO SCHEDULED EVENTS) and optional summons are refused.
+	optional_events_enabled = optional_events
+	if not scheduled_events and schedule != null:
+		schedule.disable_scheduled_events()
+
+
+func is_survival_finale_settled() -> bool:
+	# The Survival clock may be clamped to its limit: the finale fell, or this
+	# run has no scheduled finale at all.
+	return schedule != null and schedule.finale_settled()
 
 
 func set_area_context(map_music_cue: StringName, bounds: Rect2) -> void:
@@ -443,6 +461,8 @@ func optional_block_reason(elapsed: float) -> String:
 	# it is displayed; it is never glued into another sentence.
 	if not accepting or schedule == null:
 		return LocText.mark("The run is over.")
+	if not optional_events_enabled:
+		return LocText.mark("Not available in this mode.")
 	if not is_optional_definition_valid():
 		return LocText.mark("The reflection is broken.")
 	if optional_status != OptionalStatus.DORMANT:

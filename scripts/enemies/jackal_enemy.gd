@@ -41,8 +41,14 @@ extends "res://scripts/enemies/enemy.gd"
 # - Contact is judged by the arena exactly like any zombie bite (polled
 #   ContactArea, one hit, then the global hit immunity). A charge never deals
 #   extra damage, never kills outright and never touches the player's
-#   movement or camera (the player's body ignores enemies).
-# - Sand Step phasing works through the shared _update_player_collision().
+#   movement or camera (enemies never move the player; it only collides).
+# - Sand Step phasing works through the shared body collision step
+#   (enemy.gd BODY COLLISIONS).
+# - BODY: a circling/recovering Jackal is a heavy-ish solid body that a
+#   walking player shoves only slightly (jackal.tres Body group). A CHARGE is
+#   committed to its lane: _passes_enemy_bodies() lets it pass other enemies
+#   (walls and the player still stop it), and neither shoves nor knockback
+#   transfer can move it off the lane while TELEGRAPH/CHARGE.
 # - Every timer here is advanced from _physics_process, which stops while
 #   the tree is paused (pause menu, upgrade modal, result screen). There is
 #   no Timer node and no tween with a callback, so nothing can fire late.
@@ -274,6 +280,17 @@ func is_attacking() -> bool:
 	return state == JackalState.TELEGRAPH or state == JackalState.CHARGE
 
 
+func _passes_enemy_bodies() -> bool:
+	# The sprint follows the shown lane through a crowd (see BODY above).
+	return state == JackalState.CHARGE
+
+
+func accepts_body_shove() -> bool:
+	# A walking push never moves a telegraphing or charging Jackal off the
+	# snapshotted lane (only a strong weapon knockback staggers it).
+	return super() and not is_attacking()
+
+
 func _is_on_screen() -> bool:
 	# True when the body's centre projects inside the viewport, at least
 	# screen_margin pixels from the edge, and is in front of the camera.
@@ -328,26 +345,22 @@ func _build_body_visual(_radius: float, _height: float, _color: Color) -> void:
 		[Vector3(0.12, 0.6, 0.12), Vector3(-0.15, 0.3, 0.38)],
 		[Vector3(0.1, 0.1, 0.48), Vector3(0.0, 0.92, 0.72)],
 	]
+	# Geometry comes from SharedGeometry (immutable, shared by every Jackal);
+	# the tail droop and facing are NODE transforms, materials stay private.
 	var tail: MeshInstance3D = null
 	for part in parts:
-		var box := BoxMesh.new()
-		box.size = part[0]
-		tail = _add_part(box, part[1], hit_material)
+		tail = _add_part(SharedGeometry.box(part[0]), part[1], hit_material)
 	# The last part is the tail: let it droop a little.
 	tail.rotation.x = 0.45
 	# Pointed ears.
 	for side in [-1.0, 1.0]:
-		var ear := PrismMesh.new()
-		ear.size = Vector3(0.13, 0.22, 0.07)
-		_add_part(ear, Vector3(0.1 * side, 1.33, -0.68), hit_material)
+		_add_part(SharedGeometry.prism(Vector3(0.13, 0.22, 0.07)), Vector3(0.1 * side, 1.33, -0.68), hit_material)
 	# Glowing sickly eyes (their own unshaded material; they do not flash).
 	var eye_material := StandardMaterial3D.new()
 	eye_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	eye_material.albedo_color = EYE_COLOR
 	for side in [-1.0, 1.0]:
-		var eye := BoxMesh.new()
-		eye.size = Vector3(0.06, 0.05, 0.04)
-		_add_part(eye, Vector3(0.09 * side, 1.14, -0.93), eye_material)
+		_add_part(SharedGeometry.box(Vector3(0.06, 0.05, 0.04)), Vector3(0.09 * side, 1.14, -0.93), eye_material)
 
 
 func _add_part(shape: PrimitiveMesh, position_value: Vector3, material: Material) -> MeshInstance3D:
@@ -369,12 +382,13 @@ func _build_lane() -> void:
 	lane_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lane_material.albedo_color = Color(LANE_COLOR.r, LANE_COLOR.g, LANE_COLOR.b, 0.25)
 	lane_material.no_depth_test = false
+	# The lane geometry is sized ONCE from the sanitized attack and never
+	# resized (the fill grows by NODE scale), so it is shared geometry; both
+	# lane materials stay private (the alpha follows this Jackal's telegraph).
 	lane = MeshInstance3D.new()
 	lane.name = "ChargeLane"
 	lane.top_level = true
-	var box := BoxMesh.new()
-	box.size = Vector3(attack.lane_width, 0.03, attack.charge_distance)
-	lane.mesh = box
+	lane.mesh = SharedGeometry.box(Vector3(attack.lane_width, 0.03, attack.charge_distance))
 	lane.material_override = lane_material
 	lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lane.visible = false
@@ -384,9 +398,7 @@ func _build_lane() -> void:
 	lane_fill_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lane_fill_material.albedo_color = Color(LANE_COLOR.r, LANE_COLOR.g, LANE_COLOR.b, 0.55)
 	lane_fill = MeshInstance3D.new()
-	var fill_box := BoxMesh.new()
-	fill_box.size = Vector3(attack.lane_width * 0.6, 0.035, attack.charge_distance)
-	lane_fill.mesh = fill_box
+	lane_fill.mesh = SharedGeometry.box(Vector3(attack.lane_width * 0.6, 0.035, attack.charge_distance))
 	lane_fill.material_override = lane_fill_material
 	lane_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lane.add_child(lane_fill)
@@ -414,3 +426,8 @@ func _update_lane(progress: float) -> void:
 	lane_fill.scale = Vector3(1.0, 1.0, p)
 	lane_fill.position = Vector3(0.0, 0.0, length * 0.5 - length * p * 0.5)
 	lane_material.albedo_color.a = 0.22 + 0.25 * progress
+
+
+func _allows_crowd_rest() -> bool:
+	# Phase/charge motion and attack bookkeeping always resolve at full rate.
+	return false

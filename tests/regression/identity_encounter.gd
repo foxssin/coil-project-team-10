@@ -462,10 +462,17 @@ func _test_blockers() -> void:
 	shelter.choose(shelter.model.token, &"leave")
 	await frames(2)
 	check(int(arena.flow_state) == FLOW_PLAYING, "Leave always works")
-	# A due Survival win refuses the card too.
+	# A due Survival win refuses the card too. Timed Survival itself binds no
+	# encounter (RunModePolicy; tests/regression/timed_survival.gd), so the
+	# guard is exercised on an Endless arena whose schedule is switched to a
+	# met Survival requirement (the same rule the block reads).
 	arena = await new_arena(0, 1)
+	check(arena.encounters.is_empty() and arena.encounter_root.get_child_count() == 0,
+		"Timed Survival binds no shelter")
+	arena = await new_arena()
 	shelter = reveal(arena)
 	approach(arena, shelter)
+	arena.bosses.schedule.survival = true
 	arena.bosses.schedule.first_boss_defeated = true
 	arena.bosses.schedule.finished = true
 	arena.elapsed_time = 300.0
@@ -535,19 +542,22 @@ func _test_travel() -> void:
 
 
 func _test_schedule() -> void:
+	# Timed Survival has neither the shelter nor a scheduled boss
+	# (RunModePolicy), so the schedule interplay is checked on the Endless
+	# schedule (first slot 5:00).
 	lease()
-	var arena: Node = await new_arena(0, 1)
+	var arena: Node = await new_arena()
 	var before: Dictionary = arena.bosses.schedule.to_snapshot().duplicate(true)
 	var shelter := reveal(arena)
 	await open(arena, shelter)
 	shelter.choose(shelter.model.token, &"accept")
 	await frames(2)
-	check(arena.bosses.schedule.to_snapshot() == before, "the Survival boss schedule is untouched by the shelter")
+	check(arena.bosses.schedule.to_snapshot() == before, "the boss schedule is untouched by the shelter")
 	check(shelter.allows_boss_advance(), "the shelter never holds the scheduled boss")
 	# A boss that becomes due while a card is open starts right after it.
-	arena = await new_arena(0, 1)
+	arena = await new_arena()
 	shelter = reveal(arena)
-	arena.elapsed_time = 239.85
+	arena.elapsed_time = 299.85
 	await open(arena, shelter)
 	var clock: float = arena.elapsed_time
 	shelter.choose(shelter.model.token, &"leave")
@@ -556,7 +566,7 @@ func _test_schedule() -> void:
 	paused = true
 	arena.advance_frame(0.2)
 	paused = false
-	check(bool(arena.bosses.is_event_active()), "the due Survival boss starts at once after the card closes")
+	check(bool(arena.bosses.is_event_active()), "the due scheduled boss starts at once after the card closes")
 	await to_title()
 	gp.end_debug_lease()
 

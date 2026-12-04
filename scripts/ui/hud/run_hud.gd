@@ -41,6 +41,11 @@ var flash_tween: Tween
 const DASH_READY_COLOR := Color(1.0, 0.86, 0.6)
 const DASH_COOLDOWN_COLOR := Color(0.62, 0.55, 0.45)
 
+# Five-skill build line (update_build), built in code below the XP bar.
+const BUILD_COLOR := Color(0.85, 0.82, 0.72)
+const BUILD_MAX_COLOR := Color(1.0, 0.83, 0.35)
+var build_label: Label
+
 # ---------------------------------------------------------------------------
 # BOSS AND OASIS WIDGETS
 # Built in code in _ready() (no scene edits needed, every Control ignores
@@ -139,9 +144,10 @@ func _ready() -> void:
 	_build_event_widgets()
 	_build_blessing_widgets()
 	_build_portal_widgets()
+	_build_build_widget()
 	for label: Label in [mode_label, time_label, kills_label, difficulty_label, level_label, xp_label,
 			character_label, cure_label, infection_label, ability_label, boss_name_label, boss_phase_label,
-			boss_banner, boss_line, oasis_label, toast_label, blessing_label, portal_label]:
+			boss_banner, boss_line, oasis_label, toast_label, blessing_label, portal_label, build_label]:
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	ability_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ability_label.custom_minimum_size.x = 220.0
@@ -189,14 +195,21 @@ func _build_controls_hint() -> void:
 	add_child(controls_hint)
 
 
-func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float) -> void:
+func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float,
+		survival_boss: bool = true) -> void:
 	# The arena owns the run state and sends a snapshot here. The HUD only
 	# formats it: hiding this scene cannot stop time or change the score.
-	# Survival means "survive the time AND slay the boss".
+	# survival_boss: the run has a scheduled finale (RunModePolicy). Timed
+	# Survival has none, so its objective is only the timer.
 	_last_elapsed = elapsed
 	if controls_hint != null:
 		controls_hint.visible = not _hints_disabled and elapsed < _hint_until
-	mode_label.text = LocText.translate("SURVIVE 5 MIN + SLAY THE BOSS") if survival else LocText.translate("ENDLESS")
+	if not survival:
+		mode_label.text = LocText.translate("ENDLESS")
+	elif survival_boss:
+		mode_label.text = LocText.translate("SURVIVE 5 MIN + SLAY THE BOSS")
+	else:
+		mode_label.text = LocText.translate("SURVIVE 5 MIN")
 	if survival and elapsed > time_limit:
 		# OVERTIME: the time is up but the boss still lives (the arena only
 		# lets the clock pass the limit in that case).
@@ -225,6 +238,23 @@ func update_level(level: int, xp: int, xp_required: int) -> void:
 	xp_label.text = LocText.tr_format("XP: {xp} / {required}", {"xp": xp, "required": required})
 	xp_progress.max_value = required
 	xp_progress.value = clampi(xp, 0, required)
+
+
+func update_build(selected: int, max_skills: int, complete: bool) -> void:
+	# FIVE-SKILL BUILD line under the XP bar (UpgradeState.get_build_status):
+	# hidden before the first skill, "Skills: 3 / 5" while building and the
+	# exact "MAX LEVEL" once the selected build is maxed. Levels and XP above
+	# keep counting; Dune Mastery continues as the endless reward.
+	if build_label == null:
+		return
+	build_label.visible = selected > 0
+	if selected <= 0:
+		return
+	var text := LocText.translate("MAX LEVEL") if complete \
+		else LocText.tr_format("Skills: {count} / {max}", {"count": selected, "max": max_skills})
+	if build_label.text != text:
+		build_label.text = text
+	build_label.add_theme_color_override("font_color", BUILD_MAX_COLOR if complete else BUILD_COLOR)
 
 
 func update_condition(infected: bool, remaining: float, total: float, immune_remaining: float,
@@ -623,6 +653,15 @@ func _build_portal_widgets() -> void:
 	travel_fade.color = Color(0.0, 0.0, 0.0, 0.0)
 	travel_fade.visible = false
 	add_child(travel_fade)
+
+
+func _build_build_widget() -> void:
+	# Directly below the XP bar; hidden until the first skill is selected.
+	var box := kills_label.get_parent()
+	build_label = _make_label(16, BUILD_COLOR)
+	build_label.name = "BuildLabel"
+	box.add_child(build_label)
+	box.move_child(build_label, xp_progress.get_index() + 1)
 
 
 func _make_label(font_size: int, color: Color) -> Label:

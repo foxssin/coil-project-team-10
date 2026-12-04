@@ -4,4 +4,4 @@
 
 [resource]
 script = ExtResource("1_rules")
-max_live_enemies = 500
+max_live_enemies = 240

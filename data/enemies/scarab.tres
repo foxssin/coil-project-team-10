@@ -19,3 +19,6 @@ spawn_cost = 3.0
 max_alive = 0
 scene = ExtResource("2_scene")
 hit_sound = &"enemy_hit"
+body_shove_resistance = 0.55
+body_shove_max_speed = 3.2
+body_mass = 1.0

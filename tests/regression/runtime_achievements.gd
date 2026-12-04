@@ -204,15 +204,17 @@ func test_world_cap() -> void:
 	arena.director.spawning_enabled = false
 	arena.combat.clear_transient_actors(null)
 	paused = true
-	check(arena.director.max_enemies == 500, "Overworld config uses the requested 500 live cap")
+	# The 300 candidate failed native profiling; 240 ships (DirectorRules LIVE CAPS).
+	var cap: int = DirectorRules.SHIPPED_MAX_LIVE_ENEMIES
+	check(cap == 240 and arena.director.max_enemies == cap, "Overworld config uses the shipped 240 live cap")
 	var spawned := 0
 	var definition: EnemyDefinition = load("res://data/enemies/walker.tres")
-	for index in range(500):
+	for index in range(cap):
 		var enemy: Node = arena.director.spawn_definition(definition, {}, Vector3(float(index % 25) * 2.0, 0, float(index / 25) * 2.0))
 		if enemy != null:
 			spawned += 1
-	check(spawned == 500 and arena.director.live_enemy_count() == 500, "Overworld can instantiate all 500 real actors")
-	check(arena.director.spawn_definition(definition, {}, Vector3.ZERO) == null, "Overworld rejects the 501st actor")
+	check(spawned == cap and arena.director.live_enemy_count() == cap, "Overworld can instantiate all 240 real actors")
+	check(arena.director.spawn_definition(definition, {}, Vector3.ZERO) == null, "Overworld rejects the 241st actor")
 	paused = false
 	change_scene_to_file("res://scenes/ui/menus/title_screen.tscn")
 	await frames(6)

@@ -63,6 +63,8 @@ func _ready() -> void:
 		# Card text is rendered (already translated) by this script.
 		choices[index].auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	milestone_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	# The owned-build line can be long; wrap it inside the card column.
+	milestone_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	prompt_bar = PromptBar.new()
 	prompt_bar.set_entries([[GameInput.PROMPT_NAVIGATE, LocText.mark("Choose")],
 		[GameInput.PROMPT_CONFIRM, LocText.mark("Confirm")]])
@@ -126,6 +128,20 @@ func _render() -> Button:
 		lines.append(LocText.tr_format("Level-up choices still waiting: {count}", {"count": _choices_waiting}))
 	if offer_ids.size() < choices.size():
 		lines.append(LocText.tr_format("Upgrades left to offer: {count}", {"count": offer_ids.size()}))
+	# FIVE-SKILL BUILD status (UpgradeState): the owned build, then either the
+	# slot count, the "build full" rule or the exact MAX LEVEL status (the
+	# offer then holds the endless Dune Mastery reward).
+	var build := upgrades.get_build_status()
+	if int(build.get("selected", 0)) > 0:
+		lines.append(LocText.tr_format("Your skills: {skills}", {"skills": upgrades.describe_selected_skills()}))
+		if bool(build.get("complete", false)):
+			lines.append(LocText.translate("MAX LEVEL"))
+		elif bool(build.get("full", false)):
+			lines.append(LocText.tr_format("Build full: only ranks of your {max} skills can appear.",
+				{"max": int(build.get("max", UpgradeState.MAX_SELECTED_SKILLS))}))
+		else:
+			lines.append(LocText.tr_format("Skills: {count} / {max}",
+				{"count": int(build.get("selected", 0)), "max": int(build.get("max", UpgradeState.MAX_SELECTED_SKILLS))}))
 	milestone_label.text = "\n".join(lines)
 	# No focus target exists until the first enabled offer has been found.
 	var first_available: Button = null

@@ -67,10 +67,56 @@ extends CharacterBody3D
 #   _on_death()                            cleanup when killed
 #   _is_despawn_exempt()                   skip distance cleanup (bosses)
 #   get_hit_radius_bonus()                 wider melee target (wide bodies)
-# Knockback, bleed, the dash collision exception, distance cleanup, hit
-# flash and the death squash stay here, so they work for every variant.
-# The boss (scripts/enemies/dune_abomination.gd) is such a variant;
-# it also overrides can_infect()/can_take_damage() while underground.
+#   is_grounded()                          physically on the sand right now
+#   _passes_enemy_bodies()                 committed charge: pass other enemies
+#   is_hit_layer_enabled()                 capsule visible to bullet rays
+#   accepts_body_shove()                   may a walking push move it now?
+# Knockback, bleed, body collisions and shoves, the Sand Step phasing,
+# distance cleanup, hit flash and the death squash stay here, so they work
+# for every variant. The boss (scripts/enemies/dune_abomination.gd) is such a
+# variant; it also overrides can_infect()/can_take_damage() while underground.
+#
+# BODY COLLISIONS (rules and layers: scripts/physics/body_contacts.gd)
+# The ONE capsule is both bullet target and solid body. Every physics step
+# _update_body_collision() derives its layer/mask bits from the hooks above:
+#   present  = alive and is_grounded()   layer ENEMY_PRESENT (16): blocks and
+#              is blocked by the player, even during a committed charge
+#   solid    = present and not _passes_enemy_bodies()   layer/mask ENEMY_BODY
+#              (8): blocks other enemies and is blocked by them
+# An airborne Vulture, a buried Scorpion and an emerging/burrowed boss are
+# not present: they never block the player or other bodies, while their
+# damage phases (can_take_damage/can_infect) are unchanged. Death clears every
+# bit at once. Walking pushes arrive through receive_body_shove() as a
+# bounded pending velocity consumed by THIS body's own move_and_slide (so it
+# only moves when it has room) and are never passed on; only weapon
+# knockback is offered, weakly and bounded, to the enemies it bumps into.
+# Variants override the hooks, never this physics step.
+#
+# CROWD MOTION REST (performance; shared by every rest-capable variant)
+# In a jammed crowd most distant pursuers press into a neighbour every step
+# and move nowhere, yet each move_and_slide costs several native queries.
+# Such a body RESTS its motion query only:
+#   - eligible: _allows_crowd_rest() (ordinary chasers; specialists and
+#     bosses return false and never rest), solid (is_body_active), on the
+#     floor, at least CROWD_REST_MIN_PLAYER_DISTANCE from the player, no
+#     knockback, no pending shove and no pending overlap release;
+#   - a rest begins after CROWD_REST_STALL_STEPS consecutive resolved steps
+#     that touched a wall/body (is_on_wall) and made less than
+#     CROWD_REST_PROGRESS of the requested progress. _begin_crowd_rest()
+#     records every anchor first (origin, heading to the player, up to
+#     CROWD_REST_MAX_BLOCKERS blocking enemies by INSTANCE ID); pressing on
+#     the player never rests;
+#   - while resting: _behavior_velocity() (AI, phase and attack clocks),
+#     bleed ticks, the body bits, _after_move() and the ContactArea run
+#     every step; velocity is zero and NO motion is banked (a retry is one
+#     ordinary step, never a catch-up teleport). The tick rate is unchanged;
+#   - it wakes at the latest after CROWD_REST_MAX_SECONDS (<= 100 ms, the
+#     retries are staggered per instance) and immediately (next step) when it
+#     stops being eligible, a weapon hit, knockback or an accepted shove
+#     arrives (wake_crowd_motion), it was moved, the player's direction
+#     turned by about 20 degrees, or a recorded blocker died, left, started
+#     phasing or moved away. Then the full native solver (and its
+#     depenetration) runs again. Nothing scans the crowd; nothing is pooled.
 #
 # HAZARD REQUESTS
 # hazard_requested(definition, position) asks the run for a ground hazard
@@ -87,6 +133,11 @@ extends CharacterBody3D
 # tween re-applies it when it ends. Nothing else writes emission, so the
 # carrier marker, elite glow, Jackal telegraph and hit flash never fight.
 const DEFAULT_DEFINITION := preload("res://data/enemies/walker.tres")
+const BODY := preload("res://scripts/physics/body_contacts.gd")
+# Bounded cache of IMMUTABLE render meshes shared by equal enemy parts (see
+# scripts/presentation/shared_geometry.gd). Variants inherit this constant.
+# Never resize a mesh obtained from it; materials stay private per enemy.
+const SharedGeometry := preload("res://scripts/presentation/shared_geometry.gd")
 const DEATH_EPSILON := 0.001
 const MAX_BLEED_STACKS := 5
 const BLEED_TICK_INTERVAL := 0.5
@@ -119,6 +170,56 @@ var is_dead := false
 # Saber hits can temporarily push a surviving enemy away. Keeping this
 # separate from pursuit lets it decay smoothly without changing base speed.
 var knockback_velocity := Vector3.ZERO
+# Pending BODY shove (see BODY COLLISIONS): set by receive_body_shove(),
+# consumed and cleared by the next physics step. Never weapon knockback.
+var body_shove_velocity := Vector3.ZERO
+# Diagnostics for validation (never read by gameplay).
+var body_shoves_received: int = 0
+var knockback_transfers: int = 0
+# Temporary exceptions with a player this body became solid inside of.
+var _body_release: BODY.OverlapRelease = BODY.OverlapRelease.new()
+var _body_present_last := false
+
+# CROWD MOTION REST (see the header section of the same name).
+# Longest time between two motion queries of a resting body (<= 100 ms).
+const CROWD_REST_MAX_SECONDS := 0.1
+# Nearby combat never rests (metres, planar).
+const CROWD_REST_MIN_PLAYER_DISTANCE := 3.0
+# Consecutive blocked, no-progress steps before a rest begins.
+const CROWD_REST_STALL_STEPS := 2
+# "No progress": planar displacement below this share of the request.
+const CROWD_REST_PROGRESS := 0.2
+# Wake when the direction to the player turned by more than ~20 degrees.
+const CROWD_REST_WAKE_HEADING_DOT := 0.94
+# Wake when something moved THIS body (teleport, relocation), metres.
+const CROWD_REST_WAKE_DRIFT := 0.1
+# Wake when a recorded blocker moved this far (metres), died or left.
+const CROWD_REST_BLOCKER_DRIFT := 0.15
+const CROWD_REST_MAX_BLOCKERS := 2
+# Slide iterations for rest-capable (ordinary) bodies. Jammed bodies spend
+# every iteration; specialists and bosses keep the engine default.
+const CROWD_MAX_SLIDES := 4
+# Remaining skipped steps of the ACTIVE rest; 0 = awake (every wake check is
+# gated on this, so no anchor is ever read before a rest initialised it).
+var _crowd_retry := 0
+var _crowd_stalled := 0
+var _crowd_rest_ticks := 5
+var _crowd_rest_origin := Vector3.ZERO
+var _crowd_rest_heading := Vector3.ZERO
+var _crowd_blocker_ids: Array[int] = []
+var _crowd_blocker_spots: Array[Vector3] = []
+# Diagnostics (benchmarks/validation; never read by gameplay).
+var crowd_motion_queries := 0
+var crowd_rest_steps := 0
+var crowd_rests_started := 0
+var crowd_wakes := 0
+
+# The contact Area3D, resolved once. The contact judge polls
+# is_touching_player() on every live enemy every physics step while the player
+# can be hit (240 x 60 Hz); this avoids a NodePath lookup per poll. Same node,
+# same overlaps_body() answer.
+@onready var _contact_area: Area3D = $ContactArea
+
 
 # Active bleed stacks: each entry is {"per_tick": float, "ticks_left": int}.
 # All stacks share one tick timer, so the cost per enemy is one countdown.
@@ -192,6 +293,15 @@ func _ready() -> void:
 	_configure_variant()
 	# The area selects player layer 2; the callback checks body identity too.
 	$ContactArea.body_entered.connect(_on_body_entered)
+	# Initial body bits from the hooks (an airborne Vulture or an emerging
+	# boss starts non-solid). Overlap release waits for the first physics
+	# step: the director sets the spawn position after add_child().
+	_refresh_body_collision()
+	# CROWD MOTION REST budget from the real tick rate: at most
+	# CROWD_REST_MAX_SECONDS between two motion queries (5 skipped steps at 60 Hz).
+	_crowd_rest_ticks = maxi(1, int(floorf(CROWD_REST_MAX_SECONDS * float(Engine.physics_ticks_per_second) + 0.0001)) - 1)
+	if _allows_crowd_rest():
+		max_slides = CROWD_MAX_SLIDES
 	# Announce the arrival. The chance keeps common Walkers from groaning on
 	# every spawn; GameAudio additionally throttles the shared voice group.
 	if randf() < definition.spawn_sound_chance:
@@ -217,12 +327,13 @@ func _configure_variant() -> void:
 	var color := definition.color
 	health = max_health
 
-	# PackedScene instances can share mesh/shape resources. Duplicate them
-	# before editing, otherwise a new Tank could resize existing Walkers.
-	var visual := mesh.mesh.duplicate() as CapsuleMesh
-	visual.radius = radius
-	visual.height = height
-	mesh.mesh = visual
+	# PackedScene instances can share mesh/shape resources. Never resize the
+	# scene's own capsule (a new Tank would resize existing Walkers). The
+	# RENDER capsule is immutable after sizing, so every enemy with the same
+	# (scene capsule, radius, height) gets ONE cached, pre-sized duplicate;
+	# its surface material is overridden per enemy below. The COLLISION shapes
+	# stay private duplicates per enemy (physics is outside this pass).
+	mesh.mesh = SharedGeometry.capsule_from(mesh.mesh as CapsuleMesh, radius, height)
 	mesh.position.y = height * 0.5
 	var body_shape := $CollisionShape3D.shape.duplicate() as CapsuleShape3D
 	body_shape.radius = radius
@@ -283,17 +394,147 @@ func _physics_process(delta: float) -> void:
 	# The behavior decides where to go; knockback is added on top for every
 	# variant, so Stopping Power and Heavy Slash push Jackals and Bloated too.
 	var desired := _behavior_velocity(delta, to_player)
-	velocity.x = desired.x + knockback_velocity.x
-	velocity.z = desired.z + knockback_velocity.z
+	# A pending body shove (BODY COLLISIONS). The part of the pursuit that
+	# presses back into the pusher is dropped for this step: the pusher's body
+	# would block it anyway, and keeping it would cancel the shove.
+	var shove := _consume_body_shove()
+	if shove != Vector3.ZERO:
+		var away := shove.normalized()
+		var pressing := desired.dot(away)
+		if pressing < 0.0:
+			desired -= away * pressing
+	var knock := knockback_velocity
+	velocity.x = desired.x + knock.x + shove.x
+	velocity.z = desired.z + knock.z + shove.z
 	knockback_velocity = knockback_velocity.move_toward(Vector3.ZERO, 18.0 * delta)
-	_update_player_collision()
+	_update_body_collision(delta)
 	if not is_on_floor():
 		velocity += get_gravity() * delta
-	# move_and_slide() applies the physics timestep internally.
-	move_and_slide()
+	# CROWD MOTION REST: only the native motion query of a blocked, distant
+	# pursuer is deferred; the behavior step above, bleed, phases and the
+	# contact area ran normally this step.
+	if _resolve_motion_now(to_player, knock, shove):
+		var before := global_position
+		var requested := Vector2(velocity.x, velocity.z).length() * delta
+		move_and_slide()
+		crowd_motion_queries += 1
+		_record_crowd_motion(to_player, knock, shove, before, requested)
+		# Only weapon knockback, never a received shove, can nudge a neighbour.
+		_transfer_knockback_contacts(knock)
+	else:
+		# Resting: the body stays exactly where it is and NOTHING is banked
+		# (the skipped step's motion is simply not requested). The zero
+		# velocity is the truth for visuals reading it (it is not moving).
+		crowd_rest_steps += 1
+		velocity = Vector3.ZERO
 	_after_move(delta)
 	if ground_shadow != null:
 		ground_shadow.visible = _ground_shadow_visible()
+
+
+# ------------------------------------------------------ crowd motion rest --
+
+func _allows_crowd_rest() -> bool:
+	# Hook: specialists and bosses return false, so their phase and committed
+	# motions (charges, dives, burrows) always resolve at full rate.
+	return true
+
+
+func is_crowd_resting() -> bool:
+	return _crowd_retry > 0
+
+
+func wake_crowd_motion() -> void:
+	# Ends an active rest at once: the NEXT physics step resolves motion.
+	# Called for weapon hits, knockback and accepted shoves; harmless when
+	# awake. Only resets counters (safe inside physics/bullet callbacks).
+	if _crowd_retry > 0:
+		crowd_wakes += 1
+	_crowd_retry = 0
+	_crowd_stalled = 0
+
+
+func _crowd_rest_eligible(to_player: Vector3, knock: Vector3, shove: Vector3) -> bool:
+	# May this body rest at all right now? Nearby combat, impulses, phases,
+	# falling and pending overlap releases always resolve immediately.
+	return _allows_crowd_rest() and is_body_active() and is_on_floor() \
+		and to_player.length_squared() >= CROWD_REST_MIN_PLAYER_DISTANCE * CROWD_REST_MIN_PLAYER_DISTANCE \
+		and knock.length_squared() <= 0.0001 and shove.length_squared() <= 0.0001 \
+		and _body_release.is_empty()
+
+
+func _resolve_motion_now(to_player: Vector3, knock: Vector3, shove: Vector3) -> bool:
+	# Awake bodies always resolve. Wake checks run ONLY inside an active rest,
+	# whose anchors (origin, heading, blockers) _begin_crowd_rest() set.
+	if _crowd_retry <= 0:
+		return true
+	if not _crowd_rest_eligible(to_player, knock, shove) or _crowd_rest_disturbed(to_player):
+		wake_crowd_motion()
+		return true
+	_crowd_retry -= 1
+	return false
+
+
+func _crowd_rest_disturbed(to_player: Vector3) -> bool:
+	# Something changed since the rest began: we were moved, the player is
+	# now in another direction, or a recorded blocker died, left, started
+	# phasing (charge, take-off, burrow) or moved away (a gap may be open).
+	if global_position.distance_squared_to(_crowd_rest_origin) > CROWD_REST_WAKE_DRIFT * CROWD_REST_WAKE_DRIFT:
+		return true
+	if BODY.flat_direction(to_player).dot(_crowd_rest_heading) < CROWD_REST_WAKE_HEADING_DOT:
+		return true
+	for index in range(_crowd_blocker_ids.size()):
+		var blocker := instance_from_id(_crowd_blocker_ids[index]) as Node3D
+		if blocker == null or not blocker.is_inside_tree() or not bool(blocker.call("is_body_active")):
+			return true
+		if blocker.global_position.distance_squared_to(_crowd_blocker_spots[index]) \
+				> CROWD_REST_BLOCKER_DRIFT * CROWD_REST_BLOCKER_DRIFT:
+			return true
+	return false
+
+
+func _record_crowd_motion(to_player: Vector3, knock: Vector3, shove: Vector3, before: Vector3, requested: float) -> void:
+	# After a resolved step: count consecutive blocked, no-progress steps.
+	# is_on_wall() covers body and wall contacts without allocating
+	# collision objects; those are only read when a rest actually begins.
+	if requested < 0.001 or not _crowd_rest_eligible(to_player, knock, shove):
+		_crowd_stalled = 0
+		return
+	var progress := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	if not is_on_wall() or progress >= requested * CROWD_REST_PROGRESS:
+		_crowd_stalled = 0
+		return
+	_crowd_stalled += 1
+	if _crowd_stalled >= CROWD_REST_STALL_STEPS:
+		_begin_crowd_rest(to_player)
+
+
+func _begin_crowd_rest(to_player: Vector3) -> void:
+	# Initialise EVERY anchor before the rest becomes active.
+	_crowd_blocker_ids.clear()
+	_crowd_blocker_spots.clear()
+	for index in range(mini(get_slide_collision_count(), BODY.MAX_SLIDE_SCAN)):
+		if _crowd_blocker_ids.size() >= CROWD_REST_MAX_BLOCKERS:
+			break
+		var contact := get_slide_collision(index)
+		if absf(contact.get_normal().y) >= 0.5:
+			continue
+		var other := contact.get_collider() as Node3D
+		if other == null or other == self:
+			continue
+		if other == player:
+			# Pressing on the player is combat, never a rest.
+			_crowd_stalled = 0
+			return
+		if other.has_method("is_body_active"):
+			_crowd_blocker_ids.append(other.get_instance_id())
+			_crowd_blocker_spots.append(other.global_position)
+	_crowd_rest_origin = global_position
+	_crowd_rest_heading = BODY.flat_direction(to_player)
+	# Stagger the retry (by instance) so a jammed ring never wakes in one
+	# burst; the gap between two queries is at most _crowd_rest_ticks + 1.
+	_crowd_retry = maxi(1, _crowd_rest_ticks - posmod(get_instance_id(), mini(3, _crowd_rest_ticks)))
+	crowd_rests_started += 1
 
 
 func _ground_shadow_visible() -> bool:
@@ -327,20 +568,195 @@ func _after_move(_delta: float) -> void:
 	pass
 
 
+# ------------------------------------------------------- body collisions --
+
+func is_grounded() -> bool:
+	# Hook: is the body physically on the sand right now? Airborne, buried
+	# and emerging/burrowed phases return false (variants override).
+	return true
+
+
+func is_body_present() -> bool:
+	# Alive and grounded: blocks the player and is blocked by it.
+	return not is_dead and is_grounded()
+
+
+func _passes_enemy_bodies() -> bool:
+	# Hook: true during a COMMITTED motion that must follow its telegraphed
+	# lane through a crowd (Jackal and boss charges). Walls and the player
+	# still stop it; other enemies neither block it nor are pushed by it.
+	return false
+
+
+func is_body_active() -> bool:
+	# Solid in the crowd: blocks other enemies and is blocked by them.
+	return is_body_present() and not _passes_enemy_bodies()
+
+
+func is_hit_layer_enabled() -> bool:
+	# Hook: whether bullet rays (layer value 4) see this capsule. Untargetable
+	# phases keep it and are skipped through can_take_damage(); only a boss
+	# underground removes it.
+	return true
+
+
+func accepts_body_shove() -> bool:
+	# Hook: may a walking push (player or knocked neighbour) move this body
+	# now? Committed attack phases refuse it so telegraphs stay honest.
+	return is_body_active()
+
+
+func get_body_radius() -> float:
+	return definition.radius if definition != null else 0.45
+
+
+func get_body_shove_resistance() -> float:
+	return clampf(definition.body_shove_resistance, 0.0, 1.0) if definition != null else 0.5
+
+
+func get_body_shove_max_speed() -> float:
+	return clampf(definition.body_shove_max_speed, 0.0, BODY.MAX_SHOVE_SPEED) if definition != null else 3.5
+
+
+func get_body_mass() -> float:
+	return clampf(definition.body_mass, 0.1, 50.0) if definition != null else 1.0
+
+
+func receive_body_shove(push: Vector3, _source: Node = null) -> float:
+	# A walking body offers `push` (m/s). Resistance scales it, the data cap
+	# bounds it, and the result is PENDING until this body's own next
+	# move_and_slide, which moves it only if there is room. Returns the speed
+	# accepted (0 = refused: dead, airborne, buried, attacking or immovable).
+	# This is never knockback: no damage, bleed, stagger or proc follows.
+	if is_dead or not accepts_body_shove():
+		return 0.0
+	push.y = 0.0
+	var speed := push.length()
+	if not is_finite(speed) or speed < 0.0001:
+		return 0.0
+	var resistance := get_body_shove_resistance()
+	var cap := get_body_shove_max_speed()
+	if resistance >= 1.0 or cap <= 0.0:
+		return 0.0
+	var accepted := minf(speed * (1.0 - resistance), cap)
+	body_shove_velocity = (body_shove_velocity + push / speed * accepted).limit_length(cap)
+	body_shoves_received += 1
+	# A pending shove is resolved by the very next step, never by a rest.
+	wake_crowd_motion()
+	return accepted
+
+
+func _consume_body_shove() -> Vector3:
+	var shove := body_shove_velocity
+	body_shove_velocity = Vector3.ZERO
+	if not accepts_body_shove():
+		return Vector3.ZERO
+	shove.y = 0.0
+	return shove
+
+
+func _transfer_knockback_contacts(knock: Vector3) -> void:
+	# A weapon-knocked enemy that bumps into other enemies offers each of
+	# at most MAX_KNOCKBACK_CONTACTS a small, capped BODY shove (never
+	# knockback). Neighbours only accept it through their own resistance and
+	# room; they never pass it on. Cheap: only its own slide contacts.
+	var planar := Vector3(knock.x, 0.0, knock.z)
+	if planar.length() < BODY.KNOCKBACK_TRANSFER_MIN_SPEED:
+		return
+	var count := mini(get_slide_collision_count(), BODY.MAX_SLIDE_SCAN)
+	var handled := 0
+	for index in range(count):
+		if handled >= BODY.MAX_KNOCKBACK_CONTACTS:
+			break
+		var collision := get_slide_collision(index)
+		var other := collision.get_collider() as Node
+		if other == null or other == self or other == player or not other.has_method("receive_body_shove"):
+			continue
+		var normal := BODY.flat_direction(collision.get_normal())
+		if normal == Vector3.ZERO:
+			continue
+		var into := -planar.dot(normal)
+		if into <= 0.0:
+			continue
+		handled += 1
+		var offer := minf(into * BODY.KNOCKBACK_TRANSFER_FRACTION, BODY.KNOCKBACK_TRANSFER_MAX_SPEED) \
+			* BODY.mass_factor(get_body_mass(), float(other.get_body_mass()))
+		if float(other.receive_body_shove(-normal * offer, self)) > 0.0:
+			knockback_transfers += 1
+
+
+func _update_body_collision(delta: float) -> void:
+	# One physics-step entry point for every variant (see BODY COLLISIONS).
+	var present := is_body_present()
+	if present and not _body_present_last:
+		# Became solid (spawned, landed, surfaced, risen): never pop a player
+		# standing inside us; phase through them until separated.
+		_release_player_overlap()
+	elif not present and _body_present_last:
+		_body_release.clear()
+	_body_present_last = present
+	if not _body_release.is_empty():
+		_body_release.update(self, get_body_radius(), delta)
+	_refresh_body_collision()
+
+
+func _release_player_overlap() -> void:
+	if not is_instance_valid(player) or not (player is CollisionObject3D) or not player.is_inside_tree():
+		return
+	var reach := get_body_radius() + BODY.body_radius_of(player) - BODY.OverlapRelease.SEPARATION_TOLERANCE
+	if BODY.planar_distance(global_position, player.global_position) < reach:
+		_body_release.add(self, player as CollisionObject3D)
+
+
+func _refresh_body_collision() -> void:
+	# Layer/mask bits from the hooks; written only when they change.
+	if is_dead:
+		return
+	var solid := is_body_active()
+	var layer := 0
+	if is_hit_layer_enabled():
+		layer |= BODY.ENEMY_HIT
+	if is_body_present():
+		layer |= BODY.ENEMY_PRESENT
+	if solid:
+		layer |= BODY.ENEMY_BODY
+	var mask := BODY.WORLD
+	if solid:
+		mask |= BODY.ENEMY_BODY
+	if _collides_with_player_now():
+		mask |= BODY.PLAYER
+	if collision_layer != layer:
+		collision_layer = layer
+	if collision_mask != mask:
+		collision_mask = mask
+
+
+func _collides_with_player_now() -> bool:
+	# Sand Step (dash + grace) phases through every enemy body: during contact
+	# protection this body ignores the player (and the player ignores layer
+	# ENEMY_PRESENT), so the zombie is neither shoved along by the dash nor left
+	# blocking. ContactArea still monitors the player throughout. Hit
+	# immunity is NOT contact protection: an immune player still bumps.
+	if not is_body_present() or not is_instance_valid(player):
+		return false
+	if player.has_method("is_contact_protected") and player.is_contact_protected():
+		return false
+	return true
+
+
+func get_body_release_count() -> int:
+	return _body_release.size()
+
+
 func _update_player_collision() -> void:
-	# Player ignores enemy bodies, but this enemy normally collides with the
-	# player (mask layer 2). During Sand Step that asymmetric collision would
-	# push the zombie along in front of the dash and leave it touching at the
-	# destination. Temporarily exclude ONLY the body collision while contact
-	# protection is active; ContactArea still monitors layer 2 throughout.
-	# Restore it after protection so ordinary pursuit keeps its old behavior.
-	# Hit immunity is NOT contact protection: an immune player still bumps
-	# into zombies (only the dash and its grace window phase through them).
-	var collide_with_player := true
-	if player.has_method("is_contact_protected"):
-		collide_with_player = not player.is_contact_protected()
-	if get_collision_mask_value(2) != collide_with_player:
-		set_collision_mask_value(2, collide_with_player)
+	# Older name, kept for existing callers: the bits now follow every hook.
+	_refresh_body_collision()
+
+
+func _exit_tree() -> void:
+	# Despawn, cap replacement, area clean-up and teardown: drop temporary
+	# exceptions while both RIDs are still valid. Variants call super().
+	_body_release.clear()
 
 
 func can_take_damage() -> bool:
@@ -368,6 +784,8 @@ func apply_knockback(direction: Vector3, strength: float) -> void:
 		return
 	var resistance := clampf(definition.knockback_resistance, 0.0, 0.95)
 	knockback_velocity = direction.normalized() * clampf(strength * (1.0 - resistance), 0.0, 12.0)
+	# Knockback is resolved by the very next step (CROWD MOTION REST).
+	wake_crowd_motion()
 
 
 func is_touching_player() -> bool:
@@ -378,7 +796,8 @@ func is_touching_player() -> bool:
 	# would not fire a second time for it.
 	if is_dead or not is_instance_valid(player):
 		return false
-	return $ContactArea.overlaps_body(player)
+	var area := _contact_area if _contact_area != null else get_node_or_null(^"ContactArea") as Area3D
+	return area != null and area.overlaps_body(player)
 
 
 func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
@@ -391,6 +810,9 @@ func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
 	health = maxf(0.0, health - damage)
 	if from_bleed:
 		bleed_damage_taken += damage
+	else:
+		# A weapon hit is nearby combat: resolve motion on the next step.
+		wake_crowd_motion()
 	if health > DEATH_EPSILON:
 		if from_bleed:
 			# A dark red pulse and a throttled, quiet tick: many bleeding
@@ -407,11 +829,16 @@ func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
 	bleed_stacks.clear()
 
 	# Guard immediately, before listeners react and before animation ends.
-	# Disable body collisions now so the corpse does not block more shots.
+	# Disable body collisions now so the corpse does not block more shots,
+	# the player or other enemies (BODY COLLISIONS), and drop any pending
+	# shove or temporary exception.
 	is_dead = true
 	velocity = Vector3.ZERO
+	body_shove_velocity = Vector3.ZERO
 	collision_layer = 0
 	collision_mask = 0
+	_body_present_last = false
+	_body_release.clear()
 	# Monitoring changes must be deferred if physics is flushing queries.
 	# Contact callbacks are also protected by is_dead in the meantime.
 	$ContactArea.set_deferred("monitoring", false)

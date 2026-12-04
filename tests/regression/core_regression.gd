@@ -56,6 +56,8 @@ func run():
 		check(restored.insight.get_rank() == (3 if version >= 4 else 0), "legacy Insight compatibility")
 	check(Catalog.validate().is_empty(), "upgrade catalog")
 	for character in Characters.DEFINITIONS:
+		# Dune Sight stays a normal (Endless) pool card for every character.
+		check(UpgradeState.new(character).is_eligible(&"dune_sight"), "Dune Sight normal pool")
 		var upgrades := UpgradeState.new(character)
 		for step in range(120):
 			var finite: Array[StringName] = []
@@ -65,7 +67,9 @@ func run():
 			if finite.is_empty():
 				break
 			check(upgrades.apply(finite[0]), "finite rank")
-		check(upgrades.get_rank(&"dune_sight") == 3, "Dune Sight normal pool")
+		# Five-skill build: the finite pool is exhausted by the selected build.
+		check(upgrades.get_selected_count() == UpgradeState.MAX_SELECTED_SKILLS and upgrades.is_build_complete(),
+			"five selected skills complete the build")
 		check(upgrades.is_eligible(&"dune_mastery"), "Mastery availability")
 		var damage := upgrades.stats.damage
 		check(upgrades.apply(&"dune_mastery") and upgrades.stats.damage > damage, "Mastery growth")

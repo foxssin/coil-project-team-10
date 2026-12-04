@@ -281,28 +281,23 @@ func _build_reflections() -> void:
 	reflection_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	reflection_material.albedo_color = Color(REFLECTION_COLOR.r, REFLECTION_COLOR.g, REFLECTION_COLOR.b, 0.0)
 	var s := (definition.radius if definition != null else 0.9) / 0.9
+	# Reflection GEOMETRY is shared (SharedGeometry, immutable): the rise is a
+	# NODE scale, the spot size a NODE scale and the fade lives in the private
+	# reflection_material, so these meshes are never written after creation.
 	for index in range(MAX_REFLECTIONS):
 		var node := Node3D.new()
 		node.name = "Reflection%d" % index
 		node.top_level = true
 		node.visible = false
 		add_child(node)
-		var robe := CylinderMesh.new()
-		robe.top_radius = 0.3 * s
-		robe.bottom_radius = 0.75 * s
-		robe.height = 1.5 * s
-		_add_part(node, robe, Vector3(0.0, 0.75, 0.0) * s, Vector3.ZERO, reflection_material)
-		_add_part(node, _sphere(0.3 * s), Vector3(0.0, 1.75, 0.0) * s, Vector3.ZERO, reflection_material)
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.28 * s
-		ring.outer_radius = 0.36 * s
-		_add_part(node, ring, Vector3(0.0, 2.15, 0.1) * s, Vector3(0.4, 0.0, 0.0), reflection_material)
+		_add_part(node, SharedGeometry.cylinder(0.3 * s, 0.75 * s, 1.5 * s), Vector3(0.0, 0.75, 0.0) * s,
+			Vector3.ZERO, reflection_material)
+		_add_part(node, SharedGeometry.ball(0.3 * s), Vector3(0.0, 1.75, 0.0) * s, Vector3.ZERO, reflection_material)
+		_add_part(node, SharedGeometry.torus(0.28 * s, 0.36 * s), Vector3(0.0, 2.15, 0.1) * s, Vector3(0.4, 0.0, 0.0),
+			reflection_material)
 		# A flat glowing disc on the sand marks the exact spot from above.
-		var spot := CylinderMesh.new()
 		_spot_base_radius = 0.9 * s
-		spot.top_radius = _spot_base_radius
-		spot.bottom_radius = _spot_base_radius
-		spot.height = 0.02
+		var spot := SharedGeometry.cylinder(_spot_base_radius, _spot_base_radius, 0.02)
 		reflection_spots.append(_add_part(node, spot, Vector3(0.0, 0.05, 0.0), Vector3.ZERO, reflection_material))
 		for child in node.get_children():
 			(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -376,28 +371,24 @@ func _build_body_visual(radius: float, height: float, _color: Color) -> void:
 	add_child(body_root)
 	visual_root = body_root
 	var s := radius / 0.9
-	var robe := CylinderMesh.new()
-	robe.top_radius = 0.38 * s
-	robe.bottom_radius = 0.85 * s
-	robe.height = 1.8 * s
-	_add_part(body_root, robe, Vector3(0.0, 0.9, 0.0) * s, Vector3.ZERO, hit_material)
-	_add_part(body_root, _box(Vector3(0.85, 0.75, 0.55) * s), Vector3(0.0, 2.05, 0.0) * s, Vector3(0.12, 0.0, 0.0), hit_material)
+	# Body GEOMETRY is shared (SharedGeometry, immutable; same exact sizes as
+	# before): rise/sink, lean, arm prayers and the death collapse are NODE
+	# transforms. Every material stays private (the halo recolours per tell).
+	# The lunge lane (inherited _build_lane) stays PRIVATE: it is resized.
+	_add_part(body_root, SharedGeometry.cylinder(0.38 * s, 0.85 * s, 1.8 * s), Vector3(0.0, 0.9, 0.0) * s,
+		Vector3.ZERO, hit_material)
+	_add_part(body_root, SharedGeometry.box(Vector3(0.85, 0.75, 0.55) * s), Vector3(0.0, 2.05, 0.0) * s, Vector3(0.12, 0.0, 0.0), hit_material)
 	# Hood and gaunt head, bowed forward.
-	_add_part(body_root, _sphere(0.36 * s), Vector3(0.0, 2.6, 0.05) * s, Vector3.ZERO, hit_material)
-	_add_part(body_root, _sphere(0.27 * s), Vector3(0.0, 2.55, -0.14) * s, Vector3.ZERO, hit_material)
+	_add_part(body_root, SharedGeometry.ball(0.36 * s), Vector3(0.0, 2.6, 0.05) * s, Vector3.ZERO, hit_material)
+	_add_part(body_root, SharedGeometry.ball(0.27 * s), Vector3(0.0, 2.55, -0.14) * s, Vector3.ZERO, hit_material)
 	var trim := _flat_material(ROBE_TRIM_COLOR)
-	var hem := CylinderMesh.new()
-	hem.top_radius = 0.86 * s
-	hem.bottom_radius = 0.88 * s
-	hem.height = 0.1 * s
-	_add_part(body_root, hem, Vector3(0.0, 0.06, 0.0) * s, Vector3.ZERO, trim)
-	_add_part(body_root, _box(Vector3(0.12, 1.5, 0.04) * s), Vector3(0.0, 1.2, -0.62) * s, Vector3(-0.22, 0.0, 0.0), trim)
+	_add_part(body_root, SharedGeometry.cylinder(0.86 * s, 0.88 * s, 0.1 * s), Vector3(0.0, 0.06, 0.0) * s,
+		Vector3.ZERO, trim)
+	_add_part(body_root, SharedGeometry.box(Vector3(0.12, 1.5, 0.04) * s), Vector3(0.0, 1.2, -0.62) * s, Vector3(-0.22, 0.0, 0.0), trim)
 	# Cracked halo (its colour also signals the tell stage, see visuals).
 	halo_material = _flat_material(HALO_COLOR)
-	var halo := TorusMesh.new()
-	halo.inner_radius = 0.34 * s
-	halo.outer_radius = 0.42 * s
-	_add_part(body_root, halo, Vector3(0.0, 2.95, 0.22) * s, Vector3(0.45, 0.0, 0.0), halo_material)
+	_add_part(body_root, SharedGeometry.torus(0.34 * s, 0.42 * s), Vector3(0.0, 2.95, 0.22) * s,
+		Vector3(0.45, 0.0, 0.0), halo_material)
 	# Thin arms on shoulder pivots, cupping a bowl of poisoned water.
 	var water := _flat_material(TEAR_COLOR)
 	for side in [-1.0, 1.0]:
@@ -405,12 +396,12 @@ func _build_body_visual(radius: float, height: float, _color: Color) -> void:
 		pivot.position = Vector3(0.5 * side, 2.3, -0.05) * s
 		body_root.add_child(pivot)
 		arm_pivots.append(pivot)
-		_add_part(pivot, _box(Vector3(0.2, 0.95, 0.2) * s), Vector3(0.05 * side, -0.45, -0.15) * s,
+		_add_part(pivot, SharedGeometry.box(Vector3(0.2, 0.95, 0.2) * s), Vector3(0.05 * side, -0.45, -0.15) * s,
 			Vector3(-0.35, 0.0, 0.12 * side), hit_material)
-		_add_part(pivot, _sphere(0.16 * s), Vector3(0.0, -0.95, -0.42) * s, Vector3.ZERO, water)
+		_add_part(pivot, SharedGeometry.ball(0.16 * s), Vector3(0.0, -0.95, -0.42) * s, Vector3.ZERO, water)
 	# Glowing eyes and two streaks of tears.
 	for side in [-1.0, 1.0]:
-		_add_part(body_root, _box(Vector3(0.09, 0.05, 0.04) * s), Vector3(0.1 * side, 2.58, -0.4) * s,
+		_add_part(body_root, SharedGeometry.box(Vector3(0.09, 0.05, 0.04) * s), Vector3(0.1 * side, 2.58, -0.4) * s,
 			Vector3.ZERO, water)
-		_add_part(body_root, _box(Vector3(0.035, 0.35, 0.03) * s), Vector3(0.1 * side, 2.38, -0.38) * s,
+		_add_part(body_root, SharedGeometry.box(Vector3(0.035, 0.35, 0.03) * s), Vector3(0.1 * side, 2.38, -0.38) * s,
 			Vector3.ZERO, water)

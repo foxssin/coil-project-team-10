@@ -28,6 +28,8 @@ extends Resource
 # - charge_attack (ChargeAttack), special_attack (SpecialistAttack) and
 #   death_hazard (HazardDefinition) are small data modules. An enemy without
 #   them simply has no such attack.
+# - body_shove_resistance / body_shove_max_speed / body_mass (group "Body")
+#   decide how solid the body is against walking pushes (see the group).
 # Like every definition this resource is shared and READ-ONLY: per-instance
 # difficulty (health multiplier, elite status, XP) is passed to the enemy
 # by the director (Enemy.configure_spawn) and never written back here.
@@ -110,6 +112,22 @@ extends Resource
 # when the sprint starts: one cue per event, never per frame.
 @export var telegraph_sound: StringName = &""
 @export var attack_sound: StringName = &""
+
+@export_group("Body")
+# BODY COLLISIONS (scripts/physics/body_contacts.gd). Living, grounded enemy
+# capsules are solid: they block the player and each other. Whether a WALKING
+# body (the player, or a weapon-knocked neighbour) can move this one is data,
+# never an id check in movement code. Deliberately separate from
+# knockback_resistance above, which only scales WEAPON knockback.
+# Fraction of a walking push this body ignores: 0 = moves with the pusher,
+# 1 = immovable by walking (Tank, Bloated, bosses stay obstacles). The
+# defaults are the Walker's.
+@export_range(0.0, 1.0) var body_shove_resistance: float = 0.5
+# Fastest any shove may move this body, in m/s (hard bounded in code too).
+@export_range(0.0, 6.0) var body_shove_max_speed: float = 3.5
+# Relative weight used when a weapon-knocked enemy bumps into this one:
+# heavier neighbours yield less (BodyContacts.mass_factor).
+@export_range(0.1, 50.0) var body_mass: float = 1.0
 
 
 func is_boss_definition(configured_boss: EnemyDefinition = null) -> bool:

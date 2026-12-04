@@ -158,14 +158,13 @@ func apply_knockback(direction: Vector3, strength: float) -> void:
 	super(direction, strength)
 
 
-func _update_player_collision() -> void:
-	# Only a harmful body bumps the player. Airborne, buried and harmless
-	# phases never push or block anyone.
-	if is_body_harmful():
-		super()
-		return
-	if get_collision_mask_value(2):
-		set_collision_mask_value(2, false)
+func accepts_body_shove() -> bool:
+	# BODY COLLISIONS (enemy.gd): the body is solid whenever the concrete
+	# state machine reports is_grounded() (a landed Vulture, a surfaced
+	# Scorpion); airborne and buried phases never block or push anyone. A
+	# walking push may move it only in the same phases that accept weapon
+	# knockback, so committed strikes keep their fixed aim.
+	return super() and accepts_knockback()
 
 
 func get_specialist_state_name() -> String:
@@ -258,8 +257,10 @@ func _on_death() -> void:
 
 
 func _exit_tree() -> void:
-	# Despawn, cap replacement, area clean-up and teardown never keep a slot.
+	# Despawn, cap replacement, area clean-up and teardown never keep a slot
+	# (nor a temporary body exception, released by enemy.gd).
 	release_attack_slot()
+	super()
 
 
 # ---------------------------------------------------------------- marker --
@@ -272,18 +273,13 @@ func _build_marker() -> void:
 	add_child(marker)
 	_marker_ring_material = make_material(Color(_marker_color.r, _marker_color.g, _marker_color.b, 0.8), true)
 	_marker_fill_material = make_material(Color(_marker_color.r, _marker_color.g, _marker_color.b, 0.25), true)
-	var ring := TorusMesh.new()
-	ring.inner_radius = maxf(0.1, strike_radius - 0.12)
-	ring.outer_radius = strike_radius
-	ring.rings = 48
-	ring.ring_segments = 6
-	_marker_ring = add_part(marker, ring, Vector3.ZERO, _marker_ring_material)
-	var fill := CylinderMesh.new()
-	fill.top_radius = strike_radius
-	fill.bottom_radius = strike_radius
-	fill.height = 0.02
-	fill.radial_segments = 40
-	_marker_fill = add_part(marker, fill, Vector3.ZERO, _marker_fill_material)
+	# Shared, immutable geometry sized once from strike_radius: the fill grows
+	# by NODE scale (update_marker) and the colours/alpha live in the private
+	# marker materials above, so neither mesh is ever written after this.
+	_marker_ring = add_part(marker, SharedGeometry.torus(maxf(0.1, strike_radius - 0.12), strike_radius, 48, 6),
+		Vector3.ZERO, _marker_ring_material)
+	_marker_fill = add_part(marker, SharedGeometry.cylinder(strike_radius, strike_radius, 0.02, 40),
+		Vector3.ZERO, _marker_fill_material)
 
 
 func show_marker(color: Color) -> void:
@@ -350,6 +346,8 @@ static func add_part(parent: Node3D, shape: Mesh, offset: Vector3, material: Mat
 
 
 static func box(size: Vector3) -> BoxMesh:
+	# A PRIVATE, resizable box (the Carrion Vulture's dive lane is resized at
+	# runtime). Immutable body parts use SharedGeometry.box() instead.
 	var shape := BoxMesh.new()
 	shape.size = size
 	return shape

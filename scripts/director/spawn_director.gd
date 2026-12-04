@@ -35,7 +35,7 @@ extends Node
 # completely: no income, no ticks, no arrivals.
 #
 # HARD CAPS
-# max_enemies (default from DirectorRules.max_live_enemies, 100) is never
+# max_enemies (default from DirectorRules.max_live_enemies, 240) is never
 # exceeded, not even by the rescue carrier: at the cap the farthest ordinary
 # enemy is removed with remove_child() + queue_free() and emits NOTHING (no
 # kill, no XP, no cure drop, no death puddle), exactly like distance cleanup.
@@ -109,9 +109,14 @@ const INTERIOR_RING_WIDTH := 16.0
 @export var rules: DirectorRules = preload("res://data/run/standard_director_rules.tres")
 
 var model: SpawnBudget
-# Live-enemy hard cap. Set from the rules in configure(); validation may
-# lower it directly (arena.director.max_enemies). Always clamped to 1..1000.
-var max_enemies: int = 500:
+# Live-enemy cap. Defaults to the SHIPPED cap and is set from the sanitized
+# rules (<= DirectorRules.SHIPPED_MAX_LIVE_ENEMIES, 240) in configure(); the
+# Cistern pressure lowers it to its tier and restores the shipped surface cap
+# on leaving. The setter only enforces the TECHNICAL guard
+# (DirectorRules.HARD_MAX_LIVE_ENEMIES, 500) so an isolated research harness
+# may raise it explicitly (e.g. to the rejected 300 candidate); no gameplay
+# path assigns more than the shipped cap (see DirectorRules LIVE CAPS).
+var max_enemies: int = DirectorRules.SHIPPED_MAX_LIVE_ENEMIES:
 	set(value):
 		max_enemies = clampi(value, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
 var spawning_enabled := true
@@ -120,7 +125,7 @@ var spawning_enabled := true
 # by the BossDirector; the defaults mean "no event".
 var event_pressure_active := false
 var event_income_scale: float = 1.0
-var event_live_cap: int = DirectorRules.HARD_MAX_LIVE_ENEMIES
+var event_live_cap: int = DirectorRules.SHIPPED_MAX_LIVE_ENEMIES
 var event_reserved_slots: int = 0
 # Ordinary arrivals while an event was active (diagnostics for validation).
 var event_arrivals: int = 0
@@ -188,6 +193,18 @@ func configure(player: Node3D, camera: Camera3D, spawn_points: Node3D, enemies: 
 		marker_rng.seed = seed_value * 7919 + 17
 	else:
 		marker_rng.randomize()
+
+
+func set_pacing_scale(scale: float) -> void:
+	# RunModePolicy.director_pacing_scale, once after configure() (see
+	# SpawnBudget PACING CLOCK). advance() keeps receiving the REAL run time.
+	if model != null:
+		model.pacing_scale = scale
+
+
+func get_pacing_time() -> float:
+	# The pacing-clock position of the last advance() (diagnostics/tests).
+	return model.pacing_time(_elapsed) if model != null else _elapsed
 
 
 func advance(delta: float, elapsed: float) -> int:
@@ -495,8 +512,11 @@ func _add_enemy(enemy: Node3D, spawn_position: Vector3) -> void:
 	# tree_exiting fires once when the enemy leaves (death, cleanup,
 	# replacement or scene change), keeping the per-type count exact.
 	enemy.tree_exiting.connect(_on_enemy_left.bind(id), CONNECT_ONE_SHOT)
+	# Register the body at its actual spawn transform. Adding it at the
+	# origin and teleporting afterwards lets early physics recovery/contact
+	# callbacks see a body inside the player for one synchronization step.
+	enemy.position = _enemies.to_local(spawn_position)
 	_enemies.add_child(enemy)
-	enemy.global_position = spawn_position
 	spawned_count += 1
 
 

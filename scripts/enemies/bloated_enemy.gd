@@ -33,12 +33,11 @@ var _breath_phase: float = 0.0
 
 func _build_body_visual(radius: float, height: float, _color: Color) -> void:
 	# The capsule mesh is centred at height / 2; children use its local space.
+	# Geometry is SHARED (SharedGeometry, immutable): breathing scales the
+	# belly NODE, never its mesh. Materials below stay private per enemy.
 	belly = MeshInstance3D.new()
 	belly.name = "Belly"
-	var sphere := SphereMesh.new()
-	sphere.radius = radius * 1.12
-	sphere.height = radius * 1.9
-	belly.mesh = sphere
+	belly.mesh = SharedGeometry.sphere(radius * 1.12, radius * 1.9)
 	belly.material_override = hit_material
 	# Slightly below the capsule centre and pushed forward a little: a sagging
 	# gut is readable from the tilted top-down camera.
@@ -56,11 +55,8 @@ func _build_body_visual(radius: float, height: float, _color: Color) -> void:
 	for index in range(spots.size()):
 		var spot: Vector3 = spots[index]
 		var pustule := MeshInstance3D.new()
-		var ball := SphereMesh.new()
 		var size := 0.11 + 0.03 * float(index % 3)
-		ball.radius = size
-		ball.height = size * 2.0
-		pustule.mesh = ball
+		pustule.mesh = SharedGeometry.sphere(size, size * 2.0)
 		pustule.material_override = pustule_material
 		pustule.position = spot.normalized() * radius * 1.05
 		belly.add_child(pustule)

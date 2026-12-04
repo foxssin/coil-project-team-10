@@ -23,3 +23,6 @@ spawn_sound = &""
 spawn_sound_chance = 0.0
 hit_sound = &"boss_hit"
 death_sound = &"boss_death"
+body_shove_resistance = 1.0
+body_shove_max_speed = 0.0
+body_mass = 20.0

@@ -38,3 +38,6 @@ hit_sound = &"scorpion_hit"
 death_sound = &"scorpion_death"
 telegraph_sound = &"scorpion_warning"
 attack_sound = &"scorpion_rattle"
+body_shove_resistance = 0.88
+body_shove_max_speed = 0.9
+body_mass = 2.0

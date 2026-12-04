@@ -18,3 +18,6 @@ spawn_sound = &"walker_groan"
 spawn_sound_chance = 0.45
 hit_sound = &"enemy_hit"
 death_sound = &"walker_death"
+body_shove_resistance = 0.5
+body_shove_max_speed = 3.5
+body_mass = 1.0

@@ -40,7 +40,9 @@ extends "res://scripts/enemies/specialist_enemy.gd"
 # spending pierce, ricochets ignore it, the Scythe skips it, bleed ticks
 # PAUSE with their remaining ticks intact, knockback is ignored. The bird is
 # visibly high above its ground shadow, so "it cannot be hit up there" reads
-# at a glance. It never pushes or infects on incidental contact.
+# at a glance. It never pushes or infects on incidental contact. Once landed
+# (STRIKE, RECOVER) it is a light solid body (is_grounded(); data: Body group
+# of carrion_vulture.tres) that a recovering bird lets the player shove a little.
 #
 # Despawn, travel clean-up and cap replacement free it silently (no kill, no
 # XP, no drop) and release its budget slot in _exit_tree.
@@ -115,6 +117,13 @@ func accepts_knockback() -> bool:
 
 func is_airborne() -> bool:
 	return not is_targetable() and state != VultureState.DEATH
+
+
+func is_grounded() -> bool:
+	# BODY COLLISIONS (enemy.gd): only the landed bird is a solid body
+	# (STRIKE, RECOVER). Airborne it never blocks the player or other bodies,
+	# and the dive follows its committed lane untouched.
+	return state == VultureState.STRIKE or state == VultureState.RECOVER
 
 
 func get_specialist_state_name() -> String:
@@ -332,34 +341,33 @@ func _build_body_visual(_radius: float, _height: float, _color: Color) -> void:
 	var beak_material := make_material(BEAK_COLOR)
 	var ruff_material := make_material(RUFF_COLOR)
 	var eye_material := make_material(EYE_COLOR, true)
-	add_part(bird_root, box(Vector3(0.52, 0.4, 0.95)), Vector3(0.0, 0.72, 0.05), hit_material)
-	add_part(bird_root, box(Vector3(0.44, 0.36, 0.38)), Vector3(0.0, 0.78, -0.44), hit_material)
-	add_part(bird_root, box(Vector3(0.5, 0.16, 0.24)), Vector3(0.0, 0.96, -0.6), ruff_material)
+	# Body GEOMETRY is shared (SharedGeometry, immutable): flapping, the head
+	# bob, lifting and the death squash are NODE transforms. Every material
+	# here stays private. The dive lane (_build_lane) stays a PRIVATE box,
+	# because _show_lane() resizes it.
+	add_part(bird_root, SharedGeometry.box(Vector3(0.52, 0.4, 0.95)), Vector3(0.0, 0.72, 0.05), hit_material)
+	add_part(bird_root, SharedGeometry.box(Vector3(0.44, 0.36, 0.38)), Vector3(0.0, 0.78, -0.44), hit_material)
+	add_part(bird_root, SharedGeometry.box(Vector3(0.5, 0.16, 0.24)), Vector3(0.0, 0.96, -0.6), ruff_material)
 	_head = Node3D.new()
 	_head.name = "Head"
 	_head.position = Vector3(0.0, 1.0, -0.66)
 	bird_root.add_child(_head)
-	add_part(_head, box(Vector3(0.13, 0.13, 0.34)), Vector3(0.0, 0.06, -0.14), head_material)
-	var skull := SphereMesh.new()
-	skull.radius = 0.15
-	skull.height = 0.28
-	add_part(_head, skull, Vector3(0.0, 0.12, -0.34), head_material)
-	var beak := PrismMesh.new()
-	beak.size = Vector3(0.1, 0.22, 0.12)
-	var beak_part := add_part(_head, beak, Vector3(0.0, 0.07, -0.53), beak_material)
+	add_part(_head, SharedGeometry.box(Vector3(0.13, 0.13, 0.34)), Vector3(0.0, 0.06, -0.14), head_material)
+	add_part(_head, SharedGeometry.sphere(0.15, 0.28), Vector3(0.0, 0.12, -0.34), head_material)
+	var beak_part := add_part(_head, SharedGeometry.prism(Vector3(0.1, 0.22, 0.12)), Vector3(0.0, 0.07, -0.53), beak_material)
 	beak_part.rotation.x = -PI * 0.62
 	for side in [-1.0, 1.0]:
-		add_part(_head, box(Vector3(0.04, 0.04, 0.03)), Vector3(0.08 * side, 0.17, -0.42), eye_material)
-	var tail := PrismMesh.new()
-	tail.size = Vector3(0.62, 0.5, 0.07)
-	var tail_part := add_part(bird_root, tail, Vector3(0.0, 0.7, 0.72), hit_material)
+		add_part(_head, SharedGeometry.box(Vector3(0.04, 0.04, 0.03)), Vector3(0.08 * side, 0.17, -0.42), eye_material)
+	var tail_part := add_part(bird_root, SharedGeometry.prism(Vector3(0.62, 0.5, 0.07)), Vector3(0.0, 0.7, 0.72), hit_material)
 	tail_part.rotation.x = PI * 0.5
 	for side in [-1.0, 1.0]:
-		add_part(bird_root, box(Vector3(0.07, 0.44, 0.07)), Vector3(0.14 * side, 0.3, 0.12), beak_material)
-		add_part(bird_root, box(Vector3(0.16, 0.04, 0.2)), Vector3(0.14 * side, 0.06, 0.06), beak_material)
+		add_part(bird_root, SharedGeometry.box(Vector3(0.07, 0.44, 0.07)), Vector3(0.14 * side, 0.3, 0.12), beak_material)
+		add_part(bird_root, SharedGeometry.box(Vector3(0.16, 0.04, 0.2)), Vector3(0.14 * side, 0.06, 0.06), beak_material)
 	_wing_left = _build_wing(-1.0)
 	_wing_right = _build_wing(1.0)
-	# The ground shadow lives on the root (never lifted with the body).
+	# The ground shadow lives on the root (never lifted with the body). Its
+	# plane is shared geometry, but its MATERIAL is private: the height fade
+	# below writes this one bird's shadow alpha only.
 	_shadow = PixelShadows.add_to(self, Vector2(1.4, 1.0))
 	_shadow_material = _shadow.material_override as StandardMaterial3D
 
@@ -371,9 +379,9 @@ func _build_wing(side: float) -> Node3D:
 	pivot.name = "WingLeft" if side < 0.0 else "WingRight"
 	pivot.position = Vector3(0.26 * side, 0.86, -0.02)
 	bird_root.add_child(pivot)
-	add_part(pivot, box(Vector3(1.2, 0.06, 0.6)), Vector3(0.62 * side, 0.0, 0.04), hit_material)
+	add_part(pivot, SharedGeometry.box(Vector3(1.2, 0.06, 0.6)), Vector3(0.62 * side, 0.0, 0.04), hit_material)
 	for index in range(3):
-		var feather := box(Vector3(0.34, 0.04, 0.11))
+		var feather := SharedGeometry.box(Vector3(0.34, 0.04, 0.11))
 		add_part(pivot, feather, Vector3((1.32 + 0.06 * float(index)) * side, -0.01, -0.18 + 0.16 * float(index)), hit_material)
 	return pivot
 
@@ -384,6 +392,7 @@ func _build_lane() -> void:
 	_lane = MeshInstance3D.new()
 	_lane.name = "DiveLane"
 	_lane.top_level = true
+	# PRIVATE geometry on purpose: _show_lane() resizes this box per dive.
 	_lane.mesh = box(Vector3(LANE_WIDTH, 0.02, 1.0))
 	_lane.material_override = _lane_material
 	_lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -416,3 +425,8 @@ func _hide_lane() -> void:
 
 func is_lane_visible() -> bool:
 	return _lane != null and _lane.visible
+
+
+func _allows_crowd_rest() -> bool:
+	# Phase/charge motion and attack bookkeeping always resolve at full rate.
+	return false

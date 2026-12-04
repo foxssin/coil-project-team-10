@@ -57,20 +57,40 @@ const WAVES := [
 	[{"id": "scarab", "count": 22}, {"id": "runner", "count": 2}, {"id": "runner", "count": 1, "elite": true}],
 ]
 
-# Post-clear pressure belongs to this run encounter, not to the area visual.
-# Only active PLAYING time in the bound area advances it. Travel preserves
-# the reached tier; leaving restores the normal director cap/schedule.
+# POST-CLEAR PRESSURE (only after the VERIFIED clear, phase COMPLETE)
+# Belongs to this run encounter, not to the area visual. Only active PLAYING
+# time in the bound area advances it; pause, modals, results, travel and the
+# surface freeze it, and an active boss event suspends it (boss priority).
+# Exactly FOUR refill tiers, one per PRESSURE_INTERVAL active seconds:
+#   tick 1 -> 30, tick 2 -> 60, tick 3 -> 120, tick 4 -> 240,
+# then every later tick refills to 240 again. A tick REFILLS TO the tier: it
+# queues only the gap (tier - live), replacing any stale pending work, so
+# killed or removed actors are replaced and a full room queues nothing. There
+# is no additive bank: every frame clamps pending to tier - live, so live +
+# pending never exceeds the reached tier. At most PRESSURE_BATCH actors are
+# created per frame. Runner/Scarab share the cap and alternate; no other
+# ordinary type arrives (the map's rescue carrier is a Runner too). No
+# countdown or cap appears in the HUD. Leaving restores the saved surface cap.
 const PRESSURE_INTERVAL := 7.0
-const PRESSURE_CAP := 1000
+const PRESSURE_TIERS := [30, 60, 120, 240]
+# The top tier (== DirectorRules.SHIPPED_MAX_LIVE_ENEMIES, the same cap as the
+# Overworld): never the research 300 candidate or the technical 500 guard.
+const PRESSURE_CAP := 240
 const PRESSURE_BATCH := 8
 var pressure_remaining := PRESSURE_INTERVAL
-var pressure_next_group := 10
+# Tiers reached so far (0 before the first tick, at most PRESSURE_TIERS.size()).
+var pressure_stage := 0
+# The tier the NEXT tick refills to.
+var pressure_next_group: int = int(PRESSURE_TIERS[0])
+# The director cap in effect: the reached tier (the first tier before the
+# first tick, when nothing is pending yet).
+var pressure_current_limit: int = int(PRESSURE_TIERS[0])
 var pressure_pending := 0
 var pressure_spawned := 0
 var pressure_rounds := 0
 var _pressure_alternate := false
 var _pressure_active := false
-var _pressure_saved_cap := 500
+var _pressure_saved_cap := DirectorRules.SHIPPED_MAX_LIVE_ENEMIES
 
 var phase: Phase = Phase.IDLE
 var wave := 0
@@ -340,6 +360,7 @@ func snapshot() -> Dictionary:
 		"replacements": replacements, "reward_claims": reward_claims, "reward_xp": reward_xp,
 		"configuration_error": configuration_error, "area_id": area_id,
 		"pressure_remaining": pressure_remaining, "pressure_next_group": pressure_next_group,
+		"pressure_current_limit": pressure_current_limit, "pressure_stage": pressure_stage,
 		"pressure_pending": pressure_pending, "pressure_rounds": pressure_rounds,
 		"pressure_spawned": pressure_spawned}
 
@@ -451,24 +472,33 @@ func _release_pressure() -> void:
 func _advance_pressure(delta: float) -> void:
 	var director := context.director
 	if not _pressure_active:
-		_pressure_saved_cap = director.max_enemies
+		# Leaving restores the surface cap, but a gameplay path never restores
+		# more than the shipped cap (an earlier research assignment included).
+		_pressure_saved_cap = clampi(director.max_enemies, 1, DirectorRules.SHIPPED_MAX_LIVE_ENEMIES)
 		_pressure_active = true
-	director.max_enemies = PRESSURE_CAP
+	director.max_enemies = pressure_current_limit
 	director.spawning_enabled = false
 	# Existing boss warnings/fights retain priority. No pressure timer or
 	# spawns compete with a reserved boss event.
 	if context.bosses.is_event_active():
 		return
 	pressure_remaining -= delta
-	# At most one group is queued per advance; a long/debug frame never
-	# allocates an unbounded catch-up burst. Queue and live population are capped.
+	# At most one tick per advance; a long/debug frame never allocates a
+	# catch-up burst.
 	if pressure_remaining <= 0.0:
 		pressure_remaining = PRESSURE_INTERVAL
-		pressure_pending = mini(PRESSURE_CAP, pressure_pending + pressure_next_group)
-		pressure_next_group = mini(PRESSURE_CAP, pressure_next_group * 2)
+		pressure_current_limit = pressure_next_group
+		pressure_stage = mini(pressure_stage + 1, PRESSURE_TIERS.size())
+		pressure_next_group = int(PRESSURE_TIERS[mini(pressure_stage, PRESSURE_TIERS.size() - 1)])
+		director.max_enemies = pressure_current_limit
+		# Refill TO the reached tier: only the gap, replacing stale pending work.
+		pressure_pending = maxi(0, pressure_current_limit - director.live_enemy_count())
 		pressure_rounds += 1
+	# No bank, ever: live + pending stays within the reached tier even if
+	# something else (a rescue carrier, a boss) took a slot meanwhile.
+	pressure_pending = mini(pressure_pending, maxi(0, pressure_current_limit - director.live_enemy_count()))
 	for attempt in range(PRESSURE_BATCH):
-		if pressure_pending <= 0 or director.live_enemy_count() >= PRESSURE_CAP:
+		if pressure_pending <= 0 or director.live_enemy_count() >= pressure_current_limit:
 			break
 		var id := "scarab" if _pressure_alternate else "runner"
 		var definition: EnemyDefinition = load(ENEMY_PATH % id)

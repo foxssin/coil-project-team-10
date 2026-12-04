@@ -359,6 +359,21 @@ msgstr "Oczekujące awanse: {count}"
 msgid "Upgrades left to offer: {count}"
 msgstr "Pozostałe ulepszenia do wyboru: {count}"
 
+msgid "Skills: {count} / {max}"
+msgstr "Umiejętności: {count} / {max}"
+
+msgid "Your skills: {skills}"
+msgstr "Twoje umiejętności: {skills}"
+
+msgid "Build full: only ranks of your {max} skills can appear."
+msgstr "Zestaw pełny: pojawiają się tylko rangi Twoich {max} umiejętności."
+
+msgid "MAX LEVEL"
+msgstr "MAX LEVEL"
+
+msgid "[MAX]"
+msgstr "[MAX]"
+
 msgid "{name}  {rank}"
 msgstr "{name}  {rank}"
 
@@ -494,8 +509,8 @@ msgstr "Szansa na dodatkową, słabszą salwę."
 msgid "DUNE MASTERY"
 msgstr "MISTRZOSTWO WYDM"
 
-msgid "Every other upgrade is maxed. Modest extra damage."
-msgstr "Wszystkie pozostałe ulepszenia osiągnęły limit. Niewielka premia do obrażeń."
+msgid "Your skill build is maxed. Modest extra damage."
+msgstr "Twój zestaw umiejętności osiągnął limit. Niewielka premia do obrażeń."
 
 msgid "DUNE SIGHT"
 msgstr "WZROK WYDM"
@@ -1039,6 +1054,12 @@ msgstr "PRÓBA CYSTERNY NIEDOSTĘPNA — Powrót odblokowany"
 
 msgid "SURVIVE 5 MIN + SLAY THE BOSS"
 msgstr "PRZETRWAJ 5 MINUT + POKONAJ BOSSA"
+
+msgid "SURVIVE 5 MIN"
+msgstr "PRZETRWAJ 5 MINUT"
+
+msgid "Not available in this mode."
+msgstr "Niedostępne w tym trybie."
 
 msgid "ENDLESS"
 msgstr "BEZ KOŃCA"

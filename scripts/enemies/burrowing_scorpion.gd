@@ -103,6 +103,12 @@ func is_targetable() -> bool:
 	return not is_buried() and state != ScorpionState.DEATH
 
 
+func is_grounded() -> bool:
+	# BODY COLLISIONS (enemy.gd): solid whenever it is above the sand; while
+	# buried (BURROW, TUNNEL, WARNING) it never blocks the player or others.
+	return not is_buried()
+
+
 func is_striking() -> bool:
 	return state == ScorpionState.STRIKE
 
@@ -357,11 +363,14 @@ func _build_body_visual(_radius: float, _height: float, _color: Color) -> void:
 	visual_root = body_root
 	var dark := make_material(DARK_CHITIN)
 	var eye_material := make_material(EYE_COLOR, true)
-	add_part(body_root, box(Vector3(0.66, 0.26, 0.62)), Vector3(0.0, 0.36, -0.28), hit_material)
+	# Body GEOMETRY is shared (SharedGeometry, immutable): sinking, the tail
+	# curl, the pinching claws and the death squash are NODE transforms.
+	# Every material here stays private.
+	add_part(body_root, SharedGeometry.box(Vector3(0.66, 0.26, 0.62)), Vector3(0.0, 0.36, -0.28), hit_material)
 	for index in range(3):
 		var width := 0.62 - 0.08 * float(index)
-		add_part(body_root, box(Vector3(width, 0.22, 0.3)), Vector3(0.0, 0.34, 0.12 + 0.3 * float(index)), hit_material)
-		add_part(body_root, box(Vector3(width + 0.02, 0.04, 0.05)), Vector3(0.0, 0.46, 0.25 + 0.3 * float(index)), dark)
+		add_part(body_root, SharedGeometry.box(Vector3(width, 0.22, 0.3)), Vector3(0.0, 0.34, 0.12 + 0.3 * float(index)), hit_material)
+		add_part(body_root, SharedGeometry.box(Vector3(width + 0.02, 0.04, 0.05)), Vector3(0.0, 0.46, 0.25 + 0.3 * float(index)), dark)
 	_tail_pivot = Node3D.new()
 	_tail_pivot.name = "Tail"
 	_tail_pivot.position = Vector3(0.0, 0.4, 0.8)
@@ -370,45 +379,38 @@ func _build_body_visual(_radius: float, _height: float, _color: Color) -> void:
 		Vector3(0.0, 0.7, 0.1), Vector3(0.0, 0.8, -0.1)]
 	for index in range(segments.size()):
 		var size := 0.2 - 0.02 * float(index)
-		add_part(_tail_pivot, box(Vector3(size, size, size + 0.06)), segments[index], hit_material)
-	var sting := PrismMesh.new()
-	sting.size = Vector3(0.12, 0.26, 0.12)
-	var sting_part := add_part(_tail_pivot, sting, Vector3(0.0, 0.72, -0.3), dark)
+		add_part(_tail_pivot, SharedGeometry.box(Vector3(size, size, size + 0.06)), segments[index], hit_material)
+	var sting_part := add_part(_tail_pivot, SharedGeometry.prism(Vector3(0.12, 0.26, 0.12)), Vector3(0.0, 0.72, -0.3), dark)
 	sting_part.rotation.x = -PI * 0.75
 	for side in [-1.0, 1.0]:
 		var arm := Node3D.new()
 		arm.name = "Claw"
 		arm.position = Vector3(0.26 * side, 0.36, -0.56)
 		body_root.add_child(arm)
-		add_part(arm, box(Vector3(0.12, 0.1, 0.36)), Vector3(0.06 * side, 0.0, -0.18), hit_material)
-		add_part(arm, box(Vector3(0.2, 0.12, 0.2)), Vector3(0.1 * side, 0.0, -0.42), hit_material)
-		add_part(arm, box(Vector3(0.06, 0.08, 0.26)), Vector3(0.16 * side, 0.0, -0.62), dark)
-		add_part(arm, box(Vector3(0.06, 0.08, 0.22)), Vector3(0.04 * side, 0.0, -0.6), dark)
+		add_part(arm, SharedGeometry.box(Vector3(0.12, 0.1, 0.36)), Vector3(0.06 * side, 0.0, -0.18), hit_material)
+		add_part(arm, SharedGeometry.box(Vector3(0.2, 0.12, 0.2)), Vector3(0.1 * side, 0.0, -0.42), hit_material)
+		add_part(arm, SharedGeometry.box(Vector3(0.06, 0.08, 0.26)), Vector3(0.16 * side, 0.0, -0.62), dark)
+		add_part(arm, SharedGeometry.box(Vector3(0.06, 0.08, 0.22)), Vector3(0.04 * side, 0.0, -0.6), dark)
 		_claws.append(arm)
 		for leg in range(4):
-			var part := add_part(body_root, box(Vector3(0.42, 0.05, 0.06)),
+			var part := add_part(body_root, SharedGeometry.box(Vector3(0.42, 0.05, 0.06)),
 				Vector3(0.42 * side, 0.2, -0.36 + 0.2 * float(leg)), dark)
 			part.rotation.z = -0.55 * side
-		add_part(body_root, box(Vector3(0.05, 0.05, 0.04)), Vector3(0.09 * side, 0.5, -0.56), eye_material)
+		add_part(body_root, SharedGeometry.box(Vector3(0.05, 0.05, 0.04)), Vector3(0.09 * side, 0.5, -0.56), eye_material)
 
 
 func _build_trace() -> void:
 	# The sand mound (on the root, so it travels with the hidden body) and a
 	# pooled dust trail (top_level, world anchored, freed with the enemy).
+	# Mound and dust GEOMETRY is shared (immutable): the shake, the puff
+	# shrink and visibility are NODE changes; the materials stay private.
 	var sand := make_material(SAND_COLOR)
-	var mound := SphereMesh.new()
-	mound.radius = 0.62
-	mound.height = 0.34
-	_mound = add_part(self, mound, Vector3(0.0, 0.06, 0.0), sand)
+	_mound = add_part(self, SharedGeometry.sphere(0.62, 0.34), Vector3(0.0, 0.06, 0.0), sand)
 	_mound.name = "SandMound"
 	_mound.visible = false
 	_dust_material = make_material(Color(SAND_COLOR.r, SAND_COLOR.g, SAND_COLOR.b, 0.55), true)
+	var disc := SharedGeometry.cylinder(0.32, 0.38, 0.05, 10)
 	for index in range(DUST_COUNT):
-		var disc := CylinderMesh.new()
-		disc.top_radius = 0.32
-		disc.bottom_radius = 0.38
-		disc.height = 0.05
-		disc.radial_segments = 10
 		var puff := MeshInstance3D.new()
 		puff.name = "Dust%d" % index
 		puff.mesh = disc
@@ -427,3 +429,8 @@ func is_trace_visible() -> bool:
 
 func _ground_shadow_visible() -> bool:
 	return not is_buried()
+
+
+func _allows_crowd_rest() -> bool:
+	# Phase/charge motion and attack bookkeeping always resolve at full rate.
+	return false

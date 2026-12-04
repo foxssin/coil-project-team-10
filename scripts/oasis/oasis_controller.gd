@@ -45,6 +45,8 @@ var cures_stored: int = 0
 var supplies: int = 0
 var blessings_claimed: int = 0
 var rejections: int = 0
+# See set_events_enabled().
+var events_enabled := true
 
 
 func setup(run_flow: RunFlow, state: RunState, actor: Node3D, oasis_field: Node3D, reward_menu: Control,
@@ -106,7 +108,19 @@ func interrupt_channel() -> void:
 
 
 func set_area_presence(allowed: bool) -> void:
-	field.set_area_presence(allowed)
+	field.set_area_presence(allowed and events_enabled)
+
+
+func set_events_enabled(enabled: bool) -> void:
+	# RunModePolicy.optional_events, once by Arena._ready(). Disabled (Timed
+	# Survival): the field is never present (no opportunity rolls, no site,
+	# no debug spawn: OasisField.debug_spawn_now needs presence) and it stops
+	# accepting (no channel can complete), so the OASIS modal can never open.
+	# The blessing owner stays (no producer can grant one in that mode).
+	events_enabled = enabled
+	if not enabled:
+		field.set_area_presence(false)
+		field.shutdown()
 
 
 # ----------------------------------------------------------------- modal --

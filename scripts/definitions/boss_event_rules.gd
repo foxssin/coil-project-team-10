@@ -12,7 +12,11 @@ extends Resource
 #             the arrival warning followed by the boss fight.
 #   Survival  ONE event only, at max(1, survival_duration - survival_lead_seconds)
 #             = 240 s with the shipped 300 s survival. Victory needs BOTH the
-#             full survival time AND that boss defeated (see Arena).
+#             full survival time AND that boss defeated (see Arena). The
+#             shipped Timed Survival mode schedules NO event at all
+#             (RunModePolicy.scheduled_boss_events = false, BossSchedule
+#             NO SCHEDULED EVENTS): its victory is the full time alone. These
+#             rules apply again if that policy flag is switched back on.
 #   Overlap   never: at most one event (warning or live boss) at a time, and
 #             at most HARD_MAX_BOSSES boss alive.
 #   No catch-up: when an Endless boss is finished at time t, the next event
@@ -60,7 +64,10 @@ func sanitized() -> BossEventRules:
 	copy.survival_lead_seconds = _finite_clamp(survival_lead_seconds, 0.0, 3600.0, 60.0)
 	copy.survival_retry_seconds = _finite_clamp(survival_retry_seconds, 1.0, 120.0, 5.0)
 	copy.boss_income_scale = _finite_clamp(boss_income_scale, 0.0, 1.0, 0.45)
-	copy.boss_live_cap = clampi(boss_live_cap, 1, DirectorRules.HARD_MAX_LIVE_ENEMIES)
+	# The event cap only ever LOWERS the ordinary cap (SpawnDirector
+	# get_ordinary_cap uses min(max_enemies - reserved, cap)); bound it by the
+	# shipped cap so no data file names a value above it.
+	copy.boss_live_cap = clampi(boss_live_cap, 1, DirectorRules.SHIPPED_MAX_LIVE_ENEMIES)
 	copy.rescue_reserved_slots = clampi(rescue_reserved_slots, 0, 4)
 	return copy
 

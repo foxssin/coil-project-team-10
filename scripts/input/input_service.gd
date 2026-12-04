@@ -484,11 +484,8 @@ func _event_prompt(event: InputEvent, family: StringName) -> Dictionary:
 		var key := event as InputEventKey
 		if key.physical_keycode != KEY_NONE:
 			return PromptCatalog.key_prompt(int(key.physical_keycode))
-		var logical := PromptCatalog.key_prompt(int(key.keycode))
 		# Logical keycodes (built-in ui_* actions) are not layout-remapped.
-		logical["label"] = OS.get_keycode_string(key.keycode)
-		logical["name"] = logical["label"]
-		return logical
+		return PromptCatalog.logical_key_prompt(int(key.keycode))
 	if event is InputEventMouseButton:
 		return PromptCatalog.mouse_prompt(int((event as InputEventMouseButton).button_index))
 	if event is InputEventJoypadButton:

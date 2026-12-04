@@ -1115,17 +1115,19 @@ func _update_event_hud() -> void:
 
 
 func _update_ability_hud() -> void:
-	# Ability lines come from stats, not character IDs. {input:dash} shows the
-	# LIVE dash binding instead of a fixed key.
+	# Ability lines come from stats, not character IDs. The Sand Step line is
+	# handed over as a descriptor: the HUD draws {input:dash} as the LIVE dash
+	# glyph (RunHUD DASH LINE) instead of a fixed or bracketed key.
 	var lines := PackedStringArray()
 	var dash_ratio := -1.0
+	var dash_message := {}
 	if player.has_dash():
 		var total: float = maxf(player.get_dash_cooldown_total(), 0.001)
 		var remaining: float = player.dash_cooldown_remaining
 		if remaining <= 0.0:
-			lines.append(LocText.tr_format("Sand Step {input:dash}: READY"))
+			dash_message = LocText.msg("Sand Step {input:dash}: READY")
 		else:
-			lines.append(LocText.tr_format("Sand Step: {seconds}s", {"seconds": "%.1f" % remaining}))
+			dash_message = LocText.msg("Sand Step: {seconds}s", {"seconds": "%.1f" % remaining})
 		dash_ratio = clampf(1.0 - remaining / total, 0.0, 1.0)
 	var swings: int = player.get_whirlwind_swings_left()
 	if swings == 0:
@@ -1147,7 +1149,7 @@ func _update_ability_hud() -> void:
 		else:
 			lines.append(LocText.tr_format("Soul Harvest: {count} / {max}",
 				{"count": player.soul_kill_counter, "max": stats.soul_harvest_every}))
-	hud.update_abilities("\n".join(lines), dash_ratio)
+	hud.update_abilities("\n".join(lines), dash_ratio, dash_message)
 	hud.set_dash_prompt(player.has_dash())
 
 

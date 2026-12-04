@@ -863,9 +863,6 @@ msgstr "Zostaw w spokoju"
 msgid "No reward. You may examine it again later."
 msgstr "Bez nagrody. Możesz zbadać to ponownie później."
 
-msgid "{input:interact} Examine"
-msgstr "{input:interact} Zbadaj"
-
 msgid "Dune Sight reveals a {site}. Approach and press {input:interact}."
 msgstr "Wzrok wydm ujawnia: {site}. Podejdź i naciśnij {input:interact}."
 

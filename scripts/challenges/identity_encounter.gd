@@ -56,6 +56,16 @@ const PLACEMENT_SAMPLES := 16
 const PLACEMENT_WALL_MARGIN := 2.0
 const HUMAN_COLOR := Color(1.0, 0.78, 0.35)
 const MUTATED_COLOR := Color(0.55, 0.9, 0.3)
+# WORLD PROMPT: the actionable "Examine" hint is a WorldPrompt (the live,
+# localized PromptBar glyph of `interact`: Cross symbol, Xbox A, the real key,
+# any remapping), shown only in reach and unblocked. The Label3D above it
+# carries the place name and, when blocked, the reason instead of the glyph;
+# it never prints a textual button. Both share one anchor PROMPT_HEIGHT above
+# the site; the label is bottom-aligned and lifted by a pixel offset so its
+# lowest line starts LABEL_GAP above the prompt (same layout as reward chests).
+const PROMPT_HEIGHT := 2.3
+const LABEL_PIXEL_SIZE := 0.008
+const LABEL_GAP := 0.08
 
 @export var definition: IdentityEncounterDefinition
 
@@ -82,6 +92,7 @@ var reward_result: StringName = &""
 var milestones_sent: int = 0
 var debug_forced := false
 var _hint_label: Label3D
+var _prompt: WorldPrompt
 var _details: Node3D
 var _noticed := false
 
@@ -141,6 +152,8 @@ func on_run_result() -> void:
 	model.cancel()
 	if is_instance_valid(_hint_label):
 		_hint_label.visible = false
+	if is_instance_valid(_prompt):
+		_prompt.visible = false
 
 
 func _try_reveal() -> bool:
@@ -396,14 +409,18 @@ func _update_site() -> void:
 		var offset := context.player.global_position - site_point
 		distance = Vector2(offset.x, offset.z).length()
 	_hint_label.visible = distance <= HINT_RANGE and context.flow.is_playing()
+	# See WORLD PROMPT: glyph when actionable, the reason as text when blocked.
 	var text := LocText.translate(rules.display_name)
+	var actionable := false
 	if phase == Phase.REVEALED and distance <= rules.interact_radius:
 		var reason := block_reason()
 		if reason.is_empty():
-			text += "\n" + LocText.tr_format("{input:interact} Examine")
+			actionable = true
 		else:
 			text += "\n" + LocText.translate(reason)
 	_hint_label.text = text
+	if _prompt != null:
+		_prompt.visible = actionable and _hint_label.visible
 	if phase == Phase.REVEALED and not _noticed and distance <= NOTICE_RANGE and context.flow.is_playing():
 		_noticed = true
 		if not rules.reveal_notice.is_empty():
@@ -474,13 +491,21 @@ func _build_site() -> void:
 	_hint_label = Label3D.new()
 	_hint_label.name = "Hint"
 	_hint_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_hint_label.position.y = 2.3
-	_hint_label.pixel_size = 0.008
+	_hint_label.position.y = PROMPT_HEIGHT
+	_hint_label.pixel_size = LABEL_PIXEL_SIZE
+	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hint_label.offset = Vector2(0.0, (WorldPrompt.half_height() + LABEL_GAP) / LABEL_PIXEL_SIZE)
 	_hint_label.font_size = 28
 	_hint_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hint_label.modulate = Color(1.0, 0.9, 0.7)
 	_hint_label.visible = false
 	site.add_child(_hint_label)
+	# The verb is WorldPrompt's default source message "Examine".
+	_prompt = WorldPrompt.new()
+	_prompt.name = "InteractionPrompt"
+	_prompt.position.y = PROMPT_HEIGHT
+	_prompt.visible = false
+	site.add_child(_prompt)
 	_update_site()
 
 
@@ -492,6 +517,11 @@ func _refresh_claimed_site() -> void:
 
 func is_site_visible() -> bool:
 	return is_instance_valid(site) and site.is_visible_in_tree()
+
+
+func get_prompt() -> WorldPrompt:
+	# The live interact glyph of the site (see WORLD PROMPT); null before reveal.
+	return _prompt if is_instance_valid(_prompt) else null
 
 
 static func _material(color: Color, unshaded: bool = false) -> StandardMaterial3D:

@@ -143,6 +143,44 @@ static func format(template: String, params: Dictionary) -> String:
 	return out
 
 
+static func split_inputs(source: String, params: Dictionary = {}, context: String = "") -> Array:
+	# Translated sentence split around its {input:action} placeholders, for
+	# widgets that DRAW the live glyph instead of printing "[A]" (PromptLine).
+	# Returns, in the translator's order, {"text": String} (other placeholders
+	# already filled, escapes resolved) and {"action": StringName} segments.
+	# Empty text segments are dropped. format() remains the plain-text form.
+	var template := translate(source, context)
+	var segments: Array = []
+	var chunk := ""
+	var index := 0
+	var length := template.length()
+	while index < length:
+		var character := template[index]
+		if (character == "{" or character == "}") and index + 1 < length and template[index + 1] == character:
+			chunk += character + character
+			index += 2
+			continue
+		if character == "{":
+			var close := template.find("}", index + 1)
+			if close > index + 1:
+				var key := template.substr(index + 1, close - index - 1)
+				if key.begins_with(INPUT_PREFIX) and _is_placeholder_name(key):
+					_append_text(segments, format(chunk, params))
+					chunk = ""
+					segments.append({"action": StringName(key.trim_prefix(INPUT_PREFIX))})
+					index = close + 1
+					continue
+		chunk += character
+		index += 1
+	_append_text(segments, format(chunk, params))
+	return segments
+
+
+static func _append_text(segments: Array, text: String) -> void:
+	if not text.is_empty():
+		segments.append({"text": text})
+
+
 static func placeholders(template: String) -> PackedStringArray:
 	# Sorted, unique placeholder names of a template (escaped braces ignored).
 	# Used by the catalog validation to prove translations keep every value.

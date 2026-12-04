@@ -927,10 +927,6 @@ msgstr "Leave undisturbed"
 msgid "No reward. You may examine it again later."
 msgstr "No reward. You may examine it again later."
 
-#. In-world hint above a site; {input:interact} is the interact button.
-msgid "{input:interact} Examine"
-msgstr "{input:interact} Examine"
-
 #. {site} is a site name such as Memory Cache.
 msgid "Dune Sight reveals a {site}. Approach and press {input:interact}."
 msgstr "Dune Sight reveals a {site}. Approach and press {input:interact}."

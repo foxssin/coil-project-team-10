@@ -164,8 +164,12 @@ func _test_keyboard() -> void:
 	await tap_key(KEY_F9)
 	var arena: Node = await new_arena()
 	var shelter := await revealed(arena)
-	check(String(shelter._hint_label.text).contains("Examine") and shelter._hint_label.visible,
-		"the world label shows the live interact prompt in reach")
+	var prompt: Sprite3D = shelter.get_prompt()
+	var prompt_bar: Node = prompt.get_node("PromptViewport/PromptBar") if prompt != null else null
+	check(prompt != null and prompt.visible and shelter._hint_label.visible and prompt_bar != null
+		and prompt_bar.get_verb_labels()[0] == "Examine" and prompt_bar.get_glyphs()[0].action == &"interact",
+		"the world prompt shows the live interact glyph + Examine in reach")
+	check(not String(shelter._hint_label.text).contains("["), "the world label prints no textual button")
 	key_event(KEY_E, true)
 	await frames(3)
 	check(int(arena.flow_state) == FLOW_ENCOUNTER and paused, "E (interact) opens the paused shelter card")

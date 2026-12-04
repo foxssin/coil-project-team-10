@@ -229,18 +229,23 @@ static func unbound_prompt() -> Dictionary:
 	return _prompt("keyboard", &"keyboard", "unbound", "?", "Unbound", "", "")
 
 
+static func logical_key_prompt(keycode: int) -> Dictionary:
+	# A LOGICAL keycode (built-in ui_* actions): its engine name, never
+	# layout-remapped (it already is the layout's key).
+	var text := OS.get_keycode_string(keycode as Key)
+	if text.is_empty():
+		text = "Key %d" % keycode
+	return _prompt("keyboard", &"keyboard", "key", text, text, "", "")
+
+
 static func key_label(physical: int) -> String:
 	# The key cap printed on the PLAYER'S layout (AZERTY shows "Z" for the
-	# physical W position). Headless/unsupported display servers fall back to
-	# the US-QWERTY name of the physical key without printing an error.
-	var keycode := physical
-	var server := DisplayServer.get_name()
-	if server in ["Windows", "X11", "Wayland", "macOS"]:
-		var mapped := int(DisplayServer.keyboard_get_label_from_physical(physical as Key))
-		if mapped != 0:
-			keycode = mapped
-	var text := OS.get_keycode_string(keycode as Key)
-	return text if not text.is_empty() else "Key %d" % physical
+	# physical W position). Special keys (Space, Escape, Enter, arrows,
+	# modifiers) keep stable engine names, and composed OS results such as a
+	# pending dead key turning A into "Â" or D into "AsciiCircum" are
+	# rejected (see KeyLabelResolver POLICY). Headless/unsupported display
+	# servers use the US-QWERTY name of the physical key.
+	return KeyLabelResolver.label_for(physical)
 
 
 static func translate_name(prompt: Dictionary) -> String:

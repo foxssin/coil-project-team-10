@@ -365,6 +365,45 @@ fallback assertion by the safe-or-retry placement checks above.
 
 Expected summary: `REWARD CHESTS checks=N failures=0`.
 
+## Input prompts regression
+
+`tests/regression/input_prompts.gd` (headless, real Controls menu and arenas,
+all four persistence leases, the real input/locale/audio/profile files compared
+byte-for-byte) covers three prompt defects:
+
+- **Keyboard labels**: `KeyLabelResolver` policy with an INJECTED engine
+  (`set_engine_override`, a fake German layout): a pending `^`/`´` dead key
+  (composed "Â"/"Ê", bare "^" for D/Space/Escape, the reported Controls
+  pattern), lower-case compositions, AZERTY, Cyrillic, Turkish dotless i,
+  empty/unprintable answers, the per-layout trusted-label memory, and named
+  keys never querying the engine. In the real Controls menu: defaults
+  W/S/A/D/Space/E + Escape under the erroneous engine, repeated refresh/focus/
+  reopen, device and family switches, EN/DE/PL, genuine `^`/`´`/Ö rebinds, a
+  real captured rebind, Reset to defaults, no spontaneous rebinding, and
+  unchanged movement/dash/interact behaviour. The real Windows dead-key state
+  is NOT reproduced here; the erroneous OS output is fed deterministically.
+- **HUD Sand Step**: the dash line draws the live dash glyph (Space,
+  PlayStation L2, Xbox LT, Nintendo ZL, remapped pad/key) between localized
+  texts, with rendered geometry (no overlap, centred, inside the panel, above
+  the other ability lines and the bar) in EN/DE/PL, at 640x480 and 1920x1080,
+  cooldown text and bar without per-frame rebuilds, pause, result, Soul
+  Harvest, and the Gunslinger without a dash.
+- **Forgotten Shelter**: the actionable hint is a `WorldPrompt` (Cross symbol,
+  Xbox A, the real key, remaps, locale), the label has no textual button and
+  sits above the prompt, range/blocker visibility, no auto-open, one E opens a
+  neighbouring chest only, the next opens the card once, Leave and a claim.
+
+Intentionally changed expectations in older suites: `character_balance.gd`
+reads the Sand Step line through `RunHUD.get_ability_text()`/`dash_line`
+instead of `ability_label.text`, and `combat_identity_validation.gd` checks the
+shelter's `WorldPrompt` instead of "Examine" inside the Label3D text.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/input_prompts.gd
+```
+
+Expected summary: `INPUT PROMPTS checks=N failures=0`.
+
 ## Enemy geometry regression (crowd optimization)
 
 `tests/regression/enemy_geometry.gd` (headless) spawns two copies of all ten

@@ -930,13 +930,16 @@ func _test_sand_step_runtime() -> void:
 	check(bool(player.has_dash()) and player.upgrades.get_selected_count() == 0 and float(player.dash_cooldown_remaining) == 0.0,
 		"a fresh Reaper run has a ready dash and zero selected skills")
 	arena.refresh_hud()
-	check(String(arena.hud.ability_label.text).contains("Sand Step") and String(arena.hud.ability_label.text).contains("READY"),
-		"the HUD shows Sand Step READY from the start")
+	var dash_text: String = arena.hud.get_ability_text()
+	var dash_glyphs: Array = arena.hud.dash_line.get_glyphs()
+	check(dash_text.contains("Sand Step") and dash_text.contains("READY") and dash_glyphs.size() == 1
+		and dash_glyphs[0].action == &"dash", "the HUD shows Sand Step READY with the live dash glyph from the start")
 	var verbs: PackedStringArray = arena.hud.controls_hint.get_verb_labels()
 	check(verbs.has("Sand Step (dash)"), "the controls hint shows the dash prompt (%s)" % str(verbs))
 	var gun: Node = await new_arena(GUNSLINGER)
 	gun.refresh_hud()
-	check(not bool(gun.player.has_dash()) and not String(gun.hud.ability_label.text).contains("Sand Step")
+	check(not bool(gun.player.has_dash()) and not String(gun.hud.get_ability_text()).contains("Sand Step")
+		and not gun.hud.dash_line.visible
 		and not (gun.hud.controls_hint.get_verb_labels() as PackedStringArray).has("Sand Step (dash)"), "the Gunslinger still has no dash or prompt")
 	# Real dash distance in an open sandbox (real player scene).
 	session.selected_character = REAPER

@@ -863,9 +863,6 @@ msgstr "Ungestört lassen"
 msgid "No reward. You may examine it again later."
 msgstr "Keine Belohnung. Du kannst es später erneut untersuchen."
 
-msgid "{input:interact} Examine"
-msgstr "{input:interact} Untersuchen"
-
 msgid "Dune Sight reveals a {site}. Approach and press {input:interact}."
 msgstr "Dünensicht enthüllt: {site}. Nähere dich und drücke {input:interact}."
 

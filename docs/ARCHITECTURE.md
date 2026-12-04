@@ -49,7 +49,7 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | `scripts/ui/hud/` | `run_hud.gd`, `cure_locator.gd` |
 | `scripts/ui/` | shared UI helpers: prompt glyph and bar, menu focus |
 | `scripts/ui/progression/` | `progress_screen.gd`, `achievement_banner.gd` (non-interactive notice owned by `GameProgress`) |
-| `scripts/input/` | `GameInput` autoload, input settings, prompt catalog |
+| `scripts/input/` | `GameInput` autoload, input settings, prompt catalog, keyboard key-label resolver (`KeyLabelResolver`: stable special-key names, dead-key composition rejection, test seam) |
 | `scripts/localization/` | `GameLocale` autoload, `LocText` |
 | `scripts/audio/` | `GameAudio` autoload, synthesizer, sound bank |
 | `scripts/progression/` | `GameProgress` autoload (`progression_service.gd`), `ProgressRun`, `ProgressionRules`, `ProgressionCatalog`; `profiles/` (owner, data, codec, stores), `achievements/` (definition, metrics), `unlocks/` (definition, policy) |

@@ -42,6 +42,13 @@ var flash_tween: Tween
 @onready var dash_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/DashProgress
 const DASH_READY_COLOR := Color(1.0, 0.86, 0.6)
 const DASH_COOLDOWN_COLOR := Color(0.62, 0.55, 0.45)
+# DASH LINE: the Sand Step line is a PromptLine directly above AbilityLabel,
+# so "Sand Step {input:dash}: READY" DRAWS the live dash glyph (Space, L2,
+# LT, a remapped key/trigger) in the translator's word order instead of
+# printing "[L2]". The other ability lines stay in AbilityLabel; the dash
+# cooldown bar (DashProgress) is unchanged.
+const DASH_GLYPH_HEIGHT := 20.0
+var dash_line: PromptLine
 
 # Five-skill build line (update_build), built in code below the XP bar.
 const BUILD_COLOR := Color(0.85, 0.82, 0.72)
@@ -166,6 +173,7 @@ func _ready() -> void:
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	ability_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ability_label.custom_minimum_size.x = 220.0
+	_build_dash_line()
 	_build_controls_hint()
 	GameLocale.locale_changed.connect(_on_locale_changed)
 	GameInput.prompts_changed.connect(_on_prompts_changed)
@@ -339,18 +347,52 @@ func update_locator(active: bool, screen_position: Vector2) -> void:
 	cure_locator.set_target(active, screen_position)
 
 
-func update_abilities(text: String, dash_ratio: float) -> void:
-	# text: one line per unlocked ability ("" hides the label).
+func update_abilities(text: String, dash_ratio: float, dash_message: Dictionary = {}) -> void:
+	# text: one line per unlocked ability except Sand Step ("" hides the label).
 	# dash_ratio: 0..1 cooldown progress, 1 = ready; negative hides the bar.
-	# The label turns bright when Sand Step is ready and dim while cooling.
+	# dash_message: LocText.msg() descriptor of the Sand Step line, e.g.
+	# "Sand Step {input:dash}: READY" (the glyph is drawn, see DASH LINE);
+	# {} hides the line (no dash owned).
+	# The lines turn bright when Sand Step is ready and dim while cooling.
 	ability_label.visible = text != ""
 	if ability_label.text != text:
 		ability_label.text = text
+	if dash_line != null:
+		dash_line.visible = not dash_message.is_empty()
+		if dash_line.visible:
+			dash_line.set_message(String(dash_message.get(LocText.KEY_MSG, "")),
+				dash_message.get(LocText.KEY_PARAMS, {}), String(dash_message.get(LocText.KEY_CONTEXT, "")))
 	dash_progress.visible = dash_ratio >= 0.0
 	if dash_ratio >= 0.0:
 		dash_progress.value = dash_ratio
 		var dash_ready := dash_ratio >= 1.0
-		ability_label.add_theme_color_override("font_color", DASH_READY_COLOR if dash_ready else DASH_COOLDOWN_COLOR)
+		var color := DASH_READY_COLOR if dash_ready else DASH_COOLDOWN_COLOR
+		ability_label.add_theme_color_override("font_color", color)
+		if dash_line != null:
+			dash_line.set_text_color(color)
+
+
+func get_ability_text() -> String:
+	# Every visible ability line as plain text (the dash glyph in its
+	# bracketed accessible form); validation and accessibility helper.
+	var lines := PackedStringArray()
+	if dash_line != null and dash_line.visible:
+		lines.append(dash_line.get_plain_text())
+	if ability_label.visible and not ability_label.text.is_empty():
+		lines.append(ability_label.text)
+	return "\n".join(lines)
+
+
+func _build_dash_line() -> void:
+	dash_line = PromptLine.new()
+	dash_line.name = "DashLine"
+	dash_line.font_size = 14
+	dash_line.glyph_height = DASH_GLYPH_HEIGHT
+	dash_line.text_color = DASH_READY_COLOR
+	dash_line.visible = false
+	var box := ability_label.get_parent()
+	box.add_child(dash_line)
+	box.move_child(dash_line, ability_label.get_index())
 
 
 func update_character(character: String, weapon: String, identity: String = "Human", insight_rank: int = 0) -> void:

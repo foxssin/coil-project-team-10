@@ -200,9 +200,15 @@ Expected summary: `PIXEL SHADOWS checks=N failures=0`.
 
 ## Gunslinger balance regression
 
-`tests/regression/gunslinger_balance.gd` checks base cadence/range, Split Shot budget conservation at all ranks with Heavy Rounds, critical and chain damage, Mastery, final projectile caps, meaningful Quickdraw/Long Barrel ranks, accurate upgrade previews, unchanged Shotgun/Scythe tuning, and real emitted bullets dealing fractional damage through Enemy.take_hit. It also checks in-flight snapshots and Execution. All real scenes use settings/progress leases.
+`tests/regression/gunslinger_balance.gd` checks base cadence/range, Split Shot budget conservation at all ranks with Heavy Rounds, critical and chain damage, Mastery, final projectile caps, meaningful Quickdraw and Hot Barrel (stable id `long_barrel`) ranks with the bounded 64 m/s hot speed over the unchanged 18 m range, accurate upgrade previews, unchanged Shotgun/Scythe tuning, and real emitted bullets dealing fractional damage through Enemy.take_hit. It also checks in-flight snapshots and Execution. All real scenes use settings/progress leases.
 
 Expected summary: `GUNSLINGER BALANCE checks=N failures=0`.
+
+## Character balance regression
+
+`tests/regression/character_balance.gd` covers the character-balance package with real arenas and real physics frames: Hot Barrel 12/10/8 valid-trigger periodicity (disabled and paused attempts never count, no catch-up after a rank change), doubled split budget conservation, 64 m/s / 18 m real flight, in-flight snapshots and shared immutable trail/crit resources; Pierce-before-Ricochet with gold redirect visuals layered over hot and crit; Heavy Impact reference damage (1.0 / 1.6 with Extra Pellets), 3 impacts per trigger shared with Double Blast, once per source/target, walls, airborne Vultures, a Tank without a shove train, no recursion and single rewards; Soul Harvest 8/6/4 attribution (melee and primary bleed only, duplicate callbacks ignored), refresh, 1.5 s active duration frozen by pause/modal, the 1.5 walk cap and an unaffected dash; the Reaper's free base Sand Step and its 3 slot-taking ranks; conserved Bleeding Edge spread to the 1/2/3 nearest, tick timing, phased/full recipients, inherited/impact kills never spreading, queue bounds, active-time aging and travel cancellation; travel/Restart lifecycle; and 240-actor bleed-wave and impact-salvo stress (headless functional coverage, not rendered FPS). The SpawnDirector and enemy scenes are only reached at runtime through the arena.
+
+Expected summary: `CHARACTER BALANCE checks=N failures=0`.
 
 `regression/scarab_challenge.gd`: exclusive wave authoring, real weapons/contact/XP, full three-wave completion, missing-actor replacement, modal freeze and once-only reward; shotgun volley and Double Blast rumble gating.
 

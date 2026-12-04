@@ -33,7 +33,10 @@ extends RefCounted
 #   of a selected skill never take another slot. Uncapped DUNE MASTERY is the
 #   separate endless reward: never a build skill, never in the slot counter.
 #   Run rewards (a bonus level, a Cure slot, challenge XP) and character base
-#   stats are not upgrade ranks, so they never take a slot either.
+#   stats are not upgrade ranks, so they never take a slot either. The same
+#   holds for BASE ABILITIES of a weapon (the Desert Reaper's Sand Step dash,
+#   WeaponDefinition.base_dash_*): owned at rank 0, no slot, no fake rank;
+#   picking the Sand Step card later IS a selected skill and takes a slot.
 #   With 5 selected, a new skill is refused ("build_full") HERE, in
 #   check_rank_up(), so offers, stale cards and crafted IDs at the apply()
 #   boundary all obey it; only ranks of the selected skills stay eligible.
@@ -168,6 +171,8 @@ func _build_stats(source_ranks: Dictionary) -> WeaponStats:
 	var result := WeaponStats.build(weapon, source_ranks, pool)
 	if mutations != null:
 		mutations.apply_weapon_stats(result, weapon)
+		# Damage-derived values (Heavy Impact reference) follow the mutation.
+		result.refresh_derived(weapon)
 	return result
 
 

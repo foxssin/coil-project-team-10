@@ -22,6 +22,24 @@ extends Node3D
 # RIDs are excluded from later ray queries, so a bullet can never hit the
 # same enemy twice or ping-pong between two targets. MAX_TOTAL_HITS is an
 # extra absolute bound in case of bad data.
+# PIERCE BEFORE RICOCHET is the policy: the pierce budget is always spent
+# first; only a bullet with no pierce left may redirect.
+#
+# ATTRIBUTION AND HEAVY IMPACT
+# Hits use Enemy.take_attributed_hit(..., DamageSource.PROJECTILE) when the
+# target offers it. A surviving target that accepted knockback is armed with
+# the payload's shared per-trigger ImpactContext (Heavy Impact); the bullet
+# itself never deals impact damage.
+#
+# VISUAL LAYERS (each property owns ONE channel, so none hides another)
+#   core mesh   cyan (scene material) or orange + 1.35 scale when CRITICAL
+#   trail       cyan, FIRE (red/orange/yellow, longer) when HOT (Hot Barrel),
+#               else GOLD sparks once the bullet has actually ricocheted
+#   halo        a gold ring added on the FIRST real redirect (any combination)
+# The materials, ramps and the halo mesh are created once (static, lazily)
+# and never modified afterwards: no bullet ever recolours a shared resource,
+# and no per-bullet material is allocated. Recolouring is presentation only:
+# it never touches hit IDs, budgets or damage.
 @export var speed: float = 32.0
 @export var lifetime: float = 2.0
 
@@ -35,6 +53,15 @@ const MAX_TOTAL_HITS := 9
 # Ray sweeps per physics step (one per pierced enemy plus skipped corpses).
 const MAX_SWEEPS_PER_STEP := 12
 const CRIT_COLOR := Color(1.0, 0.62, 0.1)
+const RICOCHET_GOLD := Color(1.0, 0.84, 0.25)
+const HOT_TRAIL_LIFETIME := 0.24
+const DamageSource := preload("res://scripts/combat/damage_source.gd")
+
+# Shared, IMMUTABLE presentation resources (see VISUAL LAYERS).
+static var _crit_material: StandardMaterial3D
+static var _hot_trail: ParticleProcessMaterial
+static var _gold_trail: ParticleProcessMaterial
+static var _halo_mesh: TorusMesh
 
 # CombatController assigns a normalized horizontal direction before spawning.
 # Normalized means length 1: multiplying it by speed produces the same
@@ -55,6 +82,11 @@ var hit_count: int = 0
 var hit_log: Array[int] = []
 var _hit_ids := {}
 var _excluded: Array[RID] = []
+# Presentation state (validation reads it; gameplay never does).
+var hot := false
+var redirected := false
+var ricochets_done: int = 0
+var halo: MeshInstance3D
 
 
 func configure(snapshot: AttackPayload, is_critical: bool) -> void:
@@ -69,16 +101,98 @@ func configure(snapshot: AttackPayload, is_critical: bool) -> void:
 	damage = snapshot.damage
 	pierce_left = maxi(0, snapshot.pierce)
 	ricochet_left = maxi(0, snapshot.ricochet)
+	hot = snapshot.empowered
 	if critical:
-		# A private orange material marks critical bullets; the shared cyan
-		# material of bullet.tscn is left untouched for every other bullet.
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = CRIT_COLOR
+		# The shared (immutable) orange material marks critical bullets; the
+		# cyan material of bullet.tscn is left untouched for every other bullet.
 		var mesh := get_node_or_null("MeshInstance3D") as MeshInstance3D
 		if mesh != null:
-			mesh.material_override = material
+			mesh.material_override = shared_crit_material()
 			mesh.scale = Vector3.ONE * 1.35
+	if hot:
+		_set_trail(shared_hot_trail(), HOT_TRAIL_LIFETIME)
+
+
+static func shared_crit_material() -> StandardMaterial3D:
+	if _crit_material == null:
+		_crit_material = StandardMaterial3D.new()
+		_crit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_crit_material.albedo_color = CRIT_COLOR
+	return _crit_material
+
+
+static func shared_hot_trail() -> ParticleProcessMaterial:
+	# Fire: white-hot yellow at the bullet, fading through orange to red.
+	if _hot_trail == null:
+		_hot_trail = _make_trail(PackedColorArray([Color(1.0, 0.95, 0.55, 1.0), Color(1.0, 0.45, 0.08, 0.9),
+			Color(0.75, 0.08, 0.02, 0.0)]), 0.42, 0.6)
+	return _hot_trail
+
+
+static func shared_gold_trail() -> ParticleProcessMaterial:
+	if _gold_trail == null:
+		_gold_trail = _make_trail(PackedColorArray([Color(1.0, 0.95, 0.6, 1.0), RICOCHET_GOLD,
+			Color(1.0, 0.7, 0.1, 0.0)]), 0.2, 0.35)
+	return _gold_trail
+
+
+static func shared_halo_mesh() -> TorusMesh:
+	# A flat gold ring around the bullet (top-down readable "spark" marker).
+	if _halo_mesh == null:
+		_halo_mesh = TorusMesh.new()
+		_halo_mesh.inner_radius = 0.17
+		_halo_mesh.outer_radius = 0.25
+		_halo_mesh.rings = 12
+		_halo_mesh.ring_segments = 6
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = RICOCHET_GOLD
+		_halo_mesh.material = material
+	return _halo_mesh
+
+
+static func _make_trail(colors: PackedColorArray, scale_min: float, scale_max: float) -> ParticleProcessMaterial:
+	var gradient := Gradient.new()
+	gradient.colors = colors
+	gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = gradient
+	var material := ParticleProcessMaterial.new()
+	material.scale_min = scale_min
+	material.scale_max = scale_max
+	material.color_ramp = ramp
+	return material
+
+
+func _set_trail(material: ParticleProcessMaterial, trail_lifetime: float = -1.0) -> void:
+	var trail := get_node_or_null("GPUParticles3D") as GPUParticles3D
+	if trail == null:
+		return
+	trail.process_material = material
+	if trail_lifetime > 0.0:
+		trail.lifetime = trail_lifetime
+
+
+func get_trail_material() -> Material:
+	var trail := get_node_or_null("GPUParticles3D") as GPUParticles3D
+	return trail.process_material if trail != null else null
+
+
+func _mark_redirected() -> void:
+	# First REAL redirect: gold halo; gold trail unless the fire trail of a
+	# hot salvo already owns that channel. Later redirects change nothing.
+	ricochets_done += 1
+	if redirected:
+		return
+	redirected = true
+	if halo == null:
+		halo = MeshInstance3D.new()
+		halo.name = "RicochetHalo"
+		halo.mesh = shared_halo_mesh()
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(halo)
+	if not hot:
+		_set_trail(shared_gold_trail())
 
 
 func _physics_process(delta: float) -> void:
@@ -150,11 +264,15 @@ func _physics_process(delta: float) -> void:
 
 func _strike(collider: Node) -> void:
 	# Apply one hit using the snapshot's damage formula. take_hit() returns
-	# true when it killed; survivors may be pushed by Stopping Power.
+	# true when it killed; survivors may be pushed by Heavy Impact.
 	var amount := damage
 	if payload != null:
 		amount = payload.hit_damage(collider, critical, chain_scale)
-	var result: Variant = collider.take_hit(amount)
+	var result: Variant
+	if collider.has_method("take_attributed_hit"):
+		result = collider.take_attributed_hit(amount, DamageSource.PROJECTILE)
+	else:
+		result = collider.take_hit(amount)
 	# Duck-typed targets may return nothing; only a real `true` means a kill.
 	var killed: bool = result is bool and bool(result)
 	hit_count += 1
@@ -166,6 +284,10 @@ func _strike(collider: Node) -> void:
 		GameAudio.play_sfx(&"crit_hit")
 	if not killed and payload != null and payload.knockback > 0.0 and collider.has_method("apply_knockback"):
 		collider.apply_knockback(direction, payload.knockback)
+		# Heavy Impact: arm the survivor with this trigger's shared budget. The
+		# enemy accepts only while it really carries the knockback.
+		if payload.impact != null and collider.has_method("arm_impact"):
+			collider.arm_impact(payload.impact)
 
 
 func _ricochet_from(impact: Vector3) -> bool:
@@ -184,6 +306,7 @@ func _ricochet_from(impact: Vector3) -> bool:
 	# Bounded: it can only happen once per remaining ricochet.
 	lifetime = maxf(lifetime, payload.ricochet_range / maxf(speed, 1.0) + 0.1)
 	GameAudio.play_sfx(&"ricochet")
+	_mark_redirected()
 	return true
 
 

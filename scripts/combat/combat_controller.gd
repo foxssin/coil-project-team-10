@@ -15,6 +15,12 @@ extends Node
 #   - hazard requests from enemies (forwarded to HazardField when the flow
 #     accepts same-frame events)
 #   - clearing transient actors for an area swap (no death, no XP, no drops)
+#   - WEAPON DEATH PROCS of accepted kills (on_kill_accepted, called by the
+#     Arena's kill pipeline AFTER its duplicate guard): Soul Harvest counting
+#     and the bounded Bleeding Edge spread queue (scripts/combat/
+#     bleed_spread.gd, advanced once per PLAYING physics step). The killing
+#     DamageSource kind decides; secondary kills (inherited bleed, Heavy
+#     Impact) never start a proc, so nothing chains.
 # DOES NOT OWN
 #   - flow transitions (it only reads RunFlow) and the run result: an accepted
 #     hit is reported through hit_accepted; the Arena interrupts channels and
@@ -36,6 +42,8 @@ signal hit_accepted(result: StringName, source: Node3D)
 
 const BULLET_SCENE := preload("res://scenes/combat/bullet.tscn")
 const MELEE_SLASH := preload("res://scripts/combat/melee_slash.gd")
+const DamageSource := preload("res://scripts/combat/damage_source.gd")
+const BleedSpread := preload("res://scripts/combat/bleed_spread.gd")
 # Absolute bound on live projectiles. Normal play stays far below it (a maxed
 # pistol fan peaks near 100); it only guards against runaway data.
 const MAX_LIVE_BULLETS := 256
@@ -61,6 +69,11 @@ var hazard_hits: int = 0
 var hazard_requests_ignored: int = 0
 var bullets_spawned: int = 0
 var melee_swings: int = 0
+var death_procs_handled: int = 0
+var soul_kills_reported: int = 0
+
+# Bleeding Edge death spread (run-owned, bounded; see bleed_spread.gd).
+var bleed_spread := BleedSpread.new()
 
 
 func setup(run_flow: RunFlow, state: RunState, actor: Node3D, enemy_root: Node3D,
@@ -129,16 +142,44 @@ func perform_melee(origin: Vector3, direction: Vector3, payload: AttackPayload, 
 		offset.y = 0.0
 		var away := offset.normalized()
 		var amount := payload.hit_damage(enemy, critical)
-		var killed: bool = enemy.take_hit(amount)
+		var killed: bool = enemy.take_attributed_hit(amount, DamageSource.MELEE)
 		# Surviving targets retreat briefly; dead targets keep their squash.
 		# Continue the whole swing even if one kill queues an upgrade menu.
 		if killed:
 			continue
 		enemy.apply_knockback(away, payload.knockback)
 		# Bleeding Edge: only survivors bleed, the stack size is capped by the
-		# snapshot and enemy.gd, and bleed ticks never re-apply bleed.
+		# snapshot and enemy.gd, and bleed ticks never re-apply bleed. The
+		# stack carries the snapshot's death-spread allowance.
 		if payload.bleed_stacks > 0 and payload.bleed_fraction > 0.0:
-			enemy.apply_bleed(amount * payload.bleed_fraction, payload.bleed_duration, payload.bleed_stacks)
+			enemy.apply_bleed(amount * payload.bleed_fraction, payload.bleed_duration, payload.bleed_stacks,
+				payload.bleed_spread_targets, payload.bleed_spread_radius)
+
+
+# ------------------------------------------------------- death procs --
+
+func on_kill_accepted(enemy: Node3D) -> void:
+	# Called by the Arena for every ACCEPTED kill (after its dedupe), before
+	# XP. The enemy's own flag makes a duplicated callback a no-op, so a kill
+	# can never advance Soul Harvest twice or enqueue two spreads.
+	if enemy == null or not is_instance_valid(enemy) or not ("death_procs_claimed" in enemy):
+		return
+	if bool(enemy.death_procs_claimed):
+		return
+	enemy.death_procs_claimed = true
+	death_procs_handled += 1
+	var cause := int(enemy.death_cause)
+	if DamageSource.counts_for_soul_harvest(cause) and player.has_method("register_scythe_kill"):
+		soul_kills_reported += 1
+		player.register_scythe_kill()
+	var residue: Dictionary = enemy.take_bleed_residue()
+	if not residue.is_empty() and DamageSource.may_spread_bleed(cause):
+		bleed_spread.enqueue(enemy.global_position, enemy.get_instance_id(), residue)
+
+
+func advance_effects(delta: float) -> void:
+	# One PLAYING physics step (Arena PHYSICS ORDER): bounded spread work.
+	bleed_spread.advance(delta, enemies, effects)
 
 
 # ------------------------------------------------------------ contact hits --
@@ -238,6 +279,8 @@ func clear_transient_actors(keep: Node3D) -> Vector2i:
 	# Returns (enemies removed, bullets removed).
 	var removed_enemies := 0
 	var removed_bullets := 0
+	# Pending spreads belong to the old area: cancelled, never delivered.
+	bleed_spread.clear()
 	for enemy in enemies.get_children():
 		if enemy == keep:
 			continue
@@ -258,4 +301,7 @@ func clear_transient_actors(keep: Node3D) -> Vector2i:
 func snapshot() -> Dictionary:
 	return {"protected_contacts": protected_contacts, "immune_contacts": immune_contacts,
 		"hazard_hits": hazard_hits, "hazard_requests_ignored": hazard_requests_ignored,
-		"bullets_spawned": bullets_spawned, "melee_swings": melee_swings}
+		"bullets_spawned": bullets_spawned, "melee_swings": melee_swings,
+		"death_procs_handled": death_procs_handled, "soul_kills_reported": soul_kills_reported,
+		"bleed_spread_pending": bleed_spread.pending_count(), "bleed_spread_transfers": bleed_spread.transfers,
+		"bleed_spread_overflowed": bleed_spread.overflowed}

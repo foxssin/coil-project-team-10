@@ -269,8 +269,8 @@ msgstr "Strzelec ze strzelbą\nStrzelba (Średni)"
 msgid "Strength: Precision and range\nWeakness: One starting projectile"
 msgstr "Zaleta: Precyzja i zasięg\nWada: Jeden pocisk na początku"
 
-msgid "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
-msgstr "Zaleta: Szerokie zamachy kosą trafiają grupy i odpychają\nWada: Tylko walka wręcz"
+msgid "Strength: Wide scythe sweeps and a Sand Step dash from the start\nWeakness: Close combat only"
+msgstr "Zaleta: Szerokie zamachy kosą i zryw Piaskowego Kroku od początku\nWada: Tylko walka wręcz"
 
 msgid "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
 msgstr "Zaleta: Duże obrażenia z bliska\nWada: Powolne strzały o krótkim zasięgu"
@@ -452,6 +452,30 @@ msgstr "Dystans zrywu"
 msgid "Dash cooldown"
 msgstr "Czas odnowienia zrywu"
 
+msgid "Bleed spread targets"
+msgstr "Cele przeniesienia krwawienia"
+
+msgid "Hot Barrel"
+msgstr "Rozgrzana lufa"
+
+msgid "Hot salvo damage"
+msgstr "Obrażenia rozgrzanej salwy"
+
+msgid "Hot salvo speed"
+msgstr "Prędkość rozgrzanej salwy"
+
+msgid "Impact damage"
+msgstr "Obrażenia zderzenia"
+
+msgid "Soul Harvest"
+msgstr "Żniwo dusz"
+
+msgid "Harvest walk speed"
+msgstr "Szybkość chodu żniwa"
+
+msgid "Harvest duration"
+msgstr "Czas trwania żniwa"
+
 msgid "off"
 msgstr "wyłączone"
 
@@ -476,11 +500,17 @@ msgstr "x{value}"
 msgid "every {count} swings"
 msgstr "co {count}. zamach"
 
+msgid "every {count} shots"
+msgstr "co {count}. strzał"
+
+msgid "every {count} kills"
+msgstr "co {count}. zabójstwo"
+
 msgid "BLEEDING EDGE"
 msgstr "KRWAWIĄCE OSTRZE"
 
-msgid "Survivors bleed over 2 seconds. Stacks are capped."
-msgstr "Trafieni wrogowie krwawią przez 2 sekundy, jeśli przeżyją. Liczba ładunków jest ograniczona."
+msgid "Survivors bleed over 2 seconds. Stacks are capped. A bleeding kill splits its remaining bleed among nearby enemies."
+msgstr "Trafieni wrogowie krwawią przez 2 sekundy, jeśli przeżyją. Liczba ładunków jest ograniczona. Gdy krwawiący wróg zginie, jego pozostałe krwawienie dzieli się między pobliskich wrogów."
 
 msgid "BREACH SHOT"
 msgstr "STRZAŁ PRZEŁAMUJĄCY"
@@ -542,17 +572,17 @@ msgstr "CIĘŻKIE POCISKI"
 msgid "Each bullet hits harder."
 msgstr "Każdy pocisk zadaje większe obrażenia."
 
-msgid "HEAVY SLASH"
-msgstr "CIĘŻKIE CIĘCIE"
+msgid "SOUL HARVEST"
+msgstr "ŻNIWO DUSZ"
 
-msgid "Slashes push survivors further back."
-msgstr "Cięcia odpychają dalej wrogów, którzy przeżyją trafienie."
+msgid "Scythe kills charge a short burst of walking speed."
+msgstr "Zabójstwa kosą ładują krótki zryw szybkości chodu."
 
-msgid "LONG BARREL"
-msgstr "DŁUGA LUFA"
+msgid "HOT BARREL"
+msgstr "ROZGRZANA LUFA"
 
-msgid "Faster bullets that reach further."
-msgstr "Szybsze pociski o większym zasięgu."
+msgid "Every few trigger pulls fire one hot salvo: double total damage and bullet speed, same range."
+msgstr "Co kilka strzałów odpalasz rozgrzaną salwę: podwójne łączne obrażenia i prędkość pocisków przy tym samym zasięgu."
 
 msgid "LONG REACH"
 msgstr "DŁUGI ZASIĘG"
@@ -569,8 +599,8 @@ msgstr "Śruciny lecą dalej, zanim znikną."
 msgid "PIERCING ROUNDS"
 msgstr "POCISKI PRZEBIJAJĄCE"
 
-msgid "Bullets pass through enemies, losing some damage."
-msgstr "Pociski przelatują przez wrogów, tracąc część obrażeń."
+msgid "Bullets pass through enemies, losing some damage. Every pierce is used before any Ricochet."
+msgstr "Pociski przelatują przez wrogów, tracąc część obrażeń. Każde przebicie zużywa się przed jakimkolwiek rykoszetem."
 
 msgid "QUICKDRAW"
 msgstr "SZYBKIE DOBYCIE"
@@ -581,14 +611,14 @@ msgstr "Krótsza przerwa między strzałami."
 msgid "RICOCHET"
 msgstr "RYKOSZET"
 
-msgid "Spent bullets bounce to a new nearby enemy."
-msgstr "Wystrzelone pociski odbijają się w stronę innego pobliskiego wroga."
+msgid "Once all Pierce is spent, bullets bounce to a new nearby enemy and glow gold."
+msgstr "Gdy przebicia się wyczerpią, pociski odbijają się w stronę innego pobliskiego wroga i świecą złotem."
 
 msgid "SAND STEP"
 msgstr "PIASKOWY KROK"
 
-msgid "Dash with {input:dash}. Brief contact protection."
-msgstr "Wykonaj zryw przyciskiem {input:dash}. Krótka ochrona przed kontaktem."
+msgid "Sand Step {input:dash} recharges faster and dashes further."
+msgstr "Piaskowy Krok {input:dash} odnawia się szybciej i niesie dalej."
 
 msgid "SHARPENED EDGE"
 msgstr "NAOSTRZONE OSTRZE"
@@ -602,11 +632,11 @@ msgstr "ROZDZIELONY STRZAŁ"
 msgid "Adds a symmetric pair of bullets. Damage is shared across the volley."
 msgstr "Dodaje symetryczną parę pocisków. Obrażenia są dzielone między wszystkie pociski salwy."
 
-msgid "STOPPING POWER"
-msgstr "SIŁA OBALAJĄCA"
+msgid "HEAVY IMPACT"
+msgstr "CIĘŻKIE ZDERZENIE"
 
-msgid "Pellets shove survivors back."
-msgstr "Śruciny odpychają wrogów, którzy przeżyją trafienie."
+msgid "Pellets shove survivors back. A shoved enemy hurts the first enemy it slams into (at most 3 per blast)."
+msgstr "Śruciny odpychają wrogów, którzy przeżyją trafienie. Odepchnięty wróg rani pierwszego wroga, w którego uderzy (najwyżej 3 na strzał)."
 
 msgid "SWIFT CUTS"
 msgstr "SZYBKIE CIĘCIA"
@@ -928,6 +958,18 @@ msgstr "Wir: następny zamach"
 
 msgid "Whirlwind in {count} swings"
 msgstr "Wir — pozostałe zamachy: {count}"
+
+msgid "Hot Barrel: READY"
+msgstr "Rozgrzana lufa: GOTOWA"
+
+msgid "Hot Barrel: {count} / {max}"
+msgstr "Rozgrzana lufa: {count} / {max}"
+
+msgid "Soul Harvest: {count} / {max}"
+msgstr "Żniwo dusz: {count} / {max}"
+
+msgid "Soul Harvest: +{percent}% walk ({seconds}s)"
+msgstr "Żniwo dusz: +{percent}% szybkości chodu ({seconds}s)"
 
 msgid "The Desert Dunes"
 msgstr "Pustynne wydmy"

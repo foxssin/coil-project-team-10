@@ -124,10 +124,23 @@ enum SpreadMode { FAN_STEP, FIXED_TOTAL }
 @export var bleed_duration: float = 2.0
 # Whirlwind: the shortest allowed "every Nth swing" period.
 @export var min_whirlwind_every: int = 3
+# Bleeding Edge death spread: a bleeding kill splits its remaining PRIMARY
+# bleed among at most max_bleed_spread_targets living enemies within this
+# horizontal radius (see scripts/combat/bleed_spread.gd). 0 targets = never.
+@export var bleed_spread_radius: float = 3.0
+@export_range(0, 3) var max_bleed_spread_targets: int = 0
+
+@export_group("Mobility")
+# Sand Step owned from rank 0 (no skill slot): cooldown 0 = no base dash.
+# Upgrades (Sand Step ranks) can only shorten the cooldown and lengthen the
+# distance; WeaponStats combines both, so has_dash() is data driven and no
+# movement code names a character.
+@export var base_dash_cooldown: float = 0.0
+@export var base_dash_distance: float = 0.0
 
 @export_group("Knockback")
 # Horizontal impulse applied to survivors. Projectile weapons use it per
-# pellet hit (0 = none, raised by Stopping Power); melee uses it per swing.
+# pellet hit (0 = none, raised by Heavy Impact); melee uses it per swing.
 # enemy.gd scales it by the enemy's resistance and clamps it to 12.
 @export var knockback: float = 6.0
 @export var max_knockback: float = 12.0

@@ -35,7 +35,8 @@ extends "res://scripts/enemies/enemy.gd"
 #              CIRCLE again; the next telegraph waits for cooldown_seconds.
 # A knockback of at least stagger_knockback during TELEGRAPH or CHARGE
 # cancels the attack (the lane would no longer match the start point) and
-# goes straight to RECOVER, so Heavy Slash and Stopping Power are counters.
+# goes straight to RECOVER, so the scythe's base knockback and Heavy Impact
+# pellets are counters.
 #
 # FAIRNESS RULES
 # - Contact is judged by the arena exactly like any zombie bite (polled

@@ -269,8 +269,8 @@ msgstr "Schrotflintenschütze\nSchrotflinte (Mittel)"
 msgid "Strength: Precision and range\nWeakness: One starting projectile"
 msgstr "Stärke: Präzision und Reichweite\nSchwäche: Anfangs nur ein Projektil"
 
-msgid "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
-msgstr "Stärke: Weite Sensenschwünge treffen Gruppen und stoßen zurück\nSchwäche: Nur Nahkampf"
+msgid "Strength: Wide scythe sweeps and a Sand Step dash from the start\nWeakness: Close combat only"
+msgstr "Stärke: Weite Sensenschwünge und von Beginn an ein Sandschritt-Sprint\nSchwäche: Nur Nahkampf"
 
 msgid "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
 msgstr "Stärke: Hoher Schaden auf kurze Distanz\nSchwäche: Langsame Schüsse mit kurzer Reichweite"
@@ -452,6 +452,30 @@ msgstr "Sprintdistanz"
 msgid "Dash cooldown"
 msgstr "Sprintabklingzeit"
 
+msgid "Bleed spread targets"
+msgstr "Blutungsübertragung (Ziele)"
+
+msgid "Hot Barrel"
+msgstr "Heißer Lauf"
+
+msgid "Hot salvo damage"
+msgstr "Schaden der heißen Salve"
+
+msgid "Hot salvo speed"
+msgstr "Tempo der heißen Salve"
+
+msgid "Impact damage"
+msgstr "Aufprallschaden"
+
+msgid "Soul Harvest"
+msgstr "Seelenernte"
+
+msgid "Harvest walk speed"
+msgstr "Ernte-Lauftempo"
+
+msgid "Harvest duration"
+msgstr "Ernte-Dauer"
+
 msgid "off"
 msgstr "aus"
 
@@ -476,11 +500,17 @@ msgstr "x{value}"
 msgid "every {count} swings"
 msgstr "alle {count} Schwünge"
 
+msgid "every {count} shots"
+msgstr "alle {count} Schüsse"
+
+msgid "every {count} kills"
+msgstr "alle {count} Tötungen"
+
 msgid "BLEEDING EDGE"
 msgstr "BLUTENDE KLINGE"
 
-msgid "Survivors bleed over 2 seconds. Stacks are capped."
-msgstr "Überlebende Gegner bluten 2 Sekunden lang. Die Stapelzahl ist begrenzt."
+msgid "Survivors bleed over 2 seconds. Stacks are capped. A bleeding kill splits its remaining bleed among nearby enemies."
+msgstr "Überlebende Gegner bluten 2 Sekunden lang. Die Stapelzahl ist begrenzt. Stirbt ein blutender Gegner, wird seine restliche Blutung auf Gegner in der Nähe aufgeteilt."
 
 msgid "BREACH SHOT"
 msgstr "DURCHBRUCHSSCHUSS"
@@ -542,17 +572,17 @@ msgstr "SCHWERE GESCHOSSE"
 msgid "Each bullet hits harder."
 msgstr "Jedes Geschoss verursacht mehr Schaden."
 
-msgid "HEAVY SLASH"
-msgstr "SCHWERER HIEB"
+msgid "SOUL HARVEST"
+msgstr "SEELENERNTE"
 
-msgid "Slashes push survivors further back."
-msgstr "Hiebe stoßen überlebende Gegner weiter zurück."
+msgid "Scythe kills charge a short burst of walking speed."
+msgstr "Sensen-Tötungen laden einen kurzen Schub an Lauftempo auf."
 
-msgid "LONG BARREL"
-msgstr "LANGER LAUF"
+msgid "HOT BARREL"
+msgstr "HEISSER LAUF"
 
-msgid "Faster bullets that reach further."
-msgstr "Schnellere Geschosse mit höherer Reichweite."
+msgid "Every few trigger pulls fire one hot salvo: double total damage and bullet speed, same range."
+msgstr "Alle paar Schüsse feuerst du eine heiße Salve: doppelter Gesamtschaden und doppeltes Geschosstempo bei gleicher Reichweite."
 
 msgid "LONG REACH"
 msgstr "LANGE REICHWEITE"
@@ -569,8 +599,8 @@ msgstr "Schrotkörner fliegen weiter, bevor sie verschwinden."
 msgid "PIERCING ROUNDS"
 msgstr "DURCHSCHLAGSGESCHOSSE"
 
-msgid "Bullets pass through enemies, losing some damage."
-msgstr "Geschosse durchdringen Gegner und verlieren dabei etwas Schaden."
+msgid "Bullets pass through enemies, losing some damage. Every pierce is used before any Ricochet."
+msgstr "Geschosse durchdringen Gegner und verlieren dabei etwas Schaden. Jedes Durchdringen wird vor jedem Abpraller verbraucht."
 
 msgid "QUICKDRAW"
 msgstr "SCHNELLZIEHEN"
@@ -581,14 +611,14 @@ msgstr "Kürzere Pause zwischen Schüssen."
 msgid "RICOCHET"
 msgstr "ABPRALLER"
 
-msgid "Spent bullets bounce to a new nearby enemy."
-msgstr "Abgefeuerte Geschosse springen auf einen neuen Gegner in der Nähe über."
+msgid "Once all Pierce is spent, bullets bounce to a new nearby enemy and glow gold."
+msgstr "Ist jedes Durchdringen verbraucht, springen Geschosse auf einen neuen Gegner in der Nähe über und leuchten golden."
 
 msgid "SAND STEP"
 msgstr "SANDSCHRITT"
 
-msgid "Dash with {input:dash}. Brief contact protection."
-msgstr "Sprinte mit {input:dash}. Kurzzeitiger Schutz vor Kontakt."
+msgid "Sand Step {input:dash} recharges faster and dashes further."
+msgstr "Sandschritt {input:dash} lädt schneller auf und trägt dich weiter."
 
 msgid "SHARPENED EDGE"
 msgstr "GESCHÄRFTE KLINGE"
@@ -602,11 +632,11 @@ msgstr "GETEILTER SCHUSS"
 msgid "Adds a symmetric pair of bullets. Damage is shared across the volley."
 msgstr "Fügt ein symmetrisches Paar Kugeln hinzu. Der Schaden wird auf alle Projektile der Salve verteilt."
 
-msgid "STOPPING POWER"
-msgstr "STOPPWIRKUNG"
+msgid "HEAVY IMPACT"
+msgstr "WUCHTIGER AUFPRALL"
 
-msgid "Pellets shove survivors back."
-msgstr "Schrotkörner stoßen überlebende Gegner zurück."
+msgid "Pellets shove survivors back. A shoved enemy hurts the first enemy it slams into (at most 3 per blast)."
+msgstr "Schrotkörner stoßen überlebende Gegner zurück. Ein zurückgestoßener Gegner verletzt den ersten Gegner, gegen den er prallt (höchstens 3 pro Schuss)."
 
 msgid "SWIFT CUTS"
 msgstr "FLINKE HIEBE"
@@ -928,6 +958,18 @@ msgstr "Wirbelwind: nächster Schwung"
 
 msgid "Whirlwind in {count} swings"
 msgstr "Wirbelwind in {count} Schwüngen"
+
+msgid "Hot Barrel: READY"
+msgstr "Heißer Lauf: BEREIT"
+
+msgid "Hot Barrel: {count} / {max}"
+msgstr "Heißer Lauf: {count} / {max}"
+
+msgid "Soul Harvest: {count} / {max}"
+msgstr "Seelenernte: {count} / {max}"
+
+msgid "Soul Harvest: +{percent}% walk ({seconds}s)"
+msgstr "Seelenernte: +{percent} % Lauftempo ({seconds}s)"
 
 msgid "The Desert Dunes"
 msgstr "Die Wüstendünen"

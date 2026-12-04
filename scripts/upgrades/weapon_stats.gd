@@ -58,8 +58,20 @@ const STAT_RULES := {
 	"bleed_stacks": RULE_ADD,         # max bleed stacks per enemy
 	"bleed_fraction": RULE_MAX,       # bleed damage per stack / hit damage
 	"whirlwind_every": RULE_MIN_POSITIVE,  # every Nth swing is radial
-	"dash_cooldown": RULE_MIN_POSITIVE,    # Sand Step cooldown (0 = locked)
+	"dash_cooldown": RULE_MIN_POSITIVE,    # Sand Step cooldown (0 = no rank)
 	"dash_distance": RULE_MAX,             # Sand Step distance
+	# Hot Barrel: every Nth valid trigger pull fires ONE empowered salvo.
+	"hot_barrel_every": RULE_MIN_POSITIVE,
+	"hot_damage_mult": RULE_MAX,           # total salvo damage factor
+	"hot_speed_mult": RULE_MAX,            # projectile speed factor (same range)
+	# Heavy Impact: share of a REFERENCE pellet a shoved body deals on impact.
+	"impact_fraction": RULE_MAX,
+	# Soul Harvest: every Nth scythe kill grants a short walking-speed burst.
+	"soul_harvest_every": RULE_MIN_POSITIVE,
+	"soul_speed_mult": RULE_MAX,
+	"soul_seconds": RULE_MAX,
+	# Bleeding Edge: recipients of a bleeding kill's remaining bleed.
+	"bleed_spread_targets": RULE_MAX,
 }
 
 # Absolute safety limits, independent of weapon data. Weapon caps are the
@@ -84,6 +96,19 @@ const HARD_MIN_DASH_COOLDOWN := 1.0
 const HARD_MAX_DASH_DISTANCE := 8.0
 const HARD_MAX_EXECUTE_THRESHOLD := 0.75
 const HARD_MAX_EXECUTE_MULT := 3.0
+# SPECIAL SPEED ALLOWANCE (Hot Barrel). An empowered salvo may fly faster
+# than the weapon's ORDINARY cap, but never beyond this factor of that cap
+# and never beyond HARD_MAX_SPEED (pistol: ordinary 32 -> hot 64). Its
+# lifetime shrinks so the range stays the ordinary range.
+const HARD_MAX_SPECIAL_SPEED_FACTOR := 2.0
+const HARD_MIN_HOT_BARREL_EVERY := 2
+const HARD_MAX_HOT_DAMAGE_MULT := 3.0
+const HARD_MAX_IMPACT_FRACTION := 1.0
+const HARD_MIN_SOUL_HARVEST_EVERY := 2
+const HARD_MAX_SOUL_SPEED_MULT := 1.5
+const HARD_MAX_SOUL_SECONDS := 3.0
+const HARD_MAX_BLEED_SPREAD_TARGETS := 3
+const HARD_MAX_BLEED_SPREAD_RADIUS := 6.0
 
 # Fields shown on upgrade cards, in display order: [field, label, format].
 # Formats: "s" seconds, "f2" two decimals, "i" integer, "deg" degrees,
@@ -110,11 +135,21 @@ const DISPLAY := [
 	["bleed_stacks", "Bleed stacks", "i"],
 	["bleed_fraction", "Bleed per stack", "pct_hit"],
 	["whirlwind_every", "Whirlwind", "swing"],
+	["bleed_spread_targets", "Bleed spread targets", "i"],
 	["dash_distance", "Dash distance", "m"],
 	["dash_cooldown", "Dash cooldown", "s"],
+	["hot_barrel_every", "Hot Barrel", "shot"],
+	["hot_damage_mult", "Hot salvo damage", "x"],
+	["hot_projectile_speed", "Hot salvo speed", "ups"],
+	["impact_damage", "Impact damage", "f2"],
+	["soul_harvest_every", "Soul Harvest", "kill"],
+	["soul_speed_mult", "Harvest walk speed", "x"],
+	["soul_seconds", "Harvest duration", "s"],
 ]
 const OFF_WHEN_ZERO := ["crit_chance", "pierce", "ricochet", "execute_threshold", "knockback",
-	"double_blast_chance", "bleed_stacks", "bleed_fraction", "whirlwind_every", "dash_distance", "dash_cooldown"]
+	"double_blast_chance", "bleed_stacks", "bleed_fraction", "whirlwind_every", "dash_distance", "dash_cooldown",
+	"bleed_spread_targets", "hot_barrel_every", "hot_damage_mult", "hot_projectile_speed", "impact_damage",
+	"soul_harvest_every", "soul_speed_mult", "soul_seconds"]
 
 # ---------------------------------------------------------------- fields --
 # Cadence and damage (all weapons).
@@ -149,9 +184,32 @@ var bleed_stacks: int = 0
 var bleed_fraction: float = 0.0
 var bleed_duration: float = 2.0
 var whirlwind_every: int = 0
-# Sand Step dash (0 cooldown = not unlocked).
+# Bleeding Edge death spread (0 = off; see scripts/combat/bleed_spread.gd).
+var bleed_spread_targets: int = 0
+var bleed_spread_radius: float = 0.0
+# Sand Step dash (0 cooldown = no dash). Weapon base values (Desert Reaper:
+# owned from the start) combined with Sand Step ranks.
 var dash_distance: float = 0.0
 var dash_cooldown: float = 0.0
+# HOT BARREL (projectile weapons; 0 = off). Every hot_barrel_every-th valid
+# trigger pull fires ONE empowered salvo: hot_damage_mult x the per-projectile
+# damage (so a Split Shot fan still shares the doubled budget), flying at
+# hot_projectile_speed for hot_projectile_lifetime, i.e. the ordinary range.
+var hot_barrel_every: int = 0
+var hot_damage_mult: float = 0.0
+var hot_projectile_speed: float = 0.0
+var hot_projectile_lifetime: float = 0.0
+# HEAVY IMPACT (projectile weapons with knockback; 0 = off). Damage a shoved
+# enemy deals to the first enemy body it slams into: impact_fraction of a
+# REFERENCE pellet = the salvo's noncritical budget after damage upgrades /
+# the weapon's BASE projectile count (refresh_derived()).
+var impact_fraction: float = 0.0
+var impact_damage: float = 0.0
+# SOUL HARVEST (0 = off): every soul_harvest_every-th scythe kill multiplies
+# WALKING speed by soul_speed_mult for soul_seconds (refresh, never stack).
+var soul_harvest_every: int = 0
+var soul_speed_mult: float = 0.0
+var soul_seconds: float = 0.0
 
 
 static func build(weapon: WeaponDefinition, ranks: Dictionary, definitions: Array) -> WeaponStats:
@@ -175,6 +233,7 @@ static func build(weapon: WeaponDefinition, ranks: Dictionary, definitions: Arra
 			modifiers[stat] = _combine(int(STAT_RULES[stat]), float(modifiers[stat]), upgrade.get_value(stat, rank))
 	var stats := WeaponStats.new()
 	stats._apply_modifiers(weapon, modifiers)
+	stats.refresh_derived(weapon)
 	return stats
 
 
@@ -227,11 +286,24 @@ func _apply_modifiers(weapon: WeaponDefinition, m: Dictionary) -> void:
 			minf(maxf(weapon.max_projectile_speed, weapon.projectile_speed), HARD_MAX_SPEED))
 		projectile_lifetime = maxf(0.05, weapon.projectile_lifetime * float(m["range_mult"]))
 		# Range is speed * lifetime. Shorten the lifetime if the cap is hit, so
-		# Long Barrel's extra speed never turns into unbounded reach.
+		# extra speed never turns into unbounded reach.
 		var range_cap := minf(maxf(weapon.max_projectile_range, 1.0), HARD_MAX_RANGE)
 		if projectile_speed * projectile_lifetime > range_cap:
 			projectile_lifetime = range_cap / projectile_speed
 		projectile_range = projectile_speed * projectile_lifetime
+		# HOT BARREL: the special allowance is at most HARD_MAX_SPECIAL_SPEED_FACTOR
+		# x the ORDINARY cap and never above HARD_MAX_SPEED; the lifetime keeps
+		# the ordinary range exactly (never more reach, only less flight time).
+		var hot_every := roundi(float(m["hot_barrel_every"]))
+		if hot_every > 0:
+			hot_barrel_every = maxi(hot_every, HARD_MIN_HOT_BARREL_EVERY)
+			hot_damage_mult = clampf(maxf(1.0, float(m["hot_damage_mult"])), 1.0, HARD_MAX_HOT_DAMAGE_MULT)
+			var ordinary_cap := minf(maxf(weapon.max_projectile_speed, weapon.projectile_speed), HARD_MAX_SPEED)
+			var special_cap := minf(ordinary_cap * HARD_MAX_SPECIAL_SPEED_FACTOR, HARD_MAX_SPEED)
+			var speed_factor := clampf(maxf(1.0, float(m["hot_speed_mult"])), 1.0, HARD_MAX_SPECIAL_SPEED_FACTOR)
+			hot_projectile_speed = clampf(projectile_speed * speed_factor, projectile_speed, maxf(special_cap, projectile_speed))
+			hot_projectile_lifetime = maxf(0.02, projectile_range / hot_projectile_speed)
+		impact_fraction = clampf(float(m["impact_fraction"]), 0.0, HARD_MAX_IMPACT_FRACTION)
 		pierce = clampi(roundi(float(m["pierce"])), 0, mini(weapon.max_pierce, HARD_MAX_PIERCE))
 		pierce_damage_keep = clampf(maxf(weapon.pierce_damage_keep, float(m["pierce_keep"])), 0.1, 1.0)
 		ricochet = clampi(roundi(float(m["ricochet"])), 0, mini(weapon.max_ricochets, HARD_MAX_RICOCHET))
@@ -251,16 +323,48 @@ func _apply_modifiers(weapon: WeaponDefinition, m: Dictionary) -> void:
 		bleed_duration = clampf(weapon.bleed_duration, 0.5, 6.0)
 		var every := roundi(float(m["whirlwind_every"]))
 		whirlwind_every = 0 if every <= 0 else maxi(every, maxi(weapon.min_whirlwind_every, HARD_MIN_WHIRLWIND_EVERY))
+		# Spread needs bleed itself; the weapon's own cap and the hard cap bound it.
+		if bleed_stacks > 0:
+			bleed_spread_targets = clampi(roundi(float(m["bleed_spread_targets"])), 0,
+				mini(weapon.max_bleed_spread_targets, HARD_MAX_BLEED_SPREAD_TARGETS))
+		if bleed_spread_targets > 0:
+			bleed_spread_radius = clampf(weapon.bleed_spread_radius, 0.5, HARD_MAX_BLEED_SPREAD_RADIUS)
 
-	# Sand Step is independent of the attack style, so a future shared
-	# mobility upgrade could reuse it for any character.
-	var cooldown := float(m["dash_cooldown"])
+	# Sand Step is independent of the attack style. The weapon's BASE dash (a
+	# free ability, no skill slot) and Sand Step ranks combine with the same
+	# rules as two upgrades: the shortest positive cooldown, the longest
+	# distance. 0 everywhere = no dash (every other character).
+	var cooldown := _combine(RULE_MIN_POSITIVE, maxf(0.0, weapon.base_dash_cooldown), float(m["dash_cooldown"]))
 	if cooldown > 0.0:
 		dash_cooldown = maxf(cooldown, HARD_MIN_DASH_COOLDOWN)
-		dash_distance = clampf(float(m["dash_distance"]), 1.0, HARD_MAX_DASH_DISTANCE)
+		dash_distance = clampf(maxf(weapon.base_dash_distance, float(m["dash_distance"])), 1.0, HARD_MAX_DASH_DISTANCE)
 	else:
 		dash_cooldown = 0.0
 		dash_distance = 0.0
+
+	# Soul Harvest is a kill counter, independent of the attack style as well.
+	var harvest := roundi(float(m["soul_harvest_every"]))
+	if harvest > 0:
+		soul_harvest_every = maxi(harvest, HARD_MIN_SOUL_HARVEST_EVERY)
+		soul_speed_mult = clampf(maxf(1.0, float(m["soul_speed_mult"])), 1.0, HARD_MAX_SOUL_SPEED_MULT)
+		soul_seconds = clampf(float(m["soul_seconds"]), 0.1, HARD_MAX_SOUL_SECONDS)
+
+
+func refresh_derived(weapon: WeaponDefinition) -> void:
+	# Values derived from the FINAL damage. build() calls this, and
+	# UpgradeState calls it again after a run mutation scaled the damage, so
+	# previews, eligibility and attacks always agree. Idempotent.
+	impact_damage = 0.0
+	if weapon == null or impact_fraction <= 0.0 or knockback <= 0.0 \
+			or weapon.attack_style != WeaponDefinition.AttackStyle.PROJECTILE:
+		return
+	# REFERENCE pellet: the noncritical salvo budget after damage upgrades,
+	# divided by the weapon's BASE count, never by the enlarged current count
+	# (Extra Pellets neither weakens it nor multiplies how often it can proc).
+	var reference_pellet := damage
+	if weapon.share_damage_across_projectiles:
+		reference_pellet = damage * float(projectile_count) / float(maxi(1, weapon.projectiles))
+	impact_damage = maxf(0.0, impact_fraction * reference_pellet)
 
 
 func has_dash() -> bool:
@@ -343,4 +447,8 @@ static func format_value(field: String, kind: String, value: float) -> String:
 			return LocText.tr_format("x{value}", {"value": "%.2f" % value})
 		"swing":
 			return LocText.tr_format("every {count} swings", {"count": roundi(value)})
+		"shot":
+			return LocText.tr_format("every {count} shots", {"count": roundi(value)})
+		"kill":
+			return LocText.tr_format("every {count} kills", {"count": roundi(value)})
 	return "%.2f" % value

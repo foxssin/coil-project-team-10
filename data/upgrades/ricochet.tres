@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"ricochet"
 display_name = "RICOCHET"
-description = "Spent bullets bounce to a new nearby enemy."
+description = "Once all Pierce is spent, bullets bounce to a new nearby enemy and glow gold."
 category = 0
 character_tags = PackedStringArray("gunslinger")
 max_rank = 3

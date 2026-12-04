@@ -801,9 +801,20 @@ Player characters, enemies and bosses use the shared two-band, nearest-filtered 
 
 ### Gunslinger balance pass
 
-The starting pistol fires every **0.45 s** (previously 0.20 s), with **18 m** straight-flight range (previously 64 m). Bullet speed stays 32 m/s; lifetime is 0.5625 s. Quickdraw 5 gives 0.27 s, with a 0.25 s floor for combined rate effects. Long Barrel 5 raises range to 27 m. Ricochet keeps its existing bounded hop/lifetime rules; 27 m is the straight-flight cap, not a new total chain-distance cap.
+The starting pistol fires every **0.45 s** (previously 0.20 s), with **18 m** straight-flight range (previously 64 m). Bullet speed stays 32 m/s; lifetime is 0.5625 s. Quickdraw 5 gives 0.27 s, with a 0.25 s floor for combined rate effects. Long Barrel was later replaced by Hot Barrel (see "Character balance pass"); ordinary shots keep 32 m/s and 18 m. Ricochet keeps its existing bounded hop/lifetime rules; 27 m remains the data straight-flight cap, not a new total chain-distance cap.
 
 Split Shot changes coverage, not the primary volley damage budget: 1 damage is shared as 3 x 1/3, 5 x 1/5 or 7 x 1/7. Heavy Rounds and Mastery increase the budget before division; critical hits, Execution and existing chain rules operate on each fractional hit afterwards. A split bullet is never rounded up to 1 damage. Lower damage per target is intentional; a split fan can require multiple hits to defeat a basic zombie. Scythe tuning is unchanged. The later Shotgun volley-sharing policy is documented below. These values are the first feedback-driven tuning pass and need player feedback before further adjustments.
+
+### Character balance pass
+
+Stable upgrade IDs are kept (no save/test migration); only names, data and descriptions changed.
+
+- **Hot Barrel** (`long_barrel`, Gunslinger, 3 ranks): every 12/10/8 valid trigger pulls fire ONE hot salvo with twice the total damage (Split Shot still shares it across its projectiles) and twice the bullet speed (32 -> 64 m/s, bounded to 2x the ordinary cap and the 64 m/s hard limit) over the same 18 m range. Only real, enabled, unpaused attacks count; projectiles, ricochets and Double Blast never do. The HUD shows the counter and READY; hot shots have a fire trail and a deeper report. Ordinary shots no longer gain speed or range.
+- **Pierce then Ricochet**: unchanged order (every pierce first). A bullet that really redirected gets a gold ring and a gold trail (a hot shot keeps its fire trail; a crit keeps its orange core).
+- **Heavy Impact** (`stopping_power`, Scattergunner, 3 ranks): knockback 4/6.5/9 as before; a pellet-shoved survivor hurts the FIRST enemy body it slams into for 50/75/100% of a reference pellet (the salvo budget after damage upgrades / 5 base pellets: 1.0 normally, 1.6 with Extra Pellets 3). Per trigger (including Double Blast): at most 3 impacts, once per source, once per target. No recursion, knockback or procs from impact damage.
+- **Soul Harvest** (`heavy_slash`, Desert Reaper, 3 ranks): every 8/6/4 scythe kills (direct or the scythe's own bleed) give +25% walking speed for 1.5 active seconds (refresh, not stack; total walk multiplier capped at 1.5 with blessings; dash unaffected). Heavy Slash's knockback bonus is gone; the scythe keeps knockback 6.
+- **Sand Step**: the Desert Reaper owns it from the start (3.2 s, 4.5 m, no skill slot). The card improves it to 3.0/2.4/1.8 s and 4.5/5.0/5.5 m and takes a slot when chosen.
+- **Bleeding Edge**: a bleeding kill splits its remaining scythe bleed among the 1/2/3 nearest enemies within 3 m (conserved, same tick times; inherited bleed never spreads or counts as a scythe kill). Processing is bounded: 32 pending requests, 2 sources and 6 transfers per physics step.
 
 
 ### Cistern Challenge and escalating swarms

@@ -21,6 +21,28 @@ extends CharacterBody3D
 # refreshes the bleed without growing it. Ticks call take_hit() with
 # from_bleed = true: no hit sound spam, no knockback, and no new bleed or
 # other proc, so on-hit effects can never recurse.
+# Those stacks are PRIMARY bleed (bleed_stacks; the scythe applied them). A
+# bleeding kill may hand its remaining primary budget to nearby enemies
+# (CombatController + scripts/combat/bleed_spread.gd); recipients store it as
+# INHERITED bleed (inherited_bleed: at most MAX_INHERITED_BLEED entries, each
+# an exact per-tick schedule with its own tick timer, so the remaining tick
+# count and timing are conserved). Inherited ticks are attributed
+# INHERITED_BLEED: they never spread again and never count as a scythe kill.
+#
+# DAMAGE ATTRIBUTION (scripts/combat/damage_source.gd)
+# take_attributed_hit(damage, kind) is take_hit() plus an explicit source
+# kind; the kind of the killing hit is stored in death_cause BEFORE `defeated`
+# fires, and a death that may spread snapshots its remaining primary bleed in
+# death_bleed_residue. The run consumes both exactly once
+# (CombatController.on_kill_accepted, guarded by death_procs_claimed).
+#
+# HEAVY IMPACT (scripts/combat/impact_context.gd)
+# A pellet that hits this enemy while it SURVIVES and accepts real knockback
+# arms it (arm_impact). While it still carries that knockback, the first
+# eligible enemy body among its own slide contacts (the same loop that offers
+# the harmless neighbour nudge) takes the trigger's impact damage, once per
+# source and target, at most 3 per trigger. It disarms on proc, when the
+# knockback has decayed, on death and on leaving the tree.
 #
 # UNTARGETABLE PHASES (one shared policy: can_take_damage())
 # While can_take_damage() is false (dead, a burrowed boss, an airborne Carrion
@@ -138,9 +160,16 @@ const BODY := preload("res://scripts/physics/body_contacts.gd")
 # scripts/presentation/shared_geometry.gd). Variants inherit this constant.
 # Never resize a mesh obtained from it; materials stay private per enemy.
 const SharedGeometry := preload("res://scripts/presentation/shared_geometry.gd")
+const DamageSource := preload("res://scripts/combat/damage_source.gd")
+const ImpactContext := preload("res://scripts/combat/impact_context.gd")
 const DEATH_EPSILON := 0.001
 const MAX_BLEED_STACKS := 5
 const BLEED_TICK_INTERVAL := 0.5
+# Inherited (spread) bleed entries one enemy may hold at once. A full enemy is
+# simply not an eligible recipient, so no budget is ever overwritten.
+const MAX_INHERITED_BLEED := 3
+# Longest inherited schedule accepted (ticks): bounded memory per entry.
+const MAX_INHERITED_TICKS := 12
 const BLEED_FLASH := Color(0.9, 0.05, 0.05)
 const CARRIER_GLOW := Color(0.3, 1.0, 0.35)
 const CARRIER_GLOW_ENERGY := 0.9
@@ -221,12 +250,34 @@ var crowd_wakes := 0
 @onready var _contact_area: Area3D = $ContactArea
 
 
-# Active bleed stacks: each entry is {"per_tick": float, "ticks_left": int}.
-# All stacks share one tick timer, so the cost per enemy is one countdown.
+# Active PRIMARY bleed stacks: each entry is {"per_tick": float,
+# "ticks_left": int} plus an optional "spread": int (the recipients its
+# payload allows on death). All stacks share one tick timer, so the cost per
+# enemy is one countdown.
 var bleed_stacks: Array[Dictionary] = []
 var bleed_tick_timer: float = 0.0
 # Total bleed damage this enemy has received (diagnostics for validation).
 var bleed_damage_taken: float = 0.0
+# INHERITED bleed (see BLEED): {"schedule": PackedFloat64Array (damage per
+# remaining tick, next first), "index": int, "timer": float}.
+var inherited_bleed: Array[Dictionary] = []
+var inherited_bleed_taken: float = 0.0
+
+# DAMAGE ATTRIBUTION (see header). _incoming_cause is only set for the
+# duration of one take_attributed_hit() call.
+var _incoming_cause: int = DamageSource.NONE
+var death_cause: int = DamageSource.NONE
+# {"schedule": PackedFloat64Array, "timer": float, "spread": int,
+# "radius": float} or empty; consumed once by take_bleed_residue().
+var death_bleed_residue: Dictionary = {}
+# Set by the run when it consumed this death's procs (duplicate guard).
+var death_procs_claimed := false
+
+# HEAVY IMPACT (see header): the armed trigger context, or null.
+var _impact_context: ImpactContext = null
+# Diagnostics (validation; never read by gameplay).
+var impact_procs_dealt: int = 0
+var impact_arms: int = 0
 
 # Rescue carrier state (see RESCUE CARRIER above). health_multiplier is set
 # by configure_cure_carrier() before _ready() and applied once there.
@@ -392,7 +443,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	# The behavior decides where to go; knockback is added on top for every
-	# variant, so Stopping Power and Heavy Slash push Jackals and Bloated too.
+	# variant, so Heavy Impact pellets and the scythe push Jackals and Bloated too.
 	var desired := _behavior_velocity(delta, to_player)
 	# A pending body shove (BODY COLLISIONS). The part of the pursuit that
 	# presses back into the pusher is dropped for this step: the pusher's body
@@ -419,8 +470,12 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		crowd_motion_queries += 1
 		_record_crowd_motion(to_player, knock, shove, before, requested)
-		# Only weapon knockback, never a received shove, can nudge a neighbour.
+		# Only weapon knockback, never a received shove, can nudge a neighbour
+		# (and, when armed, deal one Heavy Impact).
 		_transfer_knockback_contacts(knock)
+		if _impact_context != null and (is_dead or knockback_velocity.length() < BODY.KNOCKBACK_TRANSFER_MIN_SPEED):
+			# The shove is over (or the body died from an impact elsewhere).
+			_impact_context = null
 	else:
 		# Resting: the body stays exactly where it is and NOTHING is banked
 		# (the skipped step's motion is simply not requested). The zero
@@ -679,10 +734,54 @@ func _transfer_knockback_contacts(knock: Vector3) -> void:
 		if into <= 0.0:
 			continue
 		handled += 1
+		if _impact_context != null:
+			_try_impact(other)
 		var offer := minf(into * BODY.KNOCKBACK_TRANSFER_FRACTION, BODY.KNOCKBACK_TRANSFER_MAX_SPEED) \
 			* BODY.mass_factor(get_body_mass(), float(other.get_body_mass()))
 		if float(other.receive_body_shove(-normal * offer, self)) > 0.0:
 			knockback_transfers += 1
+
+
+# ---------------------------------------------------------- heavy impact --
+
+func arm_impact(context: ImpactContext) -> bool:
+	# Called by a pellet right after it knocked this SURVIVOR back. Only real,
+	# accepted knockback arms (a telegraphing boss or an untargetable phase
+	# refuses knockback and therefore stays unarmed). A newer trigger's
+	# context replaces an older one; one source procs once per trigger.
+	if context == null or is_dead or not can_take_damage():
+		return false
+	if knockback_velocity.length() < BODY.KNOCKBACK_TRANSFER_MIN_SPEED:
+		return false
+	if not context.can_arm(get_instance_id()):
+		return false
+	_impact_context = context
+	impact_arms += 1
+	return true
+
+
+func is_impact_armed() -> bool:
+	return _impact_context != null
+
+
+func _try_impact(other: Node) -> void:
+	# `other` is a slide contact this knocked body pressed into (a wall or the
+	# player never reaches here). Eligible: a live, damageable enemy body.
+	if not other.has_method("take_attributed_hit") or not other.has_method("can_take_damage"):
+		return
+	if bool(other.get("is_dead")) or not bool(other.call("can_take_damage")):
+		return
+	var context := _impact_context
+	var result := context.claim(get_instance_id(), other.get_instance_id())
+	if result == ImpactContext.CLAIM_TARGET_USED or result == ImpactContext.CLAIM_SELF:
+		# Not eligible for THIS trigger; a later contact may still be.
+		return
+	_impact_context = null
+	if result != ImpactContext.CLAIM_OK:
+		return
+	impact_procs_dealt += 1
+	# Flat damage only: no knockback, bleed, crit or proc of any kind.
+	other.call("take_attributed_hit", context.damage, DamageSource.IMPACT)
 
 
 func _update_body_collision(delta: float) -> void:
@@ -756,7 +855,9 @@ func _update_player_collision() -> void:
 func _exit_tree() -> void:
 	# Despawn, cap replacement, area clean-up and teardown: drop temporary
 	# exceptions while both RIDs are still valid. Variants call super().
+	# An armed Heavy Impact never survives leaving the arena.
 	_body_release.clear()
+	_impact_context = null
 
 
 func can_take_damage() -> bool:
@@ -826,7 +927,14 @@ func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
 		GameAudio.play_sfx(definition.hit_sound)
 		return false
 	health = 0.0
+	# DAMAGE ATTRIBUTION: record the killing kind and, for a death that may
+	# spread, the remaining PRIMARY bleed, BEFORE `defeated` fires.
+	death_cause = _incoming_cause
+	if DamageSource.may_spread_bleed(death_cause):
+		death_bleed_residue = _primary_bleed_residue()
 	bleed_stacks.clear()
+	inherited_bleed.clear()
+	_impact_context = null
 
 	# Guard immediately, before listeners react and before animation ends.
 	# Disable body collisions now so the corpse does not block more shots,
@@ -865,11 +973,54 @@ func _on_death() -> void:
 	pass
 
 
-func apply_bleed(total_damage: float, duration: float, max_stacks: int) -> void:
+func take_attributed_hit(damage: float, kind: int) -> bool:
+	# take_hit() with an explicit DamageSource kind (see DAMAGE ATTRIBUTION).
+	# Goes through the (possibly overridden) take_hit, so every phase rule of
+	# a variant still decides. Bleed kinds are proc-free bleed damage.
+	_incoming_cause = kind
+	var killed := take_hit(damage, DamageSource.is_bleed(kind))
+	_incoming_cause = DamageSource.NONE
+	return killed
+
+
+func take_bleed_residue() -> Dictionary:
+	# The run consumes the death's remaining primary bleed exactly once.
+	var residue := death_bleed_residue
+	death_bleed_residue = {}
+	return residue
+
+
+func _primary_bleed_residue() -> Dictionary:
+	# Remaining PRIMARY bleed as one exact schedule: entry i is the damage of
+	# the (i+1)-th future tick, `timer` the seconds until the first of them
+	# (the shared tick timer). Stacks never applied with a spread allowance
+	# (spread 0) do not spread. Inherited bleed is never part of it.
+	var spread := 0
+	var longest := 0
+	for stack in bleed_stacks:
+		spread = maxi(spread, int(stack.get("spread", 0)))
+		longest = maxi(longest, int(stack["ticks_left"]))
+	if spread <= 0 or longest <= 0:
+		return {}
+	var schedule := PackedFloat64Array()
+	schedule.resize(mini(longest, MAX_INHERITED_TICKS))
+	schedule.fill(0.0)
+	var radius := 0.0
+	for stack in bleed_stacks:
+		radius = maxf(radius, float(stack.get("radius", 0.0)))
+		for index in range(mini(int(stack["ticks_left"]), schedule.size())):
+			schedule[index] += float(stack["per_tick"])
+	return {"schedule": schedule, "timer": clampf(bleed_tick_timer, 0.0, BLEED_TICK_INTERVAL),
+		"spread": spread, "radius": radius}
+
+
+func apply_bleed(total_damage: float, duration: float, max_stacks: int, spread_targets: int = 0,
+		spread_radius: float = 0.0) -> void:
 	# Called by CombatController for a SURVIVING enemy hit by a Bleeding Edge
 	# slash. total_damage is spread over ticks every BLEED_TICK_INTERVAL
 	# seconds. max_stacks comes from the attack snapshot and is clamped again
 	# here, so neither data nor a bug can grow an unbounded stack list.
+	# spread_targets/radius: the snapshot's death-spread allowance (0 = none).
 	if not can_take_damage() or not (total_damage > 0.0) or max_stacks <= 0:
 		return
 	var cap := mini(max_stacks, MAX_BLEED_STACKS)
@@ -880,7 +1031,44 @@ func apply_bleed(total_damage: float, duration: float, max_stacks: int) -> void:
 	if bleed_stacks.is_empty():
 		# First stack: the first tick lands one interval after the slash.
 		bleed_tick_timer = BLEED_TICK_INTERVAL
-	bleed_stacks.append({"per_tick": total_damage / float(ticks), "ticks_left": ticks})
+	var stack := {"per_tick": total_damage / float(ticks), "ticks_left": ticks}
+	if spread_targets > 0:
+		stack["spread"] = clampi(spread_targets, 0, 3)
+		stack["radius"] = maxf(0.0, spread_radius)
+	bleed_stacks.append(stack)
+
+
+func can_receive_inherited_bleed() -> bool:
+	return not is_dead and can_take_damage() and inherited_bleed.size() < MAX_INHERITED_BLEED
+
+
+func receive_inherited_bleed(schedule: PackedFloat64Array, timer: float) -> bool:
+	# One spread transfer (CombatController / bleed_spread.gd). The schedule
+	# is kept EXACTLY (no rounding, no extra tick, no compression): entry i
+	# lands at timer + i * BLEED_TICK_INTERVAL from now. Refused (false) when
+	# untargetable or full, so the caller can pick another recipient.
+	if not can_receive_inherited_bleed() or schedule.is_empty():
+		return false
+	var kept := schedule.slice(0, MAX_INHERITED_TICKS)
+	inherited_bleed.append({"schedule": kept, "index": 0,
+		"timer": clampf(timer, 0.0001, BLEED_TICK_INTERVAL) if is_finite(timer) else BLEED_TICK_INTERVAL})
+	return true
+
+
+func get_inherited_bleed_remaining() -> float:
+	# Damage still owed by inherited entries (validation reads it).
+	var total := 0.0
+	for entry in inherited_bleed:
+		var schedule: PackedFloat64Array = entry["schedule"]
+		for index in range(int(entry["index"]), schedule.size()):
+			total += schedule[index]
+	return total
+
+
+func flash_bleed_transfer() -> void:
+	# A short dark-red pulse on THIS enemy's private material (no sound).
+	if not is_dead and hit_material != null:
+		_play_hit_feedback(false, BLEED_FLASH)
 
 
 func get_bleed_stack_count() -> int:
@@ -889,9 +1077,10 @@ func get_bleed_stack_count() -> int:
 
 func _update_bleed(delta: float) -> void:
 	# Suspended (not dropped) while untargetable; see UNTARGETABLE PHASES.
-	if bleed_stacks.is_empty() or not can_take_damage():
+	if (bleed_stacks.is_empty() and inherited_bleed.is_empty()) or not can_take_damage():
 		return
-	bleed_tick_timer -= delta
+	if not bleed_stacks.is_empty():
+		bleed_tick_timer -= delta
 	# A very long frame may owe several ticks; the loop is bounded by the
 	# largest possible tick count so it can never spin.
 	var guard := 0
@@ -909,9 +1098,37 @@ func _update_bleed(delta: float) -> void:
 			if int(stack["ticks_left"]) > 0:
 				remaining.append(stack)
 		bleed_stacks = remaining
-		take_hit(tick_damage, true)
+		take_attributed_hit(tick_damage, DamageSource.PRIMARY_BLEED)
 		if is_dead:
 			return
+	if not inherited_bleed.is_empty():
+		_update_inherited_bleed(delta)
+
+
+func _update_inherited_bleed(delta: float) -> void:
+	# Each inherited entry keeps its own timer (exact timing of the dead
+	# source). All ticks due this step are dealt as ONE proc-free hit.
+	var due := 0.0
+	for entry in inherited_bleed:
+		var schedule: PackedFloat64Array = entry["schedule"]
+		var timer := float(entry["timer"]) - delta
+		var index := int(entry["index"])
+		var guard := 0
+		while timer <= 0.0 and index < schedule.size() and guard < 16:
+			guard += 1
+			due += schedule[index]
+			index += 1
+			timer += BLEED_TICK_INTERVAL
+		entry["timer"] = timer
+		entry["index"] = index
+	var remaining: Array[Dictionary] = []
+	for entry in inherited_bleed:
+		if int(entry["index"]) < (entry["schedule"] as PackedFloat64Array).size():
+			remaining.append(entry)
+	inherited_bleed = remaining
+	if due > 0.0:
+		inherited_bleed_taken += due
+		take_attributed_hit(due, DamageSource.INHERITED_BLEED)
 
 
 func _play_hit_feedback(lethal: bool, flash_color: Color = Color.WHITE) -> void:

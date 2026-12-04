@@ -61,7 +61,8 @@ extends Node3D
 #   director -> hazards -> oasis field -> travel -> heartbeat -> HUD
 #   -> discovery hints
 # PHYSICS ORDER (_physics_process, PLAYING only; re-checked after each step)
-#   cure pickups -> oasis channel -> contact poll -> portal channel
+#   cure pickups -> oasis channel -> contact poll -> portal channel ->
+#   weapon effects (bounded Bleeding Edge spread queue)
 # so a cure or a completed drink reached in the same step is applied before a
 # bite is judged, and an accepted hit resets the portal channel before a
 # travel could commit. The end of Sand Step protection replays the first
@@ -670,6 +671,8 @@ func _physics_process(delta: float) -> void:
 		combat.poll_contact_hits()
 	if flow.is_playing():
 		travel.advance_channel(delta)
+	if flow.is_playing():
+		combat.advance_effects(delta)
 
 
 func _on_contact_protection_ended() -> void:
@@ -863,6 +866,9 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 	if progress_run != null and not progress_run.record_kill(enemy.definition.id, enemy.get_instance_id()):
 		return
 	kill_count += 1
+	# Weapon death procs (Soul Harvest, Bleeding Edge spread) for THIS
+	# accepted kill, once; the controller decides from the killing kind.
+	combat.on_kill_accepted(enemy)
 	var reward := 1
 	var drop_chance := 0.0
 	var carrier := false
@@ -1091,7 +1097,23 @@ func _update_ability_hud() -> void:
 		lines.append(LocText.translate("Whirlwind: next swing"))
 	elif swings > 0:
 		lines.append(LocText.tr_format("Whirlwind in {count} swings", {"count": swings + 1}))
+	var stats: WeaponStats = player.get_stats()
+	if stats.hot_barrel_every > 0:
+		if player.get_hot_barrel_shots_left() == 0:
+			lines.append(LocText.translate("Hot Barrel: READY"))
+		else:
+			lines.append(LocText.tr_format("Hot Barrel: {count} / {max}",
+				{"count": player.hot_barrel_counter, "max": stats.hot_barrel_every}))
+	if stats.soul_harvest_every > 0:
+		if player.is_soul_harvest_active():
+			lines.append(LocText.tr_format("Soul Harvest: +{percent}% walk ({seconds}s)", {
+				"percent": roundi((float(player.soul_buff_multiplier) - 1.0) * 100.0),
+				"seconds": "%.1f" % float(player.soul_buff_remaining)}))
+		else:
+			lines.append(LocText.tr_format("Soul Harvest: {count} / {max}",
+				{"count": player.soul_kill_counter, "max": stats.soul_harvest_every}))
 	hud.update_abilities("\n".join(lines), dash_ratio)
+	hud.set_dash_prompt(player.has_dash())
 
 
 func _update_locators() -> void:

@@ -50,9 +50,19 @@ func run() -> void:
 		check(upgrades.apply(&"quickdraw"), "Quickdraw rank remains effective")
 		check(upgrades.get_stats().interval >= character.weapon.minimum_interval, "Quickdraw respects cadence floor")
 	check(is_equal_approx(upgrades.get_stats().interval, 0.27), "Quickdraw 5 is 0.27 seconds")
-	for rank in range(5):
-		check(upgrades.apply(&"long_barrel"), "Long Barrel rank remains effective")
-	check(is_equal_approx(upgrades.get_stats().projectile_range, 27.0), "Long Barrel 5 reaches 27m")
+	# Hot Barrel (stable id long_barrel) replaced Long Barrel: 3 effective
+	# ranks, ordinary shots keep the base 32 m/s and 18 m, the hot salvo flies
+	# at the bounded 64 m/s special allowance over the same 18 m.
+	var periods := [12, 10, 8]
+	for rank in range(3):
+		check(upgrades.apply(&"long_barrel"), "Hot Barrel rank %d remains effective" % (rank + 1))
+		check(upgrades.get_stats().hot_barrel_every == periods[rank], "Hot Barrel rank %d fires every %d pulls" % [rank + 1, periods[rank]])
+	check(not upgrades.is_eligible(&"long_barrel"), "Hot Barrel stops at 3 ranks")
+	check(is_equal_approx(upgrades.get_stats().projectile_range, 18.0) and is_equal_approx(upgrades.get_stats().projectile_speed, 32.0),
+		"ordinary shots lose the old permanent range/speed increase")
+	check(is_equal_approx(upgrades.get_stats().hot_projectile_speed, 64.0)
+		and is_equal_approx(upgrades.get_stats().hot_projectile_speed * upgrades.get_stats().hot_projectile_lifetime, 18.0),
+		"the hot salvo doubles speed and keeps the ordinary range")
 	var lines := upgrades.preview_lines(&"split_shot")
 	check(str(lines).contains("Damage per hit") and str(lines).contains("Projectiles"), "Split Shot preview exposes the damage tradeoff")
 	var arm := MutationState.new()

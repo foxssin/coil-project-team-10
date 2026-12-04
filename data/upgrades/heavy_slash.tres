@@ -5,12 +5,14 @@
 [resource]
 script = ExtResource("1_upgrade")
 id = &"heavy_slash"
-display_name = "HEAVY SLASH"
-description = "Slashes push survivors further back."
+display_name = "SOUL HARVEST"
+description = "Scythe kills charge a short burst of walking speed."
 category = 1
 character_tags = PackedStringArray("desert_reaper")
 max_rank = 3
 weight = 0.8
 rank_values = {
-"knockback_mult": PackedFloat32Array(1.35, 1.7, 2.0)
+"soul_harvest_every": PackedFloat32Array(8.0, 6.0, 4.0),
+"soul_speed_mult": PackedFloat32Array(1.25, 1.25, 1.25),
+"soul_seconds": PackedFloat32Array(1.5, 1.5, 1.5)
 }

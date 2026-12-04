@@ -50,7 +50,7 @@ extends Resource
 # Fraction of knockback ignored (0 = full push, 0.6 = keeps 40%). The
 # shipped Walker/Runner/Tank keep 0 so the existing saber push is unchanged.
 # Boss definitions can use a high value (the Dune Abomination uses 0.85),
-# reducing Stopping Power and Heavy Slash without making them ineffective.
+# reducing Heavy Impact and scythe knockback without making them ineffective.
 @export_range(0.0, 0.95) var knockback_resistance: float = 0.0
 @export var radius: float = 0.45
 @export var height: float = 1.8

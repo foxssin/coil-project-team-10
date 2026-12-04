@@ -34,8 +34,10 @@ const HIT_FLASH_COLOR := Color(0.35, 0.85, 0.2)
 const CURE_FLASH_COLOR := Color(0.75, 1.0, 0.85)
 var flash_tween: Tween
 
-# Ability feedback: Sand Step readiness/cooldown and the
-# Whirlwind countdown. Both stay hidden until an upgrade unlocks them.
+# Ability feedback: Sand Step readiness/cooldown (from the start for a base
+# dash), the Whirlwind countdown, the Hot Barrel shot counter / READY and the
+# Soul Harvest kill counter / active burst. Each line stays hidden until the
+# ability exists.
 @onready var ability_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/AbilityLabel
 @onready var dash_progress: ProgressBar = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/DashProgress
 const DASH_READY_COLOR := Color(1.0, 0.86, 0.6)
@@ -136,6 +138,7 @@ const HINT_AFTER_SWITCH_SECONDS := 6.0
 var controls_hint: PromptBar
 var _hint_until := HINT_SECONDS
 var _hints_disabled := false
+var _hint_has_dash := false
 var _last_elapsed := 0.0
 var _toast_message: Variant = null
 
@@ -190,9 +193,26 @@ func _build_controls_hint() -> void:
 	controls_hint.offset_bottom = -12.0
 	controls_hint.offset_top = -40.0
 	controls_hint.offset_right = 520.0
-	controls_hint.set_entries([[GameInput.PROMPT_MOVE, LocText.mark("Move")], [GameInput.PROMPT_AIM, LocText.mark("Aim")],
-		[&"shoot", LocText.mark("Attack")], [GameInput.PAUSE_ACTION, LocText.mark("Pause")]])
+	controls_hint.set_entries(_hint_entries(false))
 	add_child(controls_hint)
+
+
+func _hint_entries(with_dash: bool) -> Array:
+	var entries := [[GameInput.PROMPT_MOVE, LocText.mark("Move")], [GameInput.PROMPT_AIM, LocText.mark("Aim")],
+		[&"shoot", LocText.mark("Attack")]]
+	if with_dash:
+		entries.append([&"dash", LocText.mark("Sand Step (dash)")])
+	entries.append([GameInput.PAUSE_ACTION, LocText.mark("Pause")])
+	return entries
+
+
+func set_dash_prompt(enabled: bool) -> void:
+	# The run reports whether the player owns a dash (a base ability such as
+	# the Desert Reaper's, or a Sand Step rank). Rebuilt only on a change.
+	if controls_hint == null or enabled == _hint_has_dash:
+		return
+	_hint_has_dash = enabled
+	controls_hint.set_entries(_hint_entries(enabled))
 
 
 func update_run(survival: bool, elapsed: float, kills: int, difficulty: int, time_limit: float,

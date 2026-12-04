@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"sand_step"
 display_name = "SAND STEP"
-description = "Dash with {input:dash}. Brief contact protection."
+description = "Sand Step {input:dash} recharges faster and dashes further."
 category = 1
 character_tags = PackedStringArray("desert_reaper")
 max_rank = 3

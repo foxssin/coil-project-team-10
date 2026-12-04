@@ -17,7 +17,31 @@ extends CharacterBody3D
 #   crit_chance > 0            roll a critical hit per projectile
 #   double_blast_chance > 0    maybe schedule ONE weaker follow-up volley
 #   whirlwind_every > 0        every Nth swing becomes a 360-degree swing
-#   dash_cooldown > 0          Sand Step dash on the "dash" action (Space)
+#   dash_cooldown > 0          Sand Step dash on the "dash" action (Space);
+#                              a weapon may own it from rank 0
+#                              (WeaponDefinition.base_dash_*, the Reaper)
+#   hot_barrel_every > 0       every Nth valid trigger pull is ONE hot salvo
+#   impact_damage > 0          each trigger shares one Heavy Impact budget
+#   soul_harvest_every > 0     every Nth scythe kill: short walk-speed burst
+#
+# HOT BARREL (run-owned, this Player)
+# hot_barrel_counter counts VALID trigger pulls of a projectile weapon:
+# _perform_attack() only runs for an enabled, unpaused, ready, aimed attack,
+# so blocked/paused/disabled attempts never count. Projectiles, pellets,
+# impacts, ricochets and Double Blast follow-ups never count. When the counter
+# reaches hot_barrel_every, THIS trigger fires one empowered salvo
+# (AttackPayload.make_empowered) and the counter restarts at 0; a rank change
+# never banks catch-up shots (at most one empowered salvo per trigger).
+# Restart creates a new Player (counter 0); area travel keeps it.
+#
+# SOUL HARVEST (run-owned, this Player)
+# CombatController reports every ACCEPTED scythe kill (DamageSource: direct
+# melee or primary bleed) once through register_scythe_kill(). Every
+# soul_harvest_every-th one starts (or REFRESHES, never stacks) a walking
+# buff of soul_speed_mult for soul_seconds of active time; the duration only
+# counts down in physics steps with combat enabled, so pause/modals/travel
+# freeze it. get_walk_speed() applies it under MAX_WALK_MULTIPLIER together
+# with blessings and identity; the Sand Step dash never uses it.
 #
 # The choices come from endless character LEVELS (kill XP,
 # owned by the arena's RunState), not from fixed kill milestones. Player
@@ -65,6 +89,7 @@ extends CharacterBody3D
 # before by the enemies' ContactAreas.
 const CHARACTERS := preload("res://scripts/characters/character_catalog.gd")
 const BODY := preload("res://scripts/physics/body_contacts.gd")
+const ImpactContext := preload("res://scripts/combat/impact_context.gd")
 signal shot_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
 signal melee_requested(origin: Vector3, direction: Vector3, payload: AttackPayload, critical: bool)
 # Sand Step feedback for the HUD/tests, and the end of contact protection so
@@ -95,6 +120,7 @@ const DASH_COLOR := Color(1.0, 0.78, 0.42)
 # The pulse/blink phase comes from the arena's run clock, so it freezes with
 # the pause menu and the upgrade modal like everything else.
 const INFECTION_COLOR := Color(0.35, 1.0, 0.3)
+const SOUL_COLOR := Color(0.55, 0.85, 1.0)
 const IMMUNITY_BLINK_HZ := 8.0
 const IMMUNITY_TRANSPARENCY := 0.55
 
@@ -131,6 +157,9 @@ enum MovePhase { NORMAL, DASHING, GRACE }
 # rules: the pump is still scheduled inside the (now shorter) cooldown.
 const MAX_BLESSING_MOVE_MULTIPLIER := 1.5
 const MAX_BLESSING_ATTACK_RATE_MULTIPLIER := 1.5
+# Total WALKING multiplier a temporary perk (Soul Harvest) may reach together
+# with blessings and identity. It never lowers what those already give.
+const MAX_WALK_MULTIPLIER := 1.5
 
 @export var movement_speed: float = 8.0
 var blessing_move_multiplier: float = 1.0
@@ -180,6 +209,19 @@ var double_blast_count: int = 0
 # WHIRLWIND: counts ordinary swings; the Nth swing is radial and resets it.
 var swing_counter: int = 0
 var whirlwind_count: int = 0
+
+# HOT BARREL (see header): valid trigger pulls since the last hot salvo.
+var hot_barrel_counter: int = 0
+var hot_salvos: int = 0
+# Valid projectile triggers in total (diagnostics for validation).
+var projectile_triggers: int = 0
+
+# SOUL HARVEST (see header).
+var soul_kill_counter: int = 0
+var soul_buff_remaining: float = 0.0
+var soul_buff_multiplier: float = 1.0
+var soul_procs: int = 0
+var soul_kills_counted: int = 0
 
 # SAND STEP state. dash_cooldown_remaining counts from the START of a dash.
 var move_phase: MovePhase = MovePhase.NORMAL
@@ -478,6 +520,7 @@ func _physics_process(delta: float) -> void:
 		weapon_pivot.look_at(weapon_pivot.global_position + direction, Vector3.UP)
 	if not combat_enabled:
 		return
+	_update_soul_harvest(delta)
 	_update_follow_up(delta)
 	_update_pending_volley(delta)
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
@@ -606,9 +649,26 @@ func _perform_attack(direction: Vector3) -> void:
 			melee_requested.emit(origin, direction, payload, _roll_critical(payload))
 			_animate_swing(payload)
 		_:
-			_fire_volley(origin, direction, payload)
+			projectile_triggers += 1
+			# Heavy Impact: ONE budget per original trigger, shared by every
+			# pellet, Pierce hit and the Double Blast follow-up below.
+			if stats.impact_damage > 0.0:
+				payload.impact = ImpactContext.new(stats.impact_damage)
+			# Hot Barrel: count this valid trigger pull (see HOT BARREL).
+			var salvo := payload
+			if stats.hot_barrel_every > 0:
+				hot_barrel_counter += 1
+				if hot_barrel_counter >= stats.hot_barrel_every:
+					hot_barrel_counter = 0
+					hot_salvos += 1
+					salvo = payload.make_empowered(stats)
+					# A heavier report: the same one shot sound, lower pitch.
+					sound = &""
+					GameAudio.play_sfx(weapon.attack_sound, 0.78)
+			_fire_volley(origin, direction, salvo)
 			# Double Blast: roll only for a primary trigger, only when no
 			# follow-up is already pending. Bounded to one extra volley.
+			# Built from the ORDINARY payload: never empowered.
 			if stats.double_blast_chance > 0.0 and pending_volley == null \
 					and combat_rng.randf() < stats.double_blast_chance:
 				pending_volley = payload.make_follow_up(stats.double_blast_pellet_fraction)
@@ -939,6 +999,11 @@ func _refresh_body_visual() -> void:
 			body_material.emission_enabled = true
 			body_material.emission = INFECTION_COLOR
 			body_material.emission_energy_multiplier = 0.35 + 1.1 * wave
+		elif soul_buff_remaining > 0.0:
+			# Soul Harvest: a pale spirit glow on THIS player's own material.
+			body_material.emission_enabled = true
+			body_material.emission = SOUL_COLOR
+			body_material.emission_energy_multiplier = 0.9
 		else:
 			body_material.emission_enabled = false
 		if body_mesh != null:
@@ -952,6 +1017,8 @@ func _refresh_body_visual() -> void:
 			body_sprite.modulate = Color(1.4, 1.15, 0.7, alpha)
 		elif status_infected:
 			body_sprite.modulate = Color(0.5, 1.0 + 0.5 * wave, 0.5, alpha)
+		elif soul_buff_remaining > 0.0:
+			body_sprite.modulate = Color(0.85, 1.1, 1.3, alpha)
 		else:
 			body_sprite.modulate = Color(1.0, 1.0, 1.0, alpha)
 
@@ -1012,10 +1079,57 @@ func set_blessing_modifiers(move_multiplier: float, attack_rate_multiplier: floa
 func get_walk_speed() -> float:
 	# Identity modifies WALKING only. Dash length and dash velocity retain
 	# their upgrade-defined limits; oasis blessings multiply independently.
+	return movement_speed * get_walk_multiplier()
+
+
+func get_walk_multiplier() -> float:
+	# Blessing x identity as before; an active Soul Harvest multiplies on top
+	# but the TOTAL never exceeds MAX_WALK_MULTIPLIER because of it (a value
+	# already above the cap from blessing/identity alone is kept, not cut).
 	var mutation_move := 1.0
 	if upgrades.mutations != null:
 		mutation_move = upgrades.mutations.multiplier(&"move_multiplier")
-	return movement_speed * blessing_move_multiplier * mutation_move
+	var base := blessing_move_multiplier * mutation_move
+	if soul_buff_remaining > 0.0 and soul_buff_multiplier > 1.0:
+		return minf(base * soul_buff_multiplier, maxf(base, MAX_WALK_MULTIPLIER))
+	return base
+
+
+# ---------------------------------------------------------- soul harvest --
+
+func register_scythe_kill() -> bool:
+	# One ACCEPTED scythe kill (CombatController guards duplicates). Returns
+	# true when this kill started/refreshed the buff. Without Soul Harvest it
+	# counts nothing, so taking the card later starts from zero.
+	var stats := upgrades.get_stats()
+	if stats.soul_harvest_every <= 0:
+		return false
+	soul_kills_counted += 1
+	soul_kill_counter += 1
+	if soul_kill_counter < stats.soul_harvest_every:
+		return false
+	soul_kill_counter = 0
+	soul_procs += 1
+	# Refresh (not stack): the latest proc's duration and multiplier.
+	soul_buff_remaining = stats.soul_seconds
+	soul_buff_multiplier = stats.soul_speed_mult
+	GameAudio.play_sfx(&"sand_step_ready", 1.35)
+	_refresh_body_visual()
+	return true
+
+
+func is_soul_harvest_active() -> bool:
+	return soul_buff_remaining > 0.0
+
+
+func _update_soul_harvest(delta: float) -> void:
+	# Active time only (called after the combat_enabled gate).
+	if soul_buff_remaining <= 0.0:
+		return
+	soul_buff_remaining = maxf(0.0, soul_buff_remaining - delta)
+	if soul_buff_remaining <= 0.0:
+		soul_buff_multiplier = 1.0
+		_refresh_body_visual()
 
 
 func get_attack_interval_floor() -> float:
@@ -1035,6 +1149,14 @@ func get_attack_interval(stats: WeaponStats = null) -> float:
 
 func get_upgrade_rank(id: StringName) -> int:
 	return upgrades.get_rank(id)
+
+
+func get_hot_barrel_shots_left() -> int:
+	# -1 without Hot Barrel; 0 means "the next valid trigger is hot".
+	var every := upgrades.get_stats().hot_barrel_every
+	if every <= 0:
+		return -1
+	return maxi(0, every - hot_barrel_counter - 1)
 
 
 func get_whirlwind_swings_left() -> int:

@@ -56,7 +56,7 @@ extends Resource
 # Minimum time from the end of one charge to the next telegraph (seconds).
 @export var cooldown_seconds: float = 2.6
 # A knockback impulse at least this strong (after resistance) interrupts a
-# charge and sends the attacker straight to RECOVER (Saber, Stopping Power).
+# charge and sends the attacker straight to RECOVER (Scythe, Heavy Impact).
 @export var stagger_knockback: float = 2.5
 # At most this many attackers (of ANY type using a ChargeAttack) may be in
 # TELEGRAPH or CHARGE at the same time; the others keep circling.

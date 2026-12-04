@@ -303,8 +303,8 @@ msgstr "Scattergunner\nShotgun (Medium)"
 msgid "Strength: Precision and range\nWeakness: One starting projectile"
 msgstr "Strength: Precision and range\nWeakness: One starting projectile"
 
-msgid "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
-msgstr "Strength: Wide scythe sweeps hit groups and push back\nWeakness: Close combat only"
+msgid "Strength: Wide scythe sweeps and a Sand Step dash from the start\nWeakness: Close combat only"
+msgstr "Strength: Wide scythe sweeps and a Sand Step dash from the start\nWeakness: Close combat only"
 
 msgid "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
 msgstr "Strength: Close-range burst damage\nWeakness: Slow, short-range shots"
@@ -500,6 +500,30 @@ msgstr "Dash distance"
 msgid "Dash cooldown"
 msgstr "Dash cooldown"
 
+msgid "Bleed spread targets"
+msgstr "Bleed spread targets"
+
+msgid "Hot Barrel"
+msgstr "Hot Barrel"
+
+msgid "Hot salvo damage"
+msgstr "Hot salvo damage"
+
+msgid "Hot salvo speed"
+msgstr "Hot salvo speed"
+
+msgid "Impact damage"
+msgstr "Impact damage"
+
+msgid "Soul Harvest"
+msgstr "Soul Harvest"
+
+msgid "Harvest walk speed"
+msgstr "Harvest walk speed"
+
+msgid "Harvest duration"
+msgstr "Harvest duration"
+
 #. A stat that is not active yet.
 msgid "off"
 msgstr "off"
@@ -527,13 +551,21 @@ msgstr "x{value}"
 msgid "every {count} swings"
 msgstr "every {count} swings"
 
+#. {count} is always 2 or more.
+msgid "every {count} shots"
+msgstr "every {count} shots"
+
+#. {count} is always 2 or more.
+msgid "every {count} kills"
+msgstr "every {count} kills"
+
 # ------------------------------------------------------------- upgrades --
 
 msgid "BLEEDING EDGE"
 msgstr "BLEEDING EDGE"
 
-msgid "Survivors bleed over 2 seconds. Stacks are capped."
-msgstr "Survivors bleed over 2 seconds. Stacks are capped."
+msgid "Survivors bleed over 2 seconds. Stacks are capped. A bleeding kill splits its remaining bleed among nearby enemies."
+msgstr "Survivors bleed over 2 seconds. Stacks are capped. A bleeding kill splits its remaining bleed among nearby enemies."
 
 msgid "BREACH SHOT"
 msgstr "BREACH SHOT"
@@ -595,17 +627,17 @@ msgstr "HEAVY ROUNDS"
 msgid "Each bullet hits harder."
 msgstr "Each bullet hits harder."
 
-msgid "HEAVY SLASH"
-msgstr "HEAVY SLASH"
+msgid "SOUL HARVEST"
+msgstr "SOUL HARVEST"
 
-msgid "Slashes push survivors further back."
-msgstr "Slashes push survivors further back."
+msgid "Scythe kills charge a short burst of walking speed."
+msgstr "Scythe kills charge a short burst of walking speed."
 
-msgid "LONG BARREL"
-msgstr "LONG BARREL"
+msgid "HOT BARREL"
+msgstr "HOT BARREL"
 
-msgid "Faster bullets that reach further."
-msgstr "Faster bullets that reach further."
+msgid "Every few trigger pulls fire one hot salvo: double total damage and bullet speed, same range."
+msgstr "Every few trigger pulls fire one hot salvo: double total damage and bullet speed, same range."
 
 msgid "LONG REACH"
 msgstr "LONG REACH"
@@ -622,8 +654,8 @@ msgstr "Pellets fly further before fading."
 msgid "PIERCING ROUNDS"
 msgstr "PIERCING ROUNDS"
 
-msgid "Bullets pass through enemies, losing some damage."
-msgstr "Bullets pass through enemies, losing some damage."
+msgid "Bullets pass through enemies, losing some damage. Every pierce is used before any Ricochet."
+msgstr "Bullets pass through enemies, losing some damage. Every pierce is used before any Ricochet."
 
 msgid "QUICKDRAW"
 msgstr "QUICKDRAW"
@@ -634,15 +666,15 @@ msgstr "Shorter pause between shots."
 msgid "RICOCHET"
 msgstr "RICOCHET"
 
-msgid "Spent bullets bounce to a new nearby enemy."
-msgstr "Spent bullets bounce to a new nearby enemy."
+msgid "Once all Pierce is spent, bullets bounce to a new nearby enemy and glow gold."
+msgstr "Once all Pierce is spent, bullets bounce to a new nearby enemy and glow gold."
 
 msgid "SAND STEP"
 msgstr "SAND STEP"
 
 #. {input:dash} becomes the live dash button, e.g. [Space] or [LT].
-msgid "Dash with {input:dash}. Brief contact protection."
-msgstr "Dash with {input:dash}. Brief contact protection."
+msgid "Sand Step {input:dash} recharges faster and dashes further."
+msgstr "Sand Step {input:dash} recharges faster and dashes further."
 
 msgid "SHARPENED EDGE"
 msgstr "SHARPENED EDGE"
@@ -656,11 +688,11 @@ msgstr "SPLIT SHOT"
 msgid "Adds a symmetric pair of bullets. Damage is shared across the volley."
 msgstr "Adds a symmetric pair of bullets. Damage is shared across the volley."
 
-msgid "STOPPING POWER"
-msgstr "STOPPING POWER"
+msgid "HEAVY IMPACT"
+msgstr "HEAVY IMPACT"
 
-msgid "Pellets shove survivors back."
-msgstr "Pellets shove survivors back."
+msgid "Pellets shove survivors back. A shoved enemy hurts the first enemy it slams into (at most 3 per blast)."
+msgstr "Pellets shove survivors back. A shoved enemy hurts the first enemy it slams into (at most 3 per blast)."
 
 msgid "SWIFT CUTS"
 msgstr "SWIFT CUTS"
@@ -998,6 +1030,22 @@ msgstr "Whirlwind: next swing"
 #. {count} is always 2 or more.
 msgid "Whirlwind in {count} swings"
 msgstr "Whirlwind in {count} swings"
+
+#. The next valid shot fires the empowered Hot Barrel salvo.
+msgid "Hot Barrel: READY"
+msgstr "Hot Barrel: READY"
+
+#. {count} shots counted so far out of {max} needed for the hot salvo.
+msgid "Hot Barrel: {count} / {max}"
+msgstr "Hot Barrel: {count} / {max}"
+
+#. {count} scythe kills counted so far out of {max} needed for the burst.
+msgid "Soul Harvest: {count} / {max}"
+msgstr "Soul Harvest: {count} / {max}"
+
+#. Active walking-speed burst: {percent} bonus, {seconds} remaining.
+msgid "Soul Harvest: +{percent}% walk ({seconds}s)"
+msgstr "Soul Harvest: +{percent}% walk ({seconds}s)"
 
 # ------------------------------------------------ areas, bosses, enemies --
 

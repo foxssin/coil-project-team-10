@@ -11,8 +11,9 @@ extends Node3D
 #     (pause, cursor, music duck, disarming, modal exclusivity)
 #   - the ONE active clock (elapsed_time) and the fixed per-frame and
 #     per-physics-step ORDER in which controllers advance
-#   - the generic kill pipeline (kill count, XP, scheduled boss bookkeeping;
-#     a genuine scheduled boss defeat reserves its reward chest)
+#   - the generic kill pipeline (kill count, the kill's XP DROPPED as a
+#     Mutation Shard, scheduled boss bookkeeping; a genuine scheduled boss
+#     defeat reserves its reward chest)
 #   - the Survival victory decision, the result (finalized exactly once),
 #     pause, Restart/Title and controller-loss handling, run teardown
 #   - combining blockers from the generic boss director and every encounter
@@ -22,7 +23,11 @@ extends Node3D
 # under "Controllers", created in _compose_controllers(), freed with the scene)
 #   CombatController        attacks, contact/hazard hit judging
 #   CureController          ground cures, drops, rescue cure, heartbeat
-#   LevelUpController       UPGRADE modal, frozen upgrade offer, upgrade rng
+#   MutationShardController collectible enemy-kill XP (Mutation Shards):
+#                           drop at the death point, proximity pickup,
+#                           bounded drain into RunState, area ownership,
+#                           one-way-return and finale sweeps
+#   LevelUpController      UPGRADE modal, frozen upgrade offer, upgrade rng
 #   MutationController      MUTATION modal (RunState.mutations owns identity)
 #   OasisController         OASIS modal, gift offer, blessings
 #   OptionalBossController  optional boss summon permission and reward
@@ -54,8 +59,9 @@ extends Node3D
 #
 # INITIALIZATION ORDER (_ready)
 #   1. debug hooks (only debug engine + explicit fixture), RunFlow, RunState
-#   2. controllers (combat, cures, level-ups, mutation, optional boss,
-#      discovery, oasis, travel); their signals are connected ONCE here
+#   2. controllers (combat, cures, shards, level-ups, mutation, optional boss,
+#      discovery, oasis, travel, [timed], reward chests); their signals are
+#      connected ONCE here
 #   3. pause menu, cursor, spawn markers
 #   4. AreaController (home area loaded synchronously), SpawnDirector,
 #      HazardField, BossDirector
@@ -68,7 +74,9 @@ extends Node3D
 #   infection expiry -> cure lifetimes/economy -> blessing -> rescue ->
 #   scheduled boss (unless an encounter holds it) -> Timed timeline (Survival
 #   only) -> encounters -> spawn director -> hazards -> oasis field -> travel
-#   -> heartbeat -> HUD -> discovery hints
+#   -> heartbeat -> HUD -> discovery hints -> reward chests -> Mutation
+#   Shards (LAST: a collection that queues a level-up opens the modal after
+#   every other system of this frame ran, exactly like a kill did)
 # The SECURED finale phase runs advance_secured() instead (see SECURED FINALE).
 # PHYSICS ORDER (_physics_process, PLAYING only; re-checked after each step)
 #   cure pickups -> oasis channel -> contact poll -> portal channel ->
@@ -121,15 +129,23 @@ extends Node3D
 #      few per frame WITHOUT death (no kill, XP, drop or achievement)
 #   4. the finale's earned guaranteed Cure goes into ONE reward chest
 #      (request_chest, key "timed_finale:<id>"); no extra level or slot
+#   5. MUTATION SHARDS: every remaining run-owned shard (the boss's own kill
+#      reward and same-frame kills included) starts a bounded sweep into the
+#      player (MutationShardController.begin_finale_sweep)
 # SECURED frames (advance_secured) run only: queued level-up/identity choices,
-# chest placement/opening, enemy retirement, the HUD and the finish hold.
+# the shard sweep and its bounded drain, chest placement/opening, enemy
+# retirement, the HUD and the finish hold.
 # OUTCOME BOUNDARY: once secured, finish_run() refuses every defeat request
 # and _on_hit_accepted() ignores stale hits before any side effect, in every
 # state (SECURED, PAUSED, a choice queued in the finale frame); a defeat
 # accepted BEFORE the finale kill still ends the run as before.
-# The run ends (finish_run(true), the one RESULT) when the chest was opened
-# and every resulting choice resolved (after SECURED_SETTLE_SECONDS), or when
-# the player holds the dash action for the labelled finish/skip route.
+# The run ends (finish_run(true), the one RESULT) when the chest was opened,
+# every shard was collected and paid, and every resulting choice resolved
+# (after SECURED_SETTLE_SECONDS), or when the player holds the dash action
+# for the labelled finish/skip route. The skip shortens only the VISUAL
+# shard sweep: the owed XP is still paid (bounded per frame), its queued
+# choices still open, and the run finishes on its own once that settled (no
+# second hold). No chest reward is re-paid and no progress fact re-committed.
 #
 # CONTROLLER DISCONNECT AND HELD INPUT
 # GameInput owns the device state machine. A lost ACTIVE controller pauses a
@@ -240,6 +256,8 @@ var run_state: RunState
 
 var combat: CombatController
 var cures: CureController
+# Collectible enemy-kill XP (see MutationShardController).
+var shards: MutationShardController
 var level_ups: LevelUpController
 var mutation: MutationController
 var oasis: OasisController
@@ -280,6 +298,9 @@ var finale_chest_id: int = 0
 var secured_time: float = 0.0
 var secured_retired: int = 0
 var _secured_settle: float = -1.0
+# The explicit finish hold completed while shard XP or its choices were still
+# owed: the run finishes on its own once they settled (no second hold).
+var secured_finish_requested := false
 # Defeat/hit requests refused after the secured victory (diagnostics).
 var stale_outcomes_refused: int = 0
 var _progress_committed := false
@@ -385,6 +406,14 @@ func _compose_controllers() -> void:
 	cures.setup(flow, run_state, player, pickups, director, areas, hud, cure_economy_rules, loot_seed)
 	cures.infection_cleared.connect(notify_infection_cleared)
 	cures.changed.connect(refresh_hud)
+
+	# MUTATION SHARDS: enemy-kill XP is dropped by the kill pipeline and paid
+	# only on collection (scripts/shards/mutation_shard_controller.gd).
+	shards = MutationShardController.new()
+	shards.name = "Shards"
+	root.add_child(shards)
+	shards.setup(flow, run_state, player, camera, areas, check_level_up)
+	shards.changed.connect(refresh_hud)
 
 	level_ups = LevelUpController.new()
 	level_ups.name = "LevelUps"
@@ -639,6 +668,9 @@ func _enter_result() -> void:
 	player.combat_enabled = false
 	for modal in _modals:
 		modal.cancel_for_result()
+	# No shard is collected or paid after the outcome (a lost run leaves its
+	# ground XP uncollected).
+	shards.cancel_for_result()
 	reward_chests.cancel_for_result()
 	if timed_events != null:
 		timed_events.cancel_for_result()
@@ -852,6 +884,10 @@ func advance_frame(delta: float) -> void:
 	refresh_hud()
 	discovery.advance()
 	reward_chests.advance(delta)
+	# Mutation Shards LAST (see PER-FRAME ORDER): proximity pickup, flights
+	# and the bounded drain; a gained level requests the modal itself.
+	if flow.is_playing():
+		shards.advance(delta)
 
 
 func advance_secured(delta: float) -> void:
@@ -860,9 +896,14 @@ func advance_secured(delta: float) -> void:
 	if not flow.is_secured_phase() or not is_finite(delta) or delta < 0.0:
 		return
 	secured_time += delta
-	# Queued choices first (the boss XP, the chest level, an identity choice
+	# Queued choices first (shard XP, the chest level, an identity choice
 	# after the chest Cure healed), exactly like the ordinary resume policy.
 	if _try_open_mutation():
+		return
+	# The finale shard sweep (bounded model time, independent of visuals) and
+	# its bounded drain; a gained level requests UPGRADE from in here.
+	shards.advance(delta)
+	if not flow.is_secured_phase():
 		return
 	if run_state.pending_level_ups > 0:
 		flow.request(RunFlow.State.UPGRADE)
@@ -878,17 +919,29 @@ func advance_secured(delta: float) -> void:
 	var finish := false
 	if timed_events != null:
 		finish = timed_events.advance_secured(delta, chest_state)
-	if finish:
-		finish_run(true)
+	if finish and not secured_finish_requested:
+		# The explicit finish/skip hold: skip only the VISUAL shard sweep. The
+		# owed XP stays owed (paid by the bounded drain above on the next
+		# frames, opening its choices); the run then finishes by itself.
+		secured_finish_requested = true
+		shards.skip_sweep()
+	# (An expired RunState can accept no XP at all; it never blocks the end.)
+	var shards_done: bool = shards.is_settled() or run_state.expired
+	if secured_finish_requested:
+		if shards_done:
+			finish_run(true)
 		return
-	# Automatic finish once the finale chest was opened and every resulting
-	# choice resolved (we are back in SECURED with nothing pending).
-	if chest_state == TimedEventController.CHEST_OPENED:
+	# Automatic finish once the finale chest was opened, every shard was
+	# collected and paid, and every resulting choice resolved (we are back in
+	# SECURED with nothing pending). Late/in-flight shard XP restarts the wait.
+	if chest_state == TimedEventController.CHEST_OPENED and shards_done:
 		if _secured_settle < 0.0:
 			_secured_settle = SECURED_SETTLE_SECONDS
 		_secured_settle -= delta
 		if _secured_settle <= 0.0:
 			finish_run(true)
+	else:
+		_secured_settle = -1.0
 
 
 func finale_chest_state() -> int:
@@ -1014,8 +1067,11 @@ func _on_enemy_spawned(enemy: Node3D) -> void:
 
 func on_enemy_defeated(enemy: Node3D) -> void:
 	# Kills landing in the frame a modal or travel was queued still count
-	# (XP queued, drop rules apply, a boss kill may still win Survival).
-	# Kills after a result or during a scene transition do not count.
+	# (their shard is dropped, drop rules apply, a boss kill may still win
+	# Survival). Kills after a result or during a scene transition do not.
+	# Removal paths (distance cleanup, cap replacement, thinning, travel
+	# clean-up, secured retirement, encounter aborts) never emit `defeated`,
+	# so they never reach this pipeline: no kill, shard or XP.
 	if not flow.accepts_same_frame_events():
 		return
 	if optional_boss.rejects_defeat(enemy):
@@ -1056,8 +1112,14 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 		elif enemy.definition != null:
 			reward = enemy.definition.xp_reward
 			drop_chance = enemy.definition.cure_drop_chance
-	# XP is awarded immediately; RunState queues one choice per level gained.
-	run_state.add_xp(reward)
+	# MUTATION SHARDS: the kill's ACTUAL (director-scaled, bounded) XP budget
+	# is dropped as a collectible shard at the death position (merged with a
+	# shard lying right there). Nothing is granted here: only collecting it
+	# adds XP through RunState.add_xp(), which queues one choice per level.
+	# Zero-XP kills (the optional boss) create nothing. Kill counters, cure
+	# drops, boss ownership, chest reservation and achievement facts below
+	# stay on this genuine kill.
+	shards.drop(origin, reward)
 	# Boss reward Cures earned by this kill (rolled here, paid by its chest).
 	var reward_cures: int = cures.on_enemy_killed(enemy, origin, drop_chance, carrier, boss_kill, optional_kill)
 	if optional_kill:
@@ -1067,7 +1129,7 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 			return
 	elif boss_kill:
 		# The scheduled boss's kill is THIS kill. Decide a Survival win BEFORE
-		# a level-up from this XP could open the modal. Kill, boss and
+		# any level-up could open the modal. Kill, boss and
 		# achievement facts stay HERE (genuine defeat); only the transferable
 		# Cure moves into the reward chest, opened later by the player.
 		# FINALE CHEST MIGRATION (Patch 2): an Endless boss keeps its chest
@@ -1075,8 +1137,9 @@ func on_enemy_defeated(enemy: Node3D) -> void:
 		# reserve nothing because its kill ended the run at once; now its kill
 		# SECURES the victory first (RunFlow SECURED, before any modal
 		# callback) and the same earned guaranteed Cure goes into ONE finale
-		# chest the player can still open. Kill XP is unchanged; no extra
-		# level or slot is invented.
+		# chest the player can still open. Kill XP is unchanged (now the boss's
+		# Mutation Shard, swept into the player by the secured finale); no
+		# extra level or slot is invented.
 		boss_kills += 1
 		if progress_run != null:
 			progress_run.record_scheduled_boss(enemy.get_instance_id())
@@ -1156,6 +1219,9 @@ func _secure_victory() -> bool:
 	victory_secured = true
 	_result_victory = true
 	flow.secure()
+	# 5. Every run-owned Mutation Shard (this kill's reward was dropped just
+	#    before) and every same-frame drop sweeps into the player (bounded).
+	shards.begin_finale_sweep()
 	# 2. The run's result facts are committed at the end of THIS frame
 	#    (_freeze_after_secure), after the same-frame window closed.
 	# 3. Every hostile producer and actor stops (no kill, XP or drop).
@@ -1439,6 +1505,7 @@ func _apply_area_context(retarget_map: bool) -> void:
 	oasis.set_area_presence(areas.is_oasis_allowed())
 	discovery.set_area_context(areas.get_current_id(), areas.get_bounds())
 	reward_chests.set_area_context(areas.get_current_id(), areas.get_bounds())
+	shards.set_area_context(areas.get_current_id(), areas.get_bounds())
 	if timed_events != null:
 		timed_events.set_area_context(areas.get_bounds())
 	cures.set_area_presence(areas.get_current_id())
@@ -1452,6 +1519,14 @@ func _on_area_arrived(arrival: Vector3) -> void:
 func _on_area_entered(area_id: StringName) -> void:
 	for encounter in encounters:
 		encounter.on_area_entered(area_id)
+	# AFTER the encounters (an encounter may retire the way back in its hook,
+	# making the area just left one-way): shards of an area the run can no
+	# longer reach are carried
+	# next to the player and swept in once play resumes after the fade. Their
+	# exact XP stays owed in the model meanwhile; nothing is paid during the
+	# travel freeze, so no modal can open behind the fade. Only a genuine
+	# arrival reaches this (rejected travel and failed loads never do).
+	shards.on_area_entered(area_id)
 
 
 # -------------------------------------------------- inspection contract --

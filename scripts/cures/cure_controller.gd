@@ -241,7 +241,8 @@ func spawn_cure(origin: Vector3, rescue: bool, guaranteed: bool = false, source:
 
 func on_enemy_killed(enemy: Node3D, origin: Vector3, drop_chance: float, carrier: bool,
 		boss_kill: bool, optional_kill: bool) -> int:
-	# One kill from the Arena's kill pipeline, after its XP was granted.
+	# One kill from the Arena's kill pipeline, after its XP was dropped as a
+	# Mutation Shard (collected later; cure drops stay on the kill).
 	# Returns the number of boss reward Cures EARNED by this kill (0 or 1).
 	# REWARD CHESTS: the scheduled boss's guaranteed Cure is no longer dropped
 	# on the ground here; the Arena puts it into the boss's reward chest

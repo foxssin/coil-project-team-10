@@ -6,7 +6,7 @@ A **Bullet Heaven** (survivor-like) game made as a university team project in Go
 - **Characters**, in menu order: Gunslinger (Pistol, Easy), Scattergunner (Shotgun, Medium), Desert Reaper (Scythe, Hard).
 - **Input and language:** keyboard/mouse and PC gamepads (Xbox, PlayStation, Nintendo, Steam-style or generic button prompts), rebindable controls, and an English text catalog prepared for more languages. See [Controllers and input](#controllers-and-input) and [Localization](#localization).
 - **Infection instead of HP:** the first zombie hit starts a 30 s countdown. Each later infection in the same run starts 3 s shorter, down to 5 s. Another hit while infected removes 5 s. Every accepted hit gives 2 s of immunity. You can carry **1 Cure**. A carried Cure is used automatically by the hit that would infect you. Picking one up while infected heals you at once.
-- **Progression:** kills give XP immediately. Each level up offers a choice of up to 3 upgrade cards. A run builds at most **five** skills; once they are maxed the HUD shows `MAX LEVEL` and further level-ups offer the endless *Dune Mastery* reward.
+- **Progression:** every kill drops its XP as a small **Mutation Shard** where the enemy fell; walk within 1.75 m and it flies into you (no button). See [Mutation Shards](#mutation-shards). Each level up offers a choice of up to 3 upgrade cards. A run builds at most **five** skills; once they are maxed the HUD shows `MAX LEVEL` and further level-ups offer the endless *Dune Mastery* reward.
 - **Quicksand and Sunken Cistern:** after 90 s on the surface, a quicksand portal appears. Stand in its ring to sink into a closed cistern room. The Return is sealed until you clear a 3-wave trial. Clearing it once per run leaves a **reward chest** with one bonus level (a real upgrade choice), a Cure and a second carried-Cure slot for that run.
 - **Reward chests:** boss victories, the cistern trial and the Timed Survival obelisk guardians leave a collectible chest (the Memory Cache placeholder model in amber) near where they were won. Open it with **Interact** (E / A / Cross, rebindable) within 2.6 m; walking over it never collects it. See [Reward chests](#reward-chests).
 - **Also in the game:** rescue carriers (a marked Tank that always drops a Cure if you are infected with none in hand), rare oases with a gift choice, elites, and the Bloated Zombie's infectious death puddles.
@@ -120,7 +120,7 @@ Preferences live in `user://input_settings.cfg` (versioned; every value is type-
 | `localization/` | `en.po`, the English source catalog; future `<locale>.po` files go here |
 | [`export_presets.cfg`](export_presets.cfg) | Portable Windows Desktop export preset (see [Windows export](#windows-export)) |
 | `scenes/` | `run/` ([`arena.tscn`](scenes/run/arena.tscn), one run), `ui/menus/` (title, character select, pause, game over, upgrade, options), `ui/progression/` (Progress screen), `ui/hud/`, `player/`, `enemies/` (base and variants), `combat/`, `areas/`, `debug/` |
-| `scripts/` | All GDScript, grouped by responsibility. `run/` (Arena, RunFlow, run models, encounter contract), one folder per feature controller (`combat/`, `cures/`, `upgrades/`, `oasis/`, `boss/`, `insight/`, `areas/`), `challenges/` (authored encounters), `definitions/` (Resource classes `*Definition`, `*Rules`), `progression/` (meta progression: `profiles/`, `achievements/`, `unlocks/`), `ui/menus/`, `ui/progression/`, `ui/hud/`, `input/`, `localization/`, `audio/`, `platform/` (storefront seam, offline only), `debug/` and others |
+| `scripts/` | All GDScript, grouped by responsibility. `run/` (Arena, RunFlow, run models, encounter contract), one folder per feature controller (`combat/`, `cures/`, `shards/` (Mutation Shards), `upgrades/`, `oasis/`, `boss/`, `insight/`, `areas/`), `challenges/` (authored encounters), `definitions/` (Resource classes `*Definition`, `*Rules`), `progression/` (meta progression: `profiles/`, `achievements/`, `unlocks/`), `ui/menus/`, `ui/progression/`, `ui/hud/`, `input/`, `localization/`, `audio/`, `platform/` (storefront seam, offline only), `debug/` and others |
 | `data/` | Tuning resources (`.tres`): `characters/`, `weapons/`, `upgrades/`, `enemies/`, `bosses/`, `hazards/`, `maps/`, `areas/`, `blessings/`, `encounters/` (identity encounters such as the Forgotten Shelter), `run/`, `progression/` (catalog, `achievements/`, `unlocks/`) |
 | `tests/` | Versioned test suites (never exported). See [`tests/README.md`](tests/README.md) |
 | `docs/` | Versioned: [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`META_PROGRESSION.md`](docs/META_PROGRESSION.md), [`COMBAT_AND_IDENTITY.md`](docs/COMBAT_AND_IDENTITY.md), [`STEAM_INTEGRATION_PLAN.md`](docs/STEAM_INTEGRATION_PLAN.md), [`ENGINE_UPGRADE_DECISION.md`](docs/ENGINE_UPGRADE_DECISION.md). Other reports stay local |
@@ -131,7 +131,7 @@ Preferences live in `user://input_settings.cfg` (versioned; every value is type-
 
 **Ownership and persistence rules**
 - Everything in `data/` is **shared and read-only at runtime**. Godot caches each `.tres` once, so never modify a loaded definition from code. Changing values in the Inspector is fine.
-- Per-run state lives in objects that the [`Arena`](scripts/run/arena.gd) and its feature controllers create fresh for each run: weapon ranks in `UpgradeState`, level, XP, cures and infection in `RunState`, plus several other models. Restart or going back to Title throws them all away. Area travel keeps the **same** Arena; the `AreaController` only swaps the visual scene inside `Areas/AreaRoot`.
+- Per-run state lives in objects that the [`Arena`](scripts/run/arena.gd) and its feature controllers create fresh for each run: weapon ranks in `UpgradeState`, level, XP, cures and infection in `RunState`, uncollected kill XP in `MutationShardModel`, plus several other models. Restart or going back to Title throws them all away. Area travel keeps the **same** Arena; the `AreaController` only swaps the visual scene inside `Areas/AreaRoot`.
 - The `RunSession` autoload holds the selected mode, character index and a one-shot debug-entry flag, in memory.
 - The game saves music/SFX preferences from Options to `user://audio_settings.cfg`, the language to `user://locale_settings.cfg` and controls to `user://input_settings.cfg`. These are three separate files, each written when its menu closes.
 - Meta progression (statistics, achievements, unlock records) lives in `user://profiles/local/profile.json`, owned by the `GameProgress` autoload. It is written only after progress was earned (batched, once per frame at most), never on startup and never for debug-fixture runs. It is separate from the three preference files. There is no save game of an in-progress run; engine caches and logs are separate from player progress.
@@ -247,7 +247,7 @@ Enemies: [`data/enemies/*.tres`](data/enemies) ([`EnemyDefinition`](scripts/defi
 For an existing enemy, edit that resource's Inspector fields. To introduce a new variant:
 
 1. Give it a unique `id` and set the stats: `movement_speed`, `max_health`, `radius`, `height`, `color`. Keep `height` above about 1.0, because bullets fly at Y = 0.9.
-2. Set the rewards: `xp_reward`, and `cure_drop_chance` (default 0, so no drops).
+2. Set the rewards: `xp_reward` (dropped as a Mutation Shard on a real kill; 0 = no shard), and `cure_drop_chance` (default 0, so no drops).
 3. Set the director fields: `spawn_cost` and `max_alive` (0 = only the global cap). Leave `is_boss` false for ordinary enemies; set it true for boss assets, which require BossDirector setup. Add sound IDs if you want sounds.
 4. Add it to the spawn stages ([`EnemySpawnStage`](scripts/definitions/enemy_spawn_stage.gd)) of **both** maps. Each map is edited separately:
    - [`data/maps/desert_dunes.tres`](data/maps/desert_dunes.tres): the surface, through the `map` export on the Arena node.
@@ -262,7 +262,7 @@ The debug arena's manual spawn list scans `data/enemies/` automatically, so you 
 - `_behavior_velocity`, `_after_move`, `_build_body_visual`, `_base_glow`, `_on_death`, `_is_despawn_exempt`, `get_hit_radius_bonus`.
 
 Then assign the scene to `EnemyDefinition.scene`.
-- Only a real death emits `defeated`, which grants XP and drops and spawns `death_hazard`. Distance cleanup frees the enemy silently.
+- Only a real death emits `defeated`, which drops the kill's XP as a Mutation Shard, rolls drops and spawns `death_hazard`. Distance cleanup frees the enemy silently (no shard, no XP).
 - Reusable modules: `death_hazard` ([`HazardDefinition`](scripts/definitions/hazard_definition.gd)) works for any enemy. `charge_attack` is only read by [`jackal_enemy.gd`](scripts/enemies/jackal_enemy.gd). `special_attack` ([`SpecialistAttack`](scripts/definitions/specialist_attack.gd) subclasses) is read by the matching specialist script (see [Combat and Identity](#combat-and-identity)).
 - **Untargetable phases** follow one policy: while `can_take_damage()` is false, `enemy.gd` rejects hits, new bleed and knockback, and **suspends** existing bleed (stacks keep their remaining ticks; nothing is dropped or saved up). Bullets skip such a body without spending pierce, ricochets and the Scythe ignore it.
 
@@ -737,7 +737,7 @@ Test suites and the debug arena hold `GameProgress.begin_debug_lease()`: a tempo
 | Inspect | Read-only JSON snapshot of the live models (5 Hz) |
 
 **Things to know:**
-- Commands go through the real game systems. *Grant XP* opens the real upgrade modal, and all caps still apply. Most commands need active play and are refused while a menu is open.
+- Commands go through the real game systems. *Grant XP* is a direct debug grant (not a Mutation Shard) and opens the real upgrade modal, and all caps still apply. Spawned enemies that you kill drop real shards. Most commands need active play and are refused while a menu is open.
 - Hovering the panel/top bar blocks firing and dashing. A focused panel control also blocks movement, so typing or keyboard navigation does not move the character. Click the game world to release GUI focus.
 - Clock jumps advance **only the run clocks**, in 0.1 s steps. They are not a full physics simulation, and they stop at boss warnings, menus and results.
 - Leaving the fixture restores the previous mode/character, time scale and audio levels. Audio, language and input settings are never saved while the fixture runs. Input and language changes made inside the fixture are reverted on exit, through the leases of `GameInput` and `GameLocale`. Inspect also shows the input device state and the locale.
@@ -787,6 +787,7 @@ Command line (after installing templates): `godot --headless --path . --export-r
 - Insight tracks, memory caches, the Echo Shrine and the optional Thirsting Saint are implemented. The Forgotten Shelter is the first identity-specific encounter; its reward is identical for both identities by design. The Saint's, the specialists' and the Shelter's visuals are code-built placeholders.
 - The Carrion Vulture and Burrowing Scorpion are surface-only; the Sunken Cistern pool and the cistern trial waves are unchanged. The Forgotten Shelter is placed once per run near the player and stays put. In the endless desert you may leave it far behind (there is no edge arrow for it). An oasis or Insight site that appears *later* may be placed near it. When two interaction prompts overlap, a reward chest is opened first, then the Insight site is examined, then the Shelter; one press acts on exactly one of them.
 - Reward chests reuse the Memory Cache placeholder model (amber tint) and the existing world prompt; there is no final chest artwork yet. A cistern chest left unopened stays below when you return (the return portal and a toast warn first). The Timed Survival finale chest is collected in the SECURED reward phase (see [Timed Survival events and finale](#timed-survival-events-and-finale)).
+- Mutation Shards use a small procedural pixel texture per value tier (four shapes), not final hand-painted art. Their 1.75 m pickup radius and the merge/cap tuning are an initial, conservative choice ahead of the next balance pass; there is no pickup-radius upgrade.
 - Timed Survival events reuse existing enemies, sounds and code-built placeholder markers (the obelisk is a dark prism inside a purple ring); there is no final event art. The desert's random cacti may still appear inside an obelisk circle after the ground tiles recycle; the circle stays usable. The finish/skip hold reuses the dash binding because no new input action was added.
 
 ### Planned languages and proofreading
@@ -859,6 +860,48 @@ immediately; the chest stays available while the pressure runs. The slot
 survives travel/snapshots and resets for a new run/Restart; it does not refill
 the pouch or modify base rules.
 
+### Mutation Shards
+
+Enemy-kill XP is collected, not instant. `scripts/shards/` holds the
+run-owned ledger (`MutationShardModel`), the controller
+(`MutationShardController`, composed right after the cures) and the original
+procedural pixel art (`MutationShardArt`).
+
+- **Drop:** a genuine kill (the enemy's `defeated` signal, accepted by the
+  Arena's kill pipeline) drops its actual, director-scaled XP
+  (`Enemy.get_xp_reward()`: elites and time scaling included) as one shard at
+  the death position, on the floor of the current area. Zero-XP kills (the
+  optional boss) drop nothing. Distance cleanup, cap replacement, crowd
+  thinning, travel clean-up, secured retirement and replayed callbacks never
+  drop or pay anything. Kill counters, Cure drops, boss bookkeeping, chests
+  and achievements stay on the kill.
+- **Pickup:** automatic within **1.75 m** (horizontal) of your feet: the shard
+  brightens and flies into you in 0.28 s, then its XP is added. No button,
+  click or new binding; no magnet upgrade. One soft pickup tick per frame at
+  most, throttled again by its sound group.
+- **Look:** four nearest-filtered pixel silhouettes by value, so value reads
+  from shape and size: sliver (1-3 XP), shard (4-14), cluster (15-59), mass
+  (60+, e.g. bosses or merged crowds). Infected violet tissue/crystal, never
+  Cure green. Drawn as one MultiMesh per tier plus one shadow MultiMesh: no
+  node, light, physics body or tween per shard.
+- **Merging and bounds:** a drop within 1.2 m of a shard adds its XP to it. At
+  most 160 shards exist per area; further drops are added exactly to the
+  nearest shard (or the area's oldest). XP is never lost, never expires and
+  is never granted for dropping.
+- **Large values:** a big shard is paid through `RunState.add_xp` in chunks of
+  at most 10,000 XP, at most 16 chunks per frame; every queued level opens
+  the normal upgrade choice.
+- **Freeze:** pause, every choice, travel and results freeze attraction and
+  collection; no XP arrives behind a modal. After a result nothing is
+  collected (a lost run leaves its shards on the ground).
+- **Areas:** shards belong to the area they fell in and are hidden and
+  uncollectable elsewhere. Entering the Cistern keeps surface shards where
+  they are. When a successful return leaves the Cistern for good (cleared
+  trial, home portal retired), its remaining shards are carried next to you
+  during the fade and swept into you once play resumes. A failed or rejected
+  travel changes nothing.
+- **Timed finale:** see [Timed Survival events and finale](#timed-survival-events-and-finale).
+
 ### Reward chests
 
 `scripts/rewards/` holds a run-owned chest ledger (`RewardChestModel`) and its
@@ -866,11 +909,14 @@ controller (`RewardChestController`, composed last under `Controllers`).
 
 | Producer | Recorded at the defeat/clear | Paid when the chest opens |
 |---|---|---|
-| Scheduled boss (Dune Abomination) | kill, kill XP, boss counter, schedule, achievement | its guaranteed Cure (formerly dropped on the ground) |
+| Scheduled boss (Dune Abomination) | kill, kill XP (dropped as its Mutation Shard), boss counter, schedule, achievement | its guaranteed Cure (formerly dropped on the ground) |
 | Optional Thirsting Saint | kill, ledger completion, milestone/achievement | one bonus level + one Cure |
 | Cistern trial | clear, milestone/achievement, Return unlock, pressure | second Cure slot (run only), one bonus level, one Cure |
-| Timed Survival finale (Dune Abomination) | kill, kill XP, boss counter, achievement, the secured victory (committed once) | its guaranteed Cure, in the SECURED reward phase |
-| Timed Survival Cursed Obelisk guardians | each genuine guardian kill (ordinary kill + XP) | one bonus level + one Cure |
+| Timed Survival finale (Dune Abomination) | kill, kill XP (its shard, swept into you), boss counter, achievement, the secured victory (committed once) | its guaranteed Cure, in the SECURED reward phase |
+| Timed Survival Cursed Obelisk guardians | each genuine guardian kill (ordinary kill + its shard) | one bonus level + one Cure |
+
+Chest bonus levels are paid directly by the chest (`RunState.grant_bonus_level`);
+they are not enemy XP and never become shards.
 
 - **Opening:** press Interact within 2.6 m; the world prompt shows the live
   glyph of your binding and family. One press opens one chest (the nearest;
@@ -936,12 +982,15 @@ sites/Dune Sight, Saint summon or Forgotten Shelter.
 **Secured victory.** The finale kill secures the win at once (a new run-flow
 state, SECURED): every enemy freezes and then crumbles away (no kills, XP or
 drops), nothing can hurt you any more, the infection clock stops and no
-enemy spawns. You can still walk. The boss's guaranteed Cure lies in a reward
-chest nearby. Open it with Interact; its Cure and any queued level-up or
-identity choice resolve first, then the victory result appears once. To
-finish without the chest (or while it is still being placed) hold the Sand
-Step/dash button for one second; the panel shows its live glyph (Space, LT,
-L2 or your remapped key). Interact never finishes the run. The pause menu still
+enemy spawns. You can still walk. Every Mutation Shard still on the ground
+(the boss's own included) is swept into you within about 1.4 s. The boss's
+guaranteed Cure lies in a reward chest nearby. Open it with Interact; its
+Cure, the swept shard XP and any queued level-up or identity choice resolve
+first, then the victory result appears once. To finish without the chest (or
+while it is still being placed) hold the Sand Step/dash button for one
+second; the panel shows its live glyph (Space, LT, L2 or your remapped key).
+The hold skips only the shard animation: their XP and its upgrade choices
+still come, and the run then ends by itself. Interact never finishes the run. The pause menu still
 works; the win is recorded once at the end of the finale frame, so Restart
 from the reward phase keeps it.
 

@@ -51,6 +51,8 @@ All of these use `--headless --audio-driver Dummy`:
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/identity_encounter.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/combat_identity_progression.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/body_collisions.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/mutation_shards.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/mutation_shards_load.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/combat_identity_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/presentation_validation.gd
 <godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/validation/controls_rumble_validation.gd
@@ -76,6 +78,8 @@ All of these use `--headless --audio-driver Dummy`:
 | `regression/identity_encounter.gd` | `IDENTITY ENCOUNTER checks=N failures=M` |
 | `regression/combat_identity_progression.gd` | `COMBAT IDENTITY PROGRESSION checks=N failures=M` |
 | `regression/body_collisions.gd` | `BODY COLLISIONS checks=N failures=M` |
+| `regression/mutation_shards.gd` | `MUTATION SHARDS checks=N failures=M` |
+| `regression/mutation_shards_load.gd` | `MUTATION SHARDS LOAD checks=N failures=M` (plus informational `info:` timing lines) |
 | `validation/combat_identity_validation.gd` | `COMBAT IDENTITY VALIDATION checks=N failures=M` |
 | `validation/presentation_validation.gd` | `PRESENTATION VALIDATION passed=N failed=M` |
 | `validation/controls_rumble_validation.gd` | `CONTROLS RUMBLE VALIDATION passed=N failed=M` |
@@ -102,7 +106,7 @@ Record the summary and any failures for the exact checkout being reviewed.
     excluded. No historical move list or network connection is required.
 
 - **`arena_composition.gd`**
-  - Composition: nine controllers under `Controllers` (the reward-chest controller last), one shared `RunFlow`, every signal connected exactly once, the default authored encounter bound, no debug hooks in a normal run, GameUI menu order.
+  - Composition: ten controllers under `Controllers` (the Mutation Shard controller right after the cures, the reward-chest controller last), one shared `RunFlow`, every signal connected exactly once, the default authored encounter bound, no debug hooks in a normal run, GameUI menu order.
   - Two runs: Restart and Title free the old arena with its controllers, menus and models; the second run starts clean; GameInput subscriptions and the pause flag are released.
   - Exclusivity: one paused choice at a time; Escape and travel cannot skip it; redraws never reroll; a result replaces it exactly once; late clicks are ignored.
   - Stale deferred openings after a same-frame result, and resume order (mutation before queued level-up, without an unpaused frame).
@@ -152,7 +156,10 @@ Run these without `--headless`. Captures go to `res://tests/output/<suite>/` (gi
 <godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/progression_visual.gd [-- --out=<folder>]
 <godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/combat_identity_visual.gd [-- --out=<folder>]
 <godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/hud_layout_visual.gd [-- --out=<folder>]
+<godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/mutation_shards_visual.gd [-- --out=<folder>]
 ```
+
+`mutation_shards_visual.gd` captures the Mutation Shards over real arenas (fixed seeds, paused tree, fixed steps): the four value tiers beside a Cure pickup (`tiers.png`), twelve neighbouring kills merged into one 60 XP mass (`merged.png`), a proximity pickup in flight (`attract.png`), the surface before travel (`surface.png`), the Cistern after travel drawing only its own shard (`cistern.png`) and the secured Timed finale sweep in flight (`finale.png`). Headless it runs its checks without captures. It prints `MUTATION SHARDS VISUAL captures=N checks=N failures=M`.
 
 `hud_layout_visual.gd` captures the HUD notification layout over a real, paused Timed Survival arena: the obelisk toast beside the Desert Reaper's panel, the finale toast with the SECURED panel (keyboard and PlayStation glyphs), and a stress stack (boss bar, relocation banner, ring banner, multiline chest toast and an achievement notice) in English, German and Polish at 1280x720, 1920x1080 and 640x480. It prints `HUD LAYOUT VISUAL captures=N`.
 
@@ -407,8 +414,9 @@ no floor means no placement until the ground exists; one placement per frame;
 pause/modal/result freeze of
 placement, opening and animation; the unchanged Memory Cache (same geometry,
 its own card and XP) and shared immutable chest resources; the scheduled boss
-migration (kill XP, counters and achievement at the defeat, the Cure only in
-the chest, replayed callbacks and deletion reserve nothing); the Cistern
+migration (kill XP dropped as the boss's Mutation Shard at the defeat,
+counters and achievement at the defeat, the Cure only in the chest, replayed
+callbacks and deletion reserve and drop nothing); the Cistern
 clear (immediate facts, chest inside the room while the 30-tier pressure
 runs, return caption and one approach hint, slot before Cure on a full pouch,
 travel keeps/hides chests, leaving unopened pays nothing, Restart resets);
@@ -517,3 +525,78 @@ result leaves no region.
 ```
 
 Expected summary: `HUD LAYOUT checks=N failures=0`.
+
+## Mutation Shards regression
+
+`tests/regression/mutation_shards.gd` (headless, real arenas, all four
+persistence leases, the real input/locale/audio/progress files compared by
+SHA-256) covers collectible enemy-kill XP (`scripts/shards/`):
+
+- **Model:** merge radius (nearest wins, areas never merge), zero/negative XP
+  and non-finite points refused; value tiers and the procedural pixel art
+  (larger silhouettes with more pixels per tier, crisp alpha, shared
+  textures, not Cure green); the 1.75 m radius boundary; other-area frames
+  never move or collect; bounded attraction, capped hitch steps, no double
+  collection; a multi-level collection equals a reference `RunState`;
+  250,000 XP paid as 16 + 9 chunks of `MAX_XP_PER_GRANT`, a 1e12 XP record
+  draining in exact bounded steps, the documented `MAX_DROP_XP` input bound,
+  an expired run that accepts nothing; 400 drops against the 160 record cap
+  (exact aggregation, the far-drop fallback to the oldest shard, per-area
+  caps); interrupted attraction on travel, carry + sweep bounded wherever the
+  player stands, the destination's own shards untouched; the finale sweep of
+  every area with a late drop; the closed ledger.
+- **Real arena:** composition (after the cures, chests last, wired once, one
+  MultiMesh per tier plus shadows, nearest/alpha-scissor/unshaded, no light,
+  Area3D or body, nothing under `Pickups`); death position vs player
+  position, director-scaled and elite XP, replayed/deferred callbacks,
+  zero-XP kills, five same-frame kills, adjacent merges; distance cleanup,
+  plain removal and travel clean-up drop nothing; pickup radius, bounded
+  attraction, exact XP and one coalesced sound for a crowd; pause and upgrade
+  freeze; a multi-level shard opening the real modal; locale, prompt family
+  and window size switches; 250,000 XP chunked per frame with a reentrant
+  `changed` listener; one outer frame with a listener re-entering
+  `advance()` pays at most one 160,000 XP budget (total delta measured after
+  the frame, 90,000 left owed, paid exactly once on the next frame); the
+  chest's direct bonus level (no shard); no
+  collection after a lost RESULT; Restart frees the old ledger and visuals.
+- **Travel:** rejected travel behind a choice and a failed area load change
+  nothing; a real Cistern trial cleared by genuine wave kills, then the
+  one-way return: during the fade (AREA_TRAVEL) the Cistern's shards are
+  carried and sweeping with nothing paid, then exactly their XP is paid on
+  the surface while the surface shards stay where they fell.
+- **Timed finale:** the genuine kill secures without XP; the boss's shard and
+  a same-frame kill sweep; a later death and a replayed callback drop nothing;
+  pause freezes the sweep; bounded SECURED frames pay everything and resolve
+  every choice before any result; the chest still opens and the automatic
+  finish follows once; the 1.5 s auto-finish starts only after the last
+  in-flight shard was paid; the finish hold with shards in flight skips only
+  the visual sweep (exact XP, one result, no chest payment, one recorded
+  win); with queued choices the hold still resolves every choice first.
+
+`tests/regression/mutation_shards_load.gd` is the deterministic bounded-load
+diagnostic: 120,000 seeded model drops over 3,000 frames (cap, merges,
+aggregation, bounded flights and grants, conservation, bounded final sweep and
+drain) and the real Endless arena at the shipped 240 live enemies with 30
+genuine kills per frame for 150 frames (live <= 240, records <= cap, no visual
+node growth, conserved ledger). Its `info:` timing lines are informational
+only (headless, no frame-rate promise).
+
+Intentionally changed expectations in older suites (Mutation Shards patch,
+commented in each suite): `arena_composition.gd` counts ten controllers and
+`timed_survival_events.gd` eleven (Timed) / ten (Endless); kill-XP checks now
+assert ONE shard holding the kill's exact XP at the kill and the XP on
+collection (`body_collisions.gd`, `character_balance.gd`,
+`specialist_enemies.gd`, `scarab_challenge.gd`, `runtime_achievements.gd`,
+`reward_chests.gd` boss migration, `timed_survival_events.gd` ring Runner);
+`timed_survival_events.gd`'s `secure_finale` helper and three finale tests
+step the bounded SECURED shard sweep (`settle_secured`) where they formerly
+relied on the boss XP queuing choices inside the kill; `scarab_challenge.gd`
+sweeps the wave shards before opening the Cistern chest.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/mutation_shards.gd
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/mutation_shards_load.gd
+```
+
+Expected summaries: `MUTATION SHARDS checks=N failures=0` and
+`MUTATION SHARDS LOAD checks=N failures=0`.

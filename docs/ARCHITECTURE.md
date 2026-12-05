@@ -32,6 +32,7 @@ Engine: **Godot 4.7.2** standard (GDScript), Jolt Physics, Forward+ (D3D12 on Wi
 | `scripts/run/` | Run core: `arena.gd`, `run_flow.gd`, `run_modal.gd`, `run_encounter.gd`, `encounter_context.gd`, `encounter_modal.gd` (paused choice owned by an encounter), `run_session.gd` (autoload), per-run models (`run_state`, `mutation_state`, `insight_state`, `blessing_state`), `mutation_controller.gd` |
 | `scripts/combat/` | `combat_controller.gd`, `bullet.gd`, `melee_slash.gd` |
 | `scripts/cures/` | `cure_controller.gd`, `cure_pickup.gd` |
+| `scripts/shards/` | Mutation Shards: `mutation_shard_controller.gd`, `mutation_shard_model.gd` (pure ledger), `mutation_shard_art.gd` (procedural pixel textures) |
 | `scripts/upgrades/` | `level_up_controller.gd`, catalog, rank state, weapon stats, attack payload, melee arc |
 | `scripts/oasis/` | `oasis_controller.gd`, oasis field, site, models |
 | `scripts/boss/` | `boss_director.gd`, `boss_schedule.gd`, `optional_boss_controller.gd` |
@@ -90,7 +91,7 @@ Local meta progression is implemented; the storefront adapter is not. Details, t
 |---|---|
 | `RunFlow` | The one run-flow state machine, plus every **entry effect**: pause, cursor, music duck, rumble stop, disarming, modal exclusivity |
 | `elapsed_time` | The one active clock, plus the fixed per-frame and per-physics-step order |
-| Kill pipeline | Kill count, XP, scheduled-boss bookkeeping |
+| Kill pipeline | Kill count, the kill's XP dropped as a Mutation Shard, scheduled-boss bookkeeping |
 | Run end | Survival victory decision; result finalized exactly once; pause, Restart/Title, controller loss; teardown |
 | Blockers | Combines blockers from the boss director and every encounter |
 
@@ -102,6 +103,7 @@ Each controller is a child of the `Controllers` node, created in `_compose_contr
 |---|---|---|
 | `CombatController` | attacks (bullets, melee), contact and hazard hit judging, transient actor cleanup | `hit_accepted(result, source)` |
 | `CureController` | ground cures, drops (`CureEconomyModel`, loot rng), rescue cure, infection heartbeat | `infection_cleared`, `changed` |
+| `MutationShardController` (composed right after the cures) | collectible enemy-kill XP: run-owned ledger (`MutationShardModel`: records, spatial buckets, merging, per-area cap with exact aggregation, bounded drain into `RunState.add_xp`), proximity pickup, area ownership, the one-way-return carry and the finale sweep, MultiMesh pixel visuals, the throttled pickup sound. No `_process`: the Arena drives it; `advance` is guarded as a whole step, so a listener re-entering it during `changed` or the level-up request is refused (at most one drain budget per outer frame) | `changed`; requests level-ups through `check_level_up`; the Arena calls `drop`, `advance`, `set_area_context`, `on_area_entered`, `begin_finale_sweep`, `skip_sweep`, `is_settled`, `cancel_for_result` |
 | `LevelUpController` (`RunModal`) | UPGRADE modal, frozen offer, upgrade rng | `resolved`, `changed`, `upgrade_applied(id)` |
 | `MutationController` (`RunModal`) | MUTATION modal (identity lives in `RunState.mutations`) | `resolved`, `changed` |
 | `OasisController` (`RunModal`) | OASIS modal, gift offer (`OasisRewardModel`), blessings, drinking channel | `infection_cleared`, `resolved`, `changed` |
@@ -128,6 +130,8 @@ Autoloads (`RunSession`, `GameAudio`, `GameLocale`, `GameInput`, `GameProgress`)
 | Optional boss victory | `OptionalBossController.reward_committed(boss_id)` → Arena forwards | Only after `commit_optional_reward()` succeeded |
 | Run result | Arena `_enter_result()` → `ProgressRun.finish()` | The single RESULT entry; Survival wins only with the real requirement. A Timed Survival secured finale commits once at the end of the finale frame instead (the RESULT entry then commits nothing again) |
 | Run abandoned | Arena `_exit_tree()` → `ProgressRun.abandon()` | Restart, Title, debug Reset, exit |
+
+Character level and XP are not progression facts. Shard collection therefore commits nothing; the result screen reads `RunState.level` when it opens, which after a secured finale is after the shard sweep was paid (the progress commit at the end of the finale frame is unchanged and never repeated).
 
 The Arena forwards milestone ids without naming them. A run is tainted (commits nothing) when it is an explicit debug fixture or used a debug lock bypass; a debug engine alone never taints a run.
 
@@ -175,13 +179,13 @@ RESULT -> (terminal; Restart/Title reload the scene)
 
 The numeric values are a debug and test contract (0 = PLAYING … 8 = DISCOVERY, 9 = ENCOUNTER, 10 = SECURED). New states must be **appended**.
 
-**SECURED (Timed Survival finale, fail closed).** `RunFlow.secure()` is a one-way flag: PLAYING can never be entered again, SECURED cannot be entered before it, and every resume (`resume_state()`) goes to SECURED. Because the clock, infection, contact/hazard judging, projectiles, the directors and the timeline are all gated on PLAYING, none of them runs after the victory; `accepts_same_frame_events()` stays true only for the finale frame itself (one blast that killed the boss and its neighbours) and closes at its end. The tree keeps running (the player walks), the player is disarmed, enemies are frozen (`PROCESS_MODE_DISABLED` removes their bodies from physics) and retired a few per frame without death, and only `advance_secured()` runs: queued choices, the reward chest (`RunFlow.allows_world_interaction()`), the HUD and the finish hold. Pause, UPGRADE and MUTATION return to SECURED; RESULT follows once the finale chest was opened and every choice resolved, or after the finish hold.
+**SECURED (Timed Survival finale, fail closed).** `RunFlow.secure()` is a one-way flag: PLAYING can never be entered again, SECURED cannot be entered before it, and every resume (`resume_state()`) goes to SECURED. Because the clock, infection, contact/hazard judging, projectiles, the directors and the timeline are all gated on PLAYING, none of them runs after the victory; `accepts_same_frame_events()` stays true only for the finale frame itself (one blast that killed the boss and its neighbours) and closes at its end. The tree keeps running (the player walks), the player is disarmed, enemies are frozen (`PROCESS_MODE_DISABLED` removes their bodies from physics) and retired a few per frame without death, and only `advance_secured()` runs: queued choices, the Mutation Shard sweep (every remaining shard, the boss's own reward and same-frame drops included, flies in within `SWEEP_SECONDS` + `MAX_SWEEP_STAGGER` of model time, independent of visuals) and its bounded drain, the reward chest (`RunFlow.allows_world_interaction()`), the HUD and the finish hold. Pause, UPGRADE and MUTATION return to SECURED; RESULT follows once the finale chest was opened, every shard was paid and every choice resolved (then `SECURED_SETTLE_SECONDS`), or after the finish hold. The hold skips only the visual sweep (`skip_sweep` moves every shard's XP to the owed queue); the owed XP is still paid in bounded steps, its choices still open, and the run finishes by itself once settled (no second hold, no chest re-payment, no second progress commit).
 
 **Per frame** (`advance_frame`, PLAYING only):
 
-> pending mutation → clock → Survival win → infection expiry → cures → blessing → rescue → scheduled boss (unless an encounter holds it) → Timed timeline (Timed Survival only) → encounters → spawn director → hazards → oasis field → travel → heartbeat → locators and HUD → discovery hints
+> pending mutation → clock → Survival win → infection expiry → cures → blessing → rescue → scheduled boss (unless an encounter holds it) → Timed timeline (Timed Survival only) → encounters → spawn director → hazards → oasis field → travel → heartbeat → locators and HUD → discovery hints → reward chests → Mutation Shards (last: proximity pickup, flights, bounded drain; a gained level requests UPGRADE like a kill did)
 
-**Per frame in SECURED** (`advance_secured`): pending mutation → queued level-up → enemy retirement → reward chests → status visuals, locators and HUD → finish hold → automatic finish after the opened finale chest.
+**Per frame in SECURED** (`advance_secured`): pending mutation → Mutation Shard sweep and bounded drain → queued level-up → enemy retirement → reward chests → status visuals, locators and HUD → finish hold (skips only the visual sweep) → automatic finish after the opened finale chest once every shard was paid.
 
 **Per physics step** (PLAYING only, re-checked after each step):
 
@@ -192,17 +196,21 @@ The end of Sand Step protection replays the first three steps with zero added ti
 **Kill pipeline** (`on_enemy_defeated`): kills are accepted in PLAYING and in the states that a PLAYING step can enter mid-frame (`RunFlow.accepts_same_frame_events`). The order is:
 1. an optional boss lost without a real kill is rejected;
 2. count the kill (and tally it by stable `EnemyDefinition.id` in the run's `ProgressRun`);
-3. XP (queued as level-ups);
+3. XP: the kill's actual, director-scaled `get_xp_reward()` is **dropped** as a Mutation Shard at the death position in the current area (zero XP drops nothing; nothing is granted here, only collection pays through `RunState.add_xp`);
 4. cure drop;
 5. the Timed timeline's guardian credit (accepted kills only), then optional-boss reward or scheduled-boss bookkeeping; a Timed Survival finale kill secures the victory here (before any modal callback) and reserves the finale chest with the boss's earned Cure;
 6. Survival check (before any level-up can open);
 7. HUD refresh;
-8. level-up check.
+8. level-up check (for levels queued by other sources; the kill itself queues none).
+
+Removal paths (distance cleanup, cap replacement, crowd thinning, travel clean-up, secured retirement, encounter aborts) never emit `defeated`, so they never drop a shard.
+
+**Mutation Shards and travel.** Shards belong to the area they fell in; other areas' shards stay in the model, hidden and uncollectable. `_apply_area_context` tells the controller the new area (an attraction interrupted by travel falls back to its ground point). After a genuine arrival, `_on_area_entered` first runs the encounters' `on_area_entered` (a cleared Cistern return retires the home portal there) and then `MutationShardController.on_area_entered`: if no portal of the new area leads back to the departed area (or its load failed for good), that area's shards are carried next to the arrival point during the black fade and swept into the player once play resumes. Nothing is paid during AREA_TRAVEL, so no modal can open behind the fade; rejected travel and failed loads never reach this. A result during the fade cancels the travel before any swap.
 
 **Result:** only the first accepted `finish_run` enters RESULT. The RESULT entry then:
 1. commits the frozen run facts to the run's `ProgressRun` (exactly once);
 2. disarms the player;
-3. cancels every modal;
+3. cancels every modal and closes the Mutation Shard ledger (nothing is collected or paid after the outcome);
 4. hides event widgets;
 5. notifies the encounters;
 6. shuts the boss director down;
@@ -216,7 +224,7 @@ The end of Sand Step protection replays the first three steps with zero added ti
 **`Arena._ready()`:**
 
 1. Debug hooks (only `debug_fixture` in a debug engine), `RunFlow`, `RunState`, the run's `ProgressRun` (`GameProgress.begin_run`), player upgrade bindings.
-2. `_compose_controllers()` in this order: combat, cures, level-ups, mutation, optional boss, discovery, oasis, travel, (Timed Survival only: the timeline, moved before the chests), reward chests (last: it receives the Interact press first; the optional boss gets its reference right after).
+2. `_compose_controllers()` in this order: combat, cures, shards, level-ups, mutation, optional boss, discovery, oasis, travel, (Timed Survival only: the timeline, moved before the chests), reward chests (last: it receives the Interact press first; the optional boss gets its reference right after).
    - Every signal is connected **once** here.
    - Menu creation order is preserved (MutationMenu before the discovery card).
 3. Pause menu signals, contact protection, cursor, spawn markers.

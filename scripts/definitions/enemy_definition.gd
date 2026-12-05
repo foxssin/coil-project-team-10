@@ -58,10 +58,12 @@ extends Resource
 @export var color: Color = Color(0.85, 0.08, 0.07)
 
 @export_group("Rewards")
-# REWARDS. A real kill (the enemy's `defeated` signal) awards
-# xp_reward experience immediately; no XP pickup has to be collected.
-# Stronger enemies give more: Walker 1, Runner 2, Tank 4. Removal for being
-# far away is not a kill and gives nothing.
+# REWARDS. A real kill (the enemy's `defeated` signal) drops its xp_reward
+# (scaled by the director, see Enemy.get_xp_reward) as a collectible
+# Mutation Shard at the death position; the XP is added only when the player
+# collects it (scripts/shards/). Stronger enemies give more: Walker 1,
+# Runner 2, Tank 4. Removal for being far away is not a kill and gives
+# nothing, not even a shard.
 @export_range(0, 1000) var xp_reward: int = 1
 # Chance (0..1) that a kill drops a physical cure pickup where the enemy
 # fell. The rescue carrier ignores this and always drops one. Shipped

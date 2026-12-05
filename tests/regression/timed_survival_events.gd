@@ -287,15 +287,38 @@ func resolve_modals(arena: Node) -> void:
 	await frames(1)
 
 
+func settle_secured(arena: Node) -> void:
+	# Mutation Shards patch (intentional migration): the boss's kill XP is no
+	# longer granted inside the kill; it is the boss's shard, swept into the
+	# player by SECURED frames (bounded model time). Step SECURED frames and
+	# resolve every choice that the collected XP queues, until every shard
+	# was paid and nothing is pending. Bounded by a fixed frame count.
+	for attempt in range(400):
+		var state := int(arena.flow_state)
+		if state == FLOW_RESULT:
+			return
+		if state == FLOW_SECURED:
+			if arena.shards.is_settled() and int(arena.run_state.pending_level_ups) == 0 \
+					and not bool(arena.mutation.has_pending_choice()):
+				return
+			arena.advance_secured(0.05)
+		else:
+			await resolve_modals(arena)
+			paused = true
+
+
 func secure_finale(arena: Node) -> Node3D:
 	# Kill the real finale boss; returns the (dead) boss. Leaves the tree
-	# paused in SECURED after the queued choices resolved.
+	# paused in SECURED after the swept shard XP and its queued choices
+	# resolved (before the patch the kill queued them directly).
 	paused = true
 	var boss := finale_boss(arena)
 	if boss == null:
 		return null
 	kill(boss)
 	await resolve_modals(arena)
+	paused = true
+	await settle_secured(arena)
 	await frames(2)
 	paused = true
 	return boss
@@ -472,8 +495,9 @@ func _test_hold_and_cohort_model() -> void:
 func _test_composition_and_endless() -> void:
 	var arena: Node = await new_arena(0, MODE_SURVIVAL)
 	var controllers: Node = arena.get_node("Controllers")
+	# Mutation Shards patch: one more controller in both modes (10 -> 11, 9 -> 10).
 	check(arena.timed_events != null and arena.timed_events.get_parent() == controllers
-		and controllers.get_child_count() == 10, "Timed composes TimedEvents under Controllers (10 controllers)")
+		and controllers.get_child_count() == 11, "Timed composes TimedEvents under Controllers (11 controllers)")
 	check(controllers.get_child(controllers.get_child_count() - 1) == arena.reward_chests,
 		"the reward chests stay the last controller (first interact receiver)")
 	check(arena.timed_events.flow == arena.flow and arena.timed_events.reward_chests == arena.reward_chests,
@@ -489,8 +513,8 @@ func _test_composition_and_endless() -> void:
 	check(String(arena.hud.boss_line.text).begins_with("Boss arrives in"), "the side panel counts down to the finale")
 	paused = false
 	var endless: Node = await new_arena(0, MODE_ENDLESS)
-	check(endless.timed_events == null and endless.get_node("Controllers").get_child_count() == 9,
-		"Endless composes no timeline (9 controllers, unchanged)")
+	check(endless.timed_events == null and endless.get_node("Controllers").get_child_count() == 10,
+		"Endless composes no timeline (10 controllers: no TimedEvents)")
 	check(is_equal_approx(float(endless.bosses.schedule.next_event_time), 300.0) and endless.encounters.size() == 2,
 		"Endless keeps its 5:00 slot and its encounters")
 	paused = true
@@ -590,8 +614,17 @@ func _test_runner_ring() -> void:
 			survivor = runner
 			break
 	if survivor != null:
+		var death: Vector3 = survivor.global_position
+		var dropped: int = arena.shards.model.dropped_total
 		survivor.take_hit(1.0)
-		check(arena.kill_count == kills + 1 and arena.run_state.total_xp == xp + 2, "a ring Runner is an ordinary kill with base XP")
+		# Mutation Shards patch: the base XP is dropped as a shard and paid on
+		# collection (formerly granted at the kill).
+		check(arena.kill_count == kills + 1 and arena.run_state.total_xp == xp and arena.shards.model.dropped_total == dropped + 2,
+			"a ring Runner is an ordinary kill whose base XP drops as a shard")
+		arena.player.global_position = death
+		for frame in range(12):
+			arena.advance_frame(0.05)
+		check(arena.run_state.total_xp == xp + 2, "collecting the Runner's shard pays its base XP")
 	paused = false
 	await to_title()
 
@@ -965,7 +998,8 @@ func _test_obelisk_full_cap_and_mastery() -> void:
 	check(upgrades.is_build_complete(), "five selected skills at MAX")
 	for guardian in _guardians(arena):
 		kill(guardian)
-	# The guardians' kill XP may have queued ordinary level-ups first.
+	# The guardians' kill XP is dropped as shards (Mutation Shards patch); any
+	# choice that is nevertheless pending resolves first.
 	await resolve_modals(arena)
 	paused = true
 	var chest_id: int = timed.obelisk_chest_id
@@ -1174,14 +1208,20 @@ func _test_secured_safety() -> void:
 	arena.combat.spawn_bullet(player.global_position, Vector3.FORWARD, payload, false)
 	arena.combat.perform_melee(player.global_position, Vector3.FORWARD, payload, false)
 	check(arena.bullets.get_child_count() == 0 and arena.kill_count == kills, "no projectile or swing exists")
+	var shards_dropped: int = arena.shards.model.dropped_total
 	if is_instance_valid(near):
 		near.take_hit(99.0)
-	check(arena.kill_count == kills and arena.run_state.hits_taken == hits, "a forced late death is never credited")
+	check(arena.kill_count == kills and arena.run_state.hits_taken == hits
+		and arena.shards.model.dropped_total == shards_dropped, "a forced late death is never credited (no shard either)")
+	# Mutation Shards patch: the boss XP arrives through its swept shard, so
+	# the queued choices are resolved after the bounded sweep.
 	await resolve_modals(arena)
+	paused = true
+	await settle_secured(arena)
 	await frames(1)
 	paused = true
-	check(int(arena.flow_state) == FLOW_SECURED and int(arena.run_state.pending_level_ups) == 0,
-		"queued level choices resolved first and returned to SECURED")
+	check(int(arena.flow_state) == FLOW_SECURED and int(arena.run_state.pending_level_ups) == 0 and arena.shards.is_settled(),
+		"queued level choices (from the swept boss shard) resolved first and returned to SECURED")
 	arena.refresh_hud()
 	check(bool(player.has_dash()) and not bool(arena.hud.dash_line.visible),
 		"the Reaper's Sand Step line is hidden: dash now only means 'hold to finish'")
@@ -1425,6 +1465,9 @@ func _test_unplaceable_and_restart() -> void:
 	arena.reward_chests.model.defer_placement(arena.finale_chest_id, 9999.0)
 	await resolve_modals(arena)
 	paused = true
+	# Mutation Shards patch: resolve the choices of the swept boss shard first.
+	await settle_secured(arena)
+	paused = true
 	secured_steps(arena, 0.5)
 	check(arena.finale_chest_state() == CHEST_PENDING and String(arena.hud.secured_status.text).contains("safe spot")
 		and arena.hud.secured_finish_line.get_plain_text().contains("without the chest"),
@@ -1574,6 +1617,9 @@ func _test_ignored_obelisk_all_characters() -> void:
 		emerge(boss)
 		kill(boss)
 		await resolve_modals(arena)
+		paused = true
+		# Mutation Shards patch: the boss shard's choices resolve after its sweep.
+		await settle_secured(arena)
 		await frames(2)
 		paused = true
 		var point: Variant = place_finale_chest(arena)

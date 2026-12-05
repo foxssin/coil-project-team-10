@@ -130,8 +130,9 @@ func _test_composition() -> void:
 	var arena = await _new_arena()
 	var controllers: Node = arena.get_node_or_null("Controllers")
 	# Reward-chest patch: one more controller (intentional count change 8 -> 9).
-	check(controllers != null and controllers.get_child_count() == 9, "nine controllers composed under one Controllers node")
-	var modules: Array = [arena.combat, arena.cures, arena.level_ups, arena.mutation, arena.optional_boss,
+	# Mutation Shards patch: the shard controller (intentional change 9 -> 10).
+	check(controllers != null and controllers.get_child_count() == 10, "ten controllers composed under one Controllers node")
+	var modules: Array = [arena.combat, arena.cures, arena.shards, arena.level_ups, arena.mutation, arena.optional_boss,
 		arena.discovery, arena.oasis, arena.travel, arena.reward_chests]
 	for module in modules:
 		check(is_instance_valid(module) and module.get_parent() == controllers, "controller %s is owned by Controllers" % module.name)

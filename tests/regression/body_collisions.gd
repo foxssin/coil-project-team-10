@@ -1363,6 +1363,10 @@ func _test_arena_contact_and_rewards() -> void:
 	# A real bullet kills the pressing zombie: one reward, body cleared at once.
 	var kills: int = arena.kill_count
 	var xp: int = arena.run_state.total_xp
+	# Mutation Shards patch: the kill's XP is dropped as ONE shard (paid on
+	# collection, covered by tests/regression/mutation_shards.gd).
+	var reward: int = int(walker.call("get_xp_reward"))
+	var dropped: int = arena.shards.model.dropped_total
 	var aim := walker.global_position - hero.global_position
 	aim.y = 0.0
 	hero.call("_perform_attack", aim.normalized())
@@ -1378,7 +1382,10 @@ func _test_arena_contact_and_rewards() -> void:
 			break
 	check(seen_dead or not is_instance_valid(walker), "a real bullet kills the blocked zombie")
 	check(cleared or not is_instance_valid(walker), "the dead zombie's body is cleared at once")
-	check(int(arena.kill_count) == kills + 1 and int(arena.run_state.total_xp) > xp, "the kill rewards exactly once")
+	check(int(arena.kill_count) == kills + 1 and reward > 0 and int(arena.shards.model.dropped_total) == dropped + reward
+		and int(arena.shards.model.drops) >= 1, "the kill rewards exactly once (one shard with its XP)")
+	check(int(arena.run_state.total_xp) >= xp and int(arena.run_state.total_xp) <= xp + reward,
+		"no XP beyond that one shard was paid")
 
 
 func _test_stress_standard_cap() -> void:

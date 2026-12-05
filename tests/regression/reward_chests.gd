@@ -1113,10 +1113,20 @@ func _test_scheduled_boss_migration() -> void:
 		return
 	var kill_xp: int = boss.get_xp_reward()
 	var xp_before: int = arena.run_state.total_xp
+	var dropped_before: int = arena.shards.model.dropped_total
+	var death: Vector3 = boss.global_position
 	var pickups_before: int = arena.cures.live_pickups().size()
 	boss.take_hit(float(boss.health) + 1.0)
 	check(boss.is_dead and arena.boss_kills == 1 and arena.bosses.bosses_defeated == 1, "the genuine defeat is counted at once")
-	check(kill_xp > 0 and arena.run_state.total_xp - xp_before == kill_xp, "the kill XP stays at the defeat (unchanged)")
+	# Mutation Shards patch (intentional): the kill XP is decided at the defeat
+	# but dropped as the boss's shard at its death position; it is paid when
+	# the player collects it, not inside the kill.
+	var boss_shard: Dictionary = {}
+	for record: Dictionary in arena.shards.model.records():
+		if Vector2(record.pos.x - death.x, record.pos.z - death.z).length() < 0.01:
+			boss_shard = record
+	check(kill_xp > 0 and arena.run_state.total_xp == xp_before and arena.shards.model.dropped_total - dropped_before == kill_xp
+		and not boss_shard.is_empty() and int(boss_shard.xp) >= kill_xp, "the kill XP is dropped at the defeat as the boss's shard (not paid yet)")
 	check(gp.is_achievement_earned(&"abomination_slain"), "the scheduled-boss achievement fact is immediate")
 	check(arena.cures.live_pickups().size() == pickups_before and int(arena.cures.economy.spawned[CureEconomyModel.SOURCE_BOSS]) == 0,
 		"the boss Cure is no longer dropped on the ground")
@@ -1127,6 +1137,7 @@ func _test_scheduled_boss_migration() -> void:
 	arena.on_enemy_defeated.call_deferred(boss)
 	await frames(1)
 	check(arena.boss_kills == 1 and chests.model.live_count() == 1, "replayed and deferred defeat callbacks reserve nothing more")
+	check(arena.shards.model.dropped_total - dropped_before == kill_xp, "replayed and deferred defeat callbacks drop no second shard")
 	check(chests.request_chest({"key": "boss:%d" % boss.get_instance_id(), "origin": boss.global_position,
 		"reward": CURE_ONLY.duplicate()}) == 0, "the defeat's reservation key is spent")
 	await resolve_modals(arena)

@@ -356,7 +356,11 @@ func xp_to_next_level() -> int:
 
 
 func add_xp(amount: int) -> int:
-	# Adds XP from one kill and returns how many levels were gained. Large
+	# Adds XP from one grant and returns how many levels were gained. Enemy
+	# kills reach this only through collected Mutation Shards, whose drain
+	# chunks larger totals into grants of at most MAX_XP_PER_GRANT (see
+	# scripts/shards/mutation_shard_model.gd); Insight caches and oasis
+	# supplies still grant directly. Large
 	# grants may cross several levels at once: each one is counted exactly
 	# once in pending_level_ups, in order, so no choice is lost or doubled.
 	# Kills are only rewarded while the run can still use them.

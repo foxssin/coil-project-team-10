@@ -168,8 +168,13 @@ func test_real_arena() -> void:
 	enemy.take_hit(enemy.health + 1.0)
 	check(gp.is_achievement_earned(&"burrowing_scorpions_defeated_25") and arena.progress_run.is_active(), "real enemy death awards during live Arena")
 	var xp: int = arena.run_state.total_xp
+	# Mutation Shards patch: kill XP is a dropped shard, so the replay check
+	# also covers the shard ledger (XP is no longer granted at the kill).
+	var dropped: int = arena.shards.model.dropped_total
+	check(dropped == int(enemy.get_xp_reward()) and arena.shards.model.drops == 1, "the real death dropped exactly one shard with its XP")
 	arena.on_enemy_defeated(enemy)
-	check(arena.kill_count == 1 and arena.run_state.total_xp == xp and count(ProgressMetrics.BURROWING_SCORPIONS_DEFEATED) == 25, "duplicate callback cannot replay XP, counters or rewards")
+	check(arena.kill_count == 1 and arena.run_state.total_xp == xp and arena.shards.model.dropped_total == dropped
+		and count(ProgressMetrics.BURROWING_SCORPIONS_DEFEATED) == 25, "duplicate callback cannot replay XP, shards, counters or rewards")
 	var gone: Node = arena.director.spawn_definition(load("res://data/enemies/walker.tres"), {}, arena.player.global_position + Vector3(4, 0, -8))
 	gone.get_parent().remove_child(gone)
 	gone.queue_free()

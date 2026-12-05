@@ -766,6 +766,9 @@ func _test_heavy_impact_contacts() -> void:
 	await physics(3)
 	var kills: int = arena.kill_count
 	var xp: int = arena.run_state.total_xp
+	# Mutation Shards patch: the kill's XP is dropped as one shard (3.5 m from
+	# the standing hero, outside the pickup radius), paid only on collection.
+	var dropped: int = arena.shards.model.dropped_total
 	var handled: int = arena.combat.death_procs_handled
 	var spread_requests: int = arena.combat.bleed_spread.requested
 	arena.player._perform_attack(Vector3.RIGHT)
@@ -776,7 +779,8 @@ func _test_heavy_impact_contacts() -> void:
 			cause = int(victim.get("death_cause"))
 			arena.on_enemy_defeated(victim)
 	check(cause == DamageSource.IMPACT, "the slammed Walker died from the impact (cause %d)" % cause)
-	check(int(arena.kill_count) == kills + 1 and int(arena.run_state.total_xp) == xp + 1, "a secondary impact kill rewards exactly once")
+	check(int(arena.kill_count) == kills + 1 and int(arena.shards.model.dropped_total) == dropped + 1
+		and int(arena.run_state.total_xp) == xp, "a secondary impact kill rewards exactly once (one 1 XP shard, not yet collected)")
 	check(int(arena.combat.death_procs_handled) == handled + 1 and int(arena.combat.bleed_spread.requested) == spread_requests,
 		"the impact kill starts no death proc; a repeated callback is ignored")
 

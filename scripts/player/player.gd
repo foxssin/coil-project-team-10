@@ -43,8 +43,9 @@ extends CharacterBody3D
 # freeze it. get_walk_speed() applies it under MAX_WALK_MULTIPLIER together
 # with blessings and identity; the Sand Step dash never uses it.
 #
-# The choices come from endless character LEVELS (kill XP,
-# owned by the arena's RunState), not from fixed kill milestones. Player
+# The choices come from endless character LEVELS (kill XP collected as
+# Mutation Shards, owned by the arena's RunState), not from fixed kill
+# milestones. Player
 # still owns only the weapon ranks; the character level is not stored here.
 #
 # CONTROLLER AIM AND INPUT

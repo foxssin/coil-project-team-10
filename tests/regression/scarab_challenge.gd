@@ -134,7 +134,15 @@ func run() -> void:
 			enemy.take_hit(enemy.health)
 		check(kills.size() == 1, "Scarab death signals once")
 		enemy.take_hit(100.0)
-		check(kills.size() == 1 and arena.run_state.total_xp > xp, "duplicate hit cannot duplicate kill; real pipeline grants XP")
+		# Mutation Shards patch: the real pipeline drops the kill XP as ONE
+		# shard at the death position; collecting it grants the XP.
+		var scarab_xp: int = enemy.get_xp_reward()
+		check(kills.size() == 1 and arena.shards.model.dropped_total == scarab_xp and arena.shards.model.drops == 1
+			and arena.run_state.total_xp == xp, "duplicate hit cannot duplicate kill; real pipeline drops one shard")
+		arena.player.global_position = enemy.global_position
+		for step in range(12):
+			arena.advance_frame(0.05)
+		check(arena.run_state.total_xp == xp + scarab_xp, "collecting the Scarab's shard grants its XP once")
 		# Feedback is dispatched once per volley, not per pellet, and settings gate it.
 		if character == 2:
 			gi.device_mode = 1
@@ -231,12 +239,28 @@ func run() -> void:
 	check(trial.reward_claims == 1 and arena.run_state.get_capacity() == 1 and arena.reward_chests.model.live_count() == 1,
 		"duplicate completion cannot repeat reward, add slots or reserve a second chest")
 	# Resolve level-ups earned by the wave kills before opening the chest.
-	for attempt in range(10):
-		await frames(2)
-		if arena.flow_state == 2 and not arena.level_ups.current_offer.is_empty():
-			arena.level_ups.choose(arena.level_ups.current_offer[0])
+	# Mutation Shards patch (intentional migration): the wave kills' XP lies
+	# in the room as shards. Sweep them into the player (the same bounded
+	# model sweep a one-way return uses), on fixed PLAYING steps, and resolve
+	# the level-ups they earn before the chest is opened.
+	paused = true
+	arena.shards.model.sweep_area(arena.get_area_id())
+	for attempt in range(300):
 		if arena.flow_state == 0:
-			break
+			if arena.shards.is_settled():
+				break
+			arena.advance_frame(0.05)
+		elif arena.flow_state == 2:
+			await frames(2)
+			if not arena.level_ups.current_offer.is_empty():
+				arena.level_ups.choose(arena.level_ups.current_offer[0])
+			paused = true
+		else:
+			await frames(1)
+			paused = true
+	paused = false
+	check(arena.flow_state == 0 and arena.shards.is_settled() and arena.shards.model.area_count(&"cistern") == 0
+		and arena.shards.model.is_conserved(), "every wave shard was collected (choices resolved) before the chest")
 	for step in range(12):
 		if not arena.reward_chests.reserved_points().is_empty():
 			break

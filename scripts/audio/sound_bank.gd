@@ -388,6 +388,18 @@ const SFX := {
 			{"wave": "triangle", "note": 67, "at": 0.0, "len": 0.22, "vol": 0.35, "release": 0.06},
 		],
 	},
+	&"shard_pickup": {
+		# A Mutation Shard collected: a tiny, glassy two-step tick, quieter and
+		# shorter than cure_pickup. Crowds are coalesced twice: the shard
+		# controller requests at most one per collecting frame, and this group
+		# keeps one voice with a minimum interval and drops extra requests.
+		"volume_db": -19.0, "pitch_jitter": 0.04, "group": &"shard_pickup", "max_voices": 1,
+		"min_interval": 0.06, "steal": false, "priority": 1, "gameplay": true,
+		"layers": [
+			{"wave": "pulse", "duty": 0.125, "note": 91, "at": 0.0, "len": 0.03, "vol": 0.4, "release": 0.015},
+			{"wave": "triangle", "note": 98, "at": 0.025, "len": 0.06, "vol": 0.35, "decay": 9.0, "release": 0.03},
+		],
+	},
 	&"cure_heal": {
 		# The infection is gone (a cure picked up while infected, or a carried
 		# cure used up by a hit): a bright major arpeggio climbing an octave,

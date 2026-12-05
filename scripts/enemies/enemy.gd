@@ -55,10 +55,11 @@ extends CharacterBody3D
 #
 # SIGNALS WITH CONTEXT
 # player_touched and defeated pass this enemy as their argument. The
-# arena reads definition.xp_reward / cure_drop_chance and the death position
+# arena reads get_xp_reward() / cure_drop_chance and the death position
 # from it, so every kill is rewarded exactly once through ONE signal (there
-# is no second "reward" event to keep in sync). Distance cleanup still frees
-# the enemy without emitting defeated: no XP, no drop.
+# is no second "reward" event to keep in sync): its XP becomes one Mutation
+# Shard at that position, paid on collection. Distance cleanup still frees
+# the enemy without emitting defeated: no shard, no XP, no drop.
 #
 # RESCUE CARRIER
 # The run may turn ONE Tank into the cure-carrying rescue elite by calling
@@ -961,8 +962,9 @@ func take_hit(damage: float = 1.0, from_bleed: bool = false) -> bool:
 	# The is_dead guard above means each enemy requests its death sound once.
 	# A shotgun kill of five Walkers is still limited by the death group cap.
 	GameAudio.play_sfx(definition.death_sound)
-	# The enemy itself travels with the signal: the arena reads its XP value,
-	# its carrier flag and the position where a cure may drop.
+	# The enemy itself travels with the signal: the arena reads its XP value
+	# (dropped as a Mutation Shard here), its carrier flag and the position
+	# where a cure may drop.
 	defeated.emit(self)
 	# A real death may leave a hazard (the Bloated Zombie's puddle). The
 	# is_dead guard makes this exactly ONE request per enemy; HazardField

@@ -686,8 +686,16 @@ func _test_kill_pipeline() -> void:
 	await step_until(vulture, "WARNING", 6.0)
 	arena.player.global_position += Vector3(6, 0, 0)
 	await step_until(vulture, "RECOVER", 6.0)
+	var reward: int = vulture.get_xp_reward()
 	vulture.take_hit(float(vulture.health) + 1.0)
 	check(bool(vulture.is_dead) and arena.kill_count == 1, "a grounded vulture dies once through the shared pipeline")
+	# Mutation Shards patch: the ordinary pipeline drops the kill XP as one
+	# shard at the death position; collecting it awards the XP.
+	check(reward > 0 and arena.shards.model.dropped_total == reward and arena.shards.model.drops == 1,
+		"its kill drops its XP as one shard through the ordinary pipeline")
+	arena.player.global_position = vulture.global_position
+	for step in range(12):
+		arena.advance_frame(0.05)
 	check(arena.run_state.xp + arena.run_state.level * 100000 > xp_before, "its kill awards XP through the ordinary pipeline")
 	check(arena.progress_run.get_kills(&"carrion_vulture") == 1, "the kill is tallied by stable enemy id")
 	check(String(vulture.get_specialist_state_name()) == "DEATH" and not vulture.is_marker_visible(), "death is terminal and hides the marker")

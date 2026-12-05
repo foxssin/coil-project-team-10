@@ -151,7 +151,10 @@ Run these without `--headless`. Captures go to `res://tests/output/<suite>/` (gi
 <godot_console.exe> --path . --script res://tests/visual/merge_sprite_check.gd [-- --out=<folder>]
 <godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/progression_visual.gd [-- --out=<folder>]
 <godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/combat_identity_visual.gd [-- --out=<folder>]
+<godot_console.exe> --path . --audio-driver Dummy --script res://tests/visual/hud_layout_visual.gd [-- --out=<folder>]
 ```
+
+`hud_layout_visual.gd` captures the HUD notification layout over a real, paused Timed Survival arena: the obelisk toast beside the Desert Reaper's panel, the finale toast with the SECURED panel (keyboard and PlayStation glyphs), and a stress stack (boss bar, relocation banner, ring banner, multiline chest toast and an achievement notice) in English, German and Polish at 1280x720, 1920x1080 and 640x480. It prints `HUD LAYOUT VISUAL captures=N`.
 
 `combat_identity_visual.gd` captures the Carrion Vulture (airborne, warning lane and circle, dive, strike, grounded recovery), the Burrowing Scorpion (surface, tunnel trace and marker, warning, emerge, windup, strike, recovery), the Forgotten Shelter in the world, and both identity cards in English, German, Polish and the pseudo locale at 1280x720 and 640x480. It prints `COMBAT IDENTITY VISUAL captures=N`.
 
@@ -482,3 +485,35 @@ leases.
 ```
 
 Expected summary: `ENEMY GEOMETRY checks=N failures=0`.
+
+## HUD notification layout regression
+
+`tests/regression/hud_layout.gd` (headless, the real `run_hud.tscn` inside a
+sized host Control, all four persistence leases, the real input, locale,
+audio and progress files compared by SHA-256) checks the RunHUD
+NOTIFICATION LAYOUT: the toast, the boss/event banners, the boss bar and the
+SECURED panel never intersect the MEASURED side panel, the controls hint or
+a shown achievement notice, for a minimal and a fully grown panel in
+English, German, Polish and the pseudo locale at 1280x720, 1920x1080 and
+1280x960 (the logical size of a 640x480 window); every wrapped line stays
+visible; a short message stays centred and the long English obelisk toast
+slides beside the panel on one line; all four top regions shown together
+never overlap and keep their order, and realistic combinations end above the
+screen centre; a host resize, a growing or shrinking panel, a language
+switch while paused and a prompt-family switch re-flow the regions through
+the HUD's own signals while the toast keeps its tween, stays frozen while
+paused and hides on its own timer; the SECURED panel keeps its bottom edge,
+its live interact/dash glyphs (keyboard, PlayStation, Xbox) fit inside it in
+EN/DE/PL; the allocator keeps fixed-size panels at full width against
+synthetic reserved rects (next free row below/above, gaps on all four
+sides, split rows); the 560 px boss bar, the achievement notice and a grown
+panel shown together (also the visual fixture's full stack and the SECURED
+finale with the hint row) stay pairwise apart, on screen, gap-clear and
+readable in EN/DE/PL at every size and through a resize round trip; a
+result leaves no region.
+
+```
+<godot_console.exe> --headless --path . --audio-driver Dummy --script res://tests/regression/hud_layout.gd
+```
+
+Expected summary: `HUD LAYOUT checks=N failures=0`.

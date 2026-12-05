@@ -12,9 +12,14 @@ extends CanvasLayer
 #     Progress screen always lists every earned achievement)
 #   - stores the English source name and re-renders it on a language change,
 #     so switching language never replays or re-awards anything
+#   - reports the screen area it occupies (get_occupied_rect, area_changed),
+#     so the run HUD can keep its centre notifications clear of it
 # The service decides WHETHER to announce (never for tainted runs, never
 # under a debug/test lease unless the lease explicitly enables it).
 # ---------------------------------------------------------------------------
+
+# Emitted when the notice appears, disappears or changes size.
+signal area_changed
 
 const SHOW_SECONDS := 3.5
 const FADE_SECONDS := 0.4
@@ -72,6 +77,8 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
 	_panel.add_child(_label)
 	_panel.hide()
+	_panel.resized.connect(_on_area_changed)
+	_panel.visibility_changed.connect(_on_area_changed)
 	var locale := get_node_or_null(^"/root/GameLocale")
 	if locale != null:
 		locale.connect(&"locale_changed", _on_locale_changed)
@@ -112,6 +119,18 @@ func is_showing() -> bool:
 
 func get_text() -> String:
 	return _label.text if _label != null else ""
+
+
+func get_occupied_rect() -> Rect2:
+	# The shown notice in viewport (canvas) coordinates; empty while hidden.
+	# Read-only: it never changes the notice, its queue or its timing.
+	if _panel == null or not _panel.is_visible_in_tree():
+		return Rect2()
+	return _panel.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, _panel.size)
+
+
+func _on_area_changed() -> void:
+	area_changed.emit()
 
 
 func _show_next() -> void:

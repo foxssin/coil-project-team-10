@@ -3,6 +3,7 @@ extends Control
 # Cache labels once their child nodes exist, just before _ready().
 # These paths start at the RunHUD scene root. Every Control in this HUD
 # ignores mouse input so the panel cannot block aiming or shooting.
+@onready var side_panel: PanelContainer = $MarginContainer/PanelContainer
 @onready var mode_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/ModeLabel
 @onready var time_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/TimeLabel
 @onready var kills_label: Label = $MarginContainer/PanelContainer/MarginContainer/VBoxContainer/KillsLabel
@@ -200,6 +201,60 @@ var _last_elapsed := 0.0
 var _toast_message: Variant = null
 
 
+# ---------------------------------------------------------------------------
+# NOTIFICATION LAYOUT
+# The temporary centre widgets (boss bar, boss/event banners, toast) and the
+# bottom SECURED panel are placed by one layout pass instead of fixed boxes,
+# so long, translated or multiline text never runs under occupied HUD space:
+#   - Reserved space is MEASURED, never assumed: the side panel's real rect
+#     (it grows with abilities, objectives, infection, blessings, chests...),
+#     the controls hint row and the GameProgress achievement notice while it
+#     is shown (get_reserved_hud_rects).
+#   - A region keeps its familiar place (boss bar BOSS_PANEL_TOP, banners
+#     BANNER_TOP, toast TOAST_TOP) and stays centred on the screen, where the
+#     player is, whenever its text fits. A wider line slides sideways into
+#     the free band beside the reserved space, and wraps (word-smart, several
+#     lines) only when that band is narrower than the text. Width is capped
+#     at NOTIFICATION_MAX_WIDTH (the former fixed box). Every reserved rect
+#     visible at the same time is cut out of the row (with NOTIFICATION_GAP
+#     on all sides where possible), wherever it sits, so a row may hold
+#     several free spans; the one nearest the centre that fits wins.
+#   - Panels (boss bar, SECURED panel) keep their real minimum size: never
+#     shrunk or cropped. When no span of the preferred row is as wide as the
+#     panel (or, for text, NOTIFICATION_MIN_WIDTH), the region moves to the
+#     nearest row that clears a reserved rect - the top stack just below
+#     one (e.g. the boss bar under the achievement notice beside a grown
+#     side panel), the SECURED panel just above one.
+#   - Visible regions stack top-down (boss bar, boss banner, event banner,
+#     toast) with NOTIFICATION_GAP between them, so notifications that are
+#     visible at the same time never overlap.
+#   - Gameplay stays visible: when the stack would end below
+#     NOTIFICATION_BOTTOM_RATIO of the HUD height, the whole stack moves up
+#     by the overflow (never above BOSS_PANEL_TOP).
+# The pass is deferred and coalesced (_queue_notification_layout). It runs on
+# a HUD resize, a side-panel resize/visibility change, notification text,
+# size or visibility changes, language/prompt re-renders and achievement
+# notices. Deferred calls also run while the tree is paused, so a language
+# switch in the pause menu re-flows a visible toast. Only position and size
+# change here: text, glyphs, colours, fades (modulate), tweens/timers and
+# visibility stay owned by the update_* calls above.
+# ---------------------------------------------------------------------------
+const NOTIFICATION_MARGIN := 16.0
+const NOTIFICATION_GAP := 12.0
+const NOTIFICATION_MAX_WIDTH := 1040.0
+const NOTIFICATION_MIN_WIDTH := 320.0
+const NOTIFICATION_BOTTOM_RATIO := 0.42
+const BOSS_PANEL_TOP := 14.0
+const BANNER_TOP := 96.0
+const TOAST_TOP := 190.0
+const SECURED_BOTTOM := 64.0
+var _notification_layout_queued := false
+var _achievement_banner: Object = null
+var _boss_banner_laid_out := ""
+# Diagnostics: completed layout passes (validation checks re-layout triggers).
+var notification_layouts: int = 0
+
+
 func _ready() -> void:
 	_build_event_widgets()
 	_build_blessing_widgets()
@@ -216,6 +271,7 @@ func _ready() -> void:
 	ability_label.custom_minimum_size.x = 220.0
 	_build_dash_line()
 	_build_controls_hint()
+	_connect_notification_layout()
 	GameLocale.locale_changed.connect(_on_locale_changed)
 	GameInput.prompts_changed.connect(_on_prompts_changed)
 	GameInput.device_mode_changed.connect(_on_device_mode_changed)
@@ -228,15 +284,21 @@ func _exit_tree() -> void:
 		GameInput.prompts_changed.disconnect(_on_prompts_changed)
 	if GameInput.device_mode_changed.is_connected(_on_device_mode_changed):
 		GameInput.device_mode_changed.disconnect(_on_device_mode_changed)
+	if _achievement_banner != null and is_instance_valid(_achievement_banner) \
+			and _achievement_banner.is_connected(&"area_changed", _queue_notification_layout):
+		_achievement_banner.disconnect(&"area_changed", _queue_notification_layout)
+	_achievement_banner = null
 
 
 func _on_locale_changed(_locale: String) -> void:
 	_rerender_toast()
 	_rerender_timed()
+	_queue_notification_layout()
 
 
 func _on_prompts_changed() -> void:
 	_rerender_toast()
+	_queue_notification_layout()
 
 
 func _on_device_mode_changed(_mode: int) -> void:
@@ -489,6 +551,10 @@ func update_boss(state: Dictionary, survival: bool, elapsed: float, time_limit: 
 		var blink := fmod(remaining * 4.0, 1.0) < 0.5
 		boss_banner.add_theme_color_override("font_color", BOSS_COLOR if blink else TOAST_COLOR)
 		boss_banner.visible = true
+		# The countdown changes the text (and maybe its width): re-flow it.
+		if boss_banner.text != _boss_banner_laid_out:
+			_boss_banner_laid_out = boss_banner.text
+			_queue_notification_layout()
 	else:
 		boss_banner.visible = false
 	# Side-panel objective/schedule line.
@@ -683,6 +749,7 @@ func _rerender_timed() -> void:
 	var banner_text := LocText.render(_event_banner_message)
 	if event_banner.text != banner_text:
 		event_banner.text = banner_text
+		_queue_notification_layout()
 	event_banner.visible = not banner_text.is_empty()
 	var line_text := LocText.render(_event_lines) if not _event_lines.is_empty() else ""
 	if event_line.text != line_text:
@@ -734,11 +801,16 @@ func show_toast(message: Variant) -> void:
 	toast_tween.tween_interval(TOAST_SECONDS)
 	toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.5)
 	toast_tween.tween_callback(toast_label.hide)
+	# A new message may be longer or have more lines than the previous one.
+	_queue_notification_layout()
 
 
 func _rerender_toast() -> void:
 	if toast_label != null and toast_label.visible and _toast_message != null:
-		toast_label.text = LocText.render(_toast_message)
+		var text := LocText.render(_toast_message)
+		if toast_label.text != text:
+			toast_label.text = text
+			_queue_notification_layout()
 
 
 func get_toast_text() -> String:
@@ -802,17 +874,13 @@ func _build_event_widgets() -> void:
 	oasis_progress = _make_bar(Color(0.45, 0.95, 1.0), 8.0)
 	box.add_child(oasis_progress)
 	box.move_child(oasis_progress, oasis_label.get_index() + 1)
-	# Top-centre boss bar.
+	# Top-centre boss bar, placed by the NOTIFICATION LAYOUT pass.
 	boss_panel = PanelContainer.new()
 	boss_panel.name = "BossPanel"
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	boss_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boss_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	boss_panel.custom_minimum_size = Vector2(560, 0)
-	boss_panel.offset_left = -280.0
-	boss_panel.offset_right = 280.0
-	boss_panel.offset_top = 14.0
-	boss_panel.offset_bottom = 84.0
+	boss_panel.position = Vector2(360.0, BOSS_PANEL_TOP)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.03, 0.02, 0.85)
 	style.border_color = BOSS_COLOR
@@ -840,10 +908,13 @@ func _build_event_widgets() -> void:
 	column.add_child(boss_phase_label)
 	boss_panel.visible = false
 	add_child(boss_panel)
-	# Arrival banner and toast, centred in the upper part of the screen.
-	boss_banner = _make_centered_label(30, 96.0)
+	# Arrival banner and toast, centred in the upper part of the screen
+	# (NOTIFICATION LAYOUT keeps them clear of the side panel).
+	boss_banner = _make_centered_label(30, BANNER_TOP)
+	boss_banner.name = "BossBanner"
 	add_child(boss_banner)
-	toast_label = _make_centered_label(22, 190.0)
+	toast_label = _make_centered_label(22, TOAST_TOP)
+	toast_label.name = "Toast"
 	toast_label.add_theme_color_override("font_color", TOAST_COLOR)
 	add_child(toast_label)
 	# Extra edge arrows (same script as the cure arrow).
@@ -919,22 +990,17 @@ func _build_timed_widgets() -> void:
 	event_progress.name = "TimedEventProgress"
 	box.add_child(event_progress)
 	box.move_child(event_progress, event_line.get_index() + 1)
-	event_banner = _make_centered_label(30, 96.0)
+	event_banner = _make_centered_label(30, BANNER_TOP)
 	event_banner.name = "TimedEventBanner"
 	add_child(event_banner)
 	timed_locator = _make_locator(OBELISK_COLOR, LocText.mark("OBELISK"))
-	# Bottom-centre SECURED panel (above the controls hint row).
+	# Bottom-centre SECURED panel (above the controls hint row), its bottom
+	# edge SECURED_BOTTOM above the screen edge; placed by NOTIFICATION LAYOUT.
 	secured_panel = PanelContainer.new()
 	secured_panel.name = "SecuredPanel"
 	secured_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	secured_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	secured_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	secured_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	secured_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	secured_panel.custom_minimum_size = Vector2(520, 0)
-	secured_panel.offset_left = -260.0
-	secured_panel.offset_right = 260.0
-	secured_panel.offset_bottom = -64.0
-	secured_panel.offset_top = -200.0
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.05, 0.02, 0.88)
 	style.border_color = SECURED_COLOR
@@ -995,17 +1061,284 @@ func _make_label(font_size: int, color: Color) -> Label:
 
 
 func _make_centered_label(font_size: int, top: float) -> Label:
+	# A notification label: word-smart wrapping inside the width the
+	# NOTIFICATION LAYOUT pass gives it (top-left anchors; the pass sets the
+	# rect). `top` is only the initial position until the first pass.
 	var label := _make_label(font_size, BOSS_COLOR)
-	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	label.offset_left = -520.0
-	label.offset_right = 520.0
-	label.offset_top = top
-	label.offset_bottom = top + 80.0
+	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	label.position = Vector2(120.0, top)
+	label.size = Vector2(NOTIFICATION_MAX_WIDTH, 0.0)
 	label.add_theme_constant_override("outline_size", 6)
 	label.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.0, 0.95))
 	return label
+
+
+# ---------------------------------------------------- notification layout --
+
+func _connect_notification_layout() -> void:
+	# See NOTIFICATION LAYOUT. Every trigger only queues one deferred pass.
+	resized.connect(_queue_notification_layout)
+	side_panel.resized.connect(_queue_notification_layout)
+	side_panel.visibility_changed.connect(_queue_notification_layout)
+	for control: Control in [boss_panel, boss_banner, event_banner, toast_label, secured_panel, controls_hint]:
+		control.visibility_changed.connect(_queue_notification_layout)
+		control.minimum_size_changed.connect(_queue_notification_layout)
+	# The achievement notice lives on its own CanvasLayer under the
+	# GameProgress autoload; it announces when its area appears or changes.
+	var progress := get_node_or_null(^"/root/GameProgress")
+	var banner: Variant = progress.get("banner") if progress != null else null
+	if banner is Object and is_instance_valid(banner) and (banner as Object).has_signal(&"area_changed") \
+			and (banner as Object).has_method(&"get_occupied_rect"):
+		_achievement_banner = banner
+		_achievement_banner.connect(&"area_changed", _queue_notification_layout)
+	_queue_notification_layout()
+
+
+func _queue_notification_layout() -> void:
+	if _notification_layout_queued:
+		return
+	_notification_layout_queued = true
+	refresh_notification_layout.call_deferred()
+
+
+func refresh_notification_layout() -> void:
+	# The layout pass. Public so validation can run it synchronously; the HUD
+	# itself reaches it through _queue_notification_layout().
+	_notification_layout_queued = false
+	if not is_inside_tree() or boss_panel == null or secured_panel == null or size.x <= 0.0 or size.y <= 0.0:
+		return
+	notification_layouts += 1
+	var obstacles := get_reserved_hud_rects()
+	var bottom := _stack_notifications(obstacles, 0.0)
+	var budget := size.y * NOTIFICATION_BOTTOM_RATIO
+	if bottom > budget:
+		# Keep the player's surroundings visible: lift the stack by the overflow.
+		_stack_notifications(obstacles, bottom - budget)
+	_place_secured_panel(obstacles)
+
+
+func get_reserved_hud_rects() -> Array[Rect2]:
+	# Occupied HUD space the notifications keep clear of, in HUD coordinates:
+	# the side panel and the controls hint (when visible) and the achievement
+	# notice (while shown). Validation helper as well.
+	var rects: Array[Rect2] = []
+	for control: Control in [side_panel, controls_hint]:
+		if control != null and control.is_visible_in_tree() and control.size.x > 0.0 and control.size.y > 0.0:
+			rects.append(_to_hud_rect(control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)))
+	if _achievement_banner != null and is_instance_valid(_achievement_banner):
+		var area: Rect2 = _achievement_banner.call(&"get_occupied_rect")
+		if area.has_area():
+			rects.append(_to_hud_rect(area))
+	return rects
+
+
+func get_notification_regions() -> Dictionary:
+	# Visible notification regions in HUD coordinates, keyed by role
+	# (validation helper): boss_panel, boss_banner, event_banner, toast,
+	# secured_panel.
+	var regions := {}
+	for entry: Array in [["boss_panel", boss_panel], ["boss_banner", boss_banner], ["event_banner", event_banner],
+			["toast", toast_label], ["secured_panel", secured_panel]]:
+		var control: Control = entry[1]
+		if _is_shown_region(control):
+			regions[entry[0]] = Rect2(control.position, control.size)
+	return regions
+
+
+func _to_hud_rect(canvas_rect: Rect2) -> Rect2:
+	# Viewport (canvas) coordinates -> this HUD's local coordinates; also
+	# correct for widgets on another CanvasLayer (the achievement notice).
+	return get_global_transform_with_canvas().affine_inverse() * canvas_rect
+
+
+static func _is_shown_region(control: Control) -> bool:
+	if control == null or not control.visible:
+		return false
+	return not (control is Label) or not (control as Label).text.is_empty()
+
+
+func _stack_notifications(obstacles: Array[Rect2], lift: float) -> float:
+	# Places the visible top regions in order; returns the stack's bottom edge
+	# (0 when nothing is shown). `lift` moves every preferred top upwards.
+	var cursor := BOSS_PANEL_TOP
+	var bottom := 0.0
+	for entry: Array in [[boss_panel, BOSS_PANEL_TOP], [boss_banner, BANNER_TOP], [event_banner, BANNER_TOP],
+			[toast_label, TOAST_TOP]]:
+		var region: Control = entry[0]
+		if not _is_shown_region(region):
+			continue
+		var top := maxf(cursor, float(entry[1]) - lift)
+		var rect: Rect2
+		if region is Label:
+			var label := region as Label
+			var wrapped_height := func(width: float) -> float:
+				return _label_text_size(label, width).y
+			rect = _fit_region(top, _label_text_size(label, -1.0).x, wrapped_height, obstacles, 1, true)
+		else:
+			# A panel (boss bar) keeps its real minimum size: it is never
+			# shrunk or cropped, it moves to a row where it fits instead.
+			var minimum := region.get_combined_minimum_size()
+			var fixed_height := func(_width: float) -> float:
+				return minimum.y
+			rect = _fit_region(top, minimum.x, fixed_height, obstacles, 1, false)
+		_apply_region(region, rect)
+		# The control may clamp itself to a larger minimum size: use its real rect.
+		bottom = maxf(rect.end.y, region.position.y + region.size.y)
+		cursor = bottom + NOTIFICATION_GAP
+	return bottom
+
+
+func _place_secured_panel(obstacles: Array[Rect2]) -> void:
+	# Bottom-centre at its full minimum size; slides sideways if reserved
+	# space reaches it and, only when no span of the row is wide enough,
+	# moves up to the nearest free row. The top stack placed just before is
+	# kept clear as well.
+	if not _is_shown_region(secured_panel):
+		return
+	var occupied: Array[Rect2] = []
+	occupied.append_array(obstacles)
+	for control: Control in [boss_panel, boss_banner, event_banner, toast_label]:
+		if _is_shown_region(control):
+			occupied.append(Rect2(control.position, control.size))
+	var minimum := secured_panel.get_combined_minimum_size()
+	var top := size.y - SECURED_BOTTOM - minimum.y
+	var fixed_height := func(_width: float) -> float:
+		return minimum.y
+	_apply_region(secured_panel, _fit_region(top, minimum.x, fixed_height, occupied, -1, false))
+
+
+func _fit_region(top: float, natural_width: float, measure: Callable, obstacles: Array[Rect2],
+		direction: int, flexible: bool) -> Rect2:
+	# One region near its preferred `top`, clear of every reserved rect at
+	# once (see _place_in_row). A fixed-size panel (flexible = false) always
+	# needs its full natural (minimum) width; a flexible text region may
+	# narrow down to NOTIFICATION_MIN_WIDTH and grows in height
+	# (measure(width) -> height). When the preferred row has no span wide
+	# enough, the region moves to the next row that clears a reserved rect
+	# (direction +1: just below one, -1: just above one, 0: never moves),
+	# nearest first. Every reserved rect keeps NOTIFICATION_GAP on all four
+	# sides where possible; only if no row on screen allows that, the search
+	# repeats with touching edges allowed. Bounded: two passes of at most
+	# 1 + obstacles rows, a few span cuts each.
+	var left_edge := NOTIFICATION_MARGIN
+	var right_edge := maxf(left_edge + 1.0, size.x - NOTIFICATION_MARGIN)
+	var width := minf(natural_width, minf(NOTIFICATION_MAX_WIDTH, right_edge - left_edge)) if flexible else natural_width
+	var height: float = measure.call(width)
+	for gap: float in [NOTIFICATION_GAP, 0.0]:
+		for row: float in _candidate_rows(top, height, obstacles, gap, direction):
+			var rect := _place_in_row(row, width, height, measure, obstacles, gap, flexible)
+			if rect.size.x > 0.0 and rect.position.y >= 0.0 and rect.end.y <= size.y:
+				return rect
+	# No free spot anywhere on screen (only on a tiny screen): keep the
+	# preferred row, centred and on screen.
+	return Rect2(clampf(size.x * 0.5 - width * 0.5, left_edge, maxf(left_edge, right_edge - width)), top, width, height)
+
+
+func _candidate_rows(top: float, height: float, obstacles: Array[Rect2], gap: float, direction: int) -> Array[float]:
+	# The preferred top first, then (direction +1) the rows just below each
+	# reserved rect or (-1) just above each one, nearest first. Whole pixels,
+	# so a row never ends up a rounding error inside the rect it clears.
+	var rows: Array[float] = [top]
+	if direction == 0:
+		return rows
+	for rect: Rect2 in obstacles:
+		var row := ceilf(rect.end.y + gap) if direction > 0 else floorf(rect.position.y - gap - height)
+		if (direction > 0 and row > top) or (direction < 0 and row < top):
+			rows.append(row)
+	rows.sort()
+	if direction < 0:
+		rows.reverse()
+	return rows
+
+
+func _place_in_row(top: float, wanted: float, height: float, measure: Callable, obstacles: Array[Rect2],
+		gap: float, flexible: bool) -> Rect2:
+	# The region in the row starting at `top`: inside the free span nearest
+	# the screen centre that holds it (centred on the screen when that spot
+	# is free). A fixed region needs `wanted` px; a flexible one prefers a
+	# span that shows its full width, else the widest span of at least
+	# NOTIFICATION_MIN_WIDTH, and is re-checked over its wrapped height.
+	# Returns an empty Rect2 when the row has no such span.
+	var minimum_width := minf(NOTIFICATION_MIN_WIDTH, wanted) if flexible else wanted
+	var centre := size.x * 0.5
+	for _attempt in range(4):
+		var best := Rect2()
+		var best_score := INF
+		for span: Vector2 in _free_spans(top, top + height, obstacles, gap):
+			var room := span.y - span.x
+			var width := minf(wanted, room) if flexible else wanted
+			if room < width or width < minimum_width:
+				continue
+			var x := clampf(centre - width * 0.5, span.x, span.y - width)
+			var score := (wanted - width) * 100000.0 + absf(x + width * 0.5 - centre)
+			if score < best_score:
+				best_score = score
+				best = Rect2(x, top, width, height)
+		if best_score == INF or not flexible:
+			return best
+		var fitted_height: float = measure.call(best.size.x)
+		if fitted_height <= height:
+			best.size.y = fitted_height
+			return best
+		# More lines at this width: check the obstacles over the taller row.
+		height = fitted_height
+	return Rect2()
+
+
+func _free_spans(top: float, bottom: float, obstacles: Array[Rect2], gap: float) -> Array[Vector2]:
+	# Horizontal stretches (x from, x to) inside the screen margins for the
+	# row [top, bottom] that keep `gap` from every reserved rect: a rect
+	# beside the row and one less than `gap` above or below it both cut
+	# their x range (grown by `gap`) out of the row, wherever they sit.
+	var spans: Array[Vector2] = [Vector2(NOTIFICATION_MARGIN, size.x - NOTIFICATION_MARGIN)]
+	for rect: Rect2 in obstacles:
+		if rect.end.y <= top - gap or rect.position.y >= bottom + gap:
+			continue
+		var cut_from := floorf(rect.position.x - gap)
+		var cut_to := ceilf(rect.end.x + gap)
+		var remaining: Array[Vector2] = []
+		for span: Vector2 in spans:
+			if span.x < cut_from:
+				remaining.append(Vector2(span.x, minf(span.y, cut_from)))
+			if span.y > cut_to:
+				remaining.append(Vector2(maxf(span.x, cut_to), span.y))
+		spans = remaining
+	return spans
+
+
+static func _apply_region(control: Control, rect: Rect2) -> void:
+	if control.position != rect.position:
+		control.position = rect.position
+	if control.size != rect.size:
+		control.size = rect.size
+
+
+static func _label_text_size(label: Label, width: float) -> Vector2:
+	# The label's text size when wrapped at `width` (-1 = only at its own
+	# line breaks), shaped like the Label (word-smart breaks, line spacing,
+	# outline, stylebox). Rounded up, so the Label never needs more room.
+	var font := label.get_theme_font(&"font")
+	var font_size := label.get_theme_font_size(&"font_size")
+	var style := label.get_theme_stylebox(&"normal")
+	var padding := style.get_minimum_size() if style != null else Vector2.ZERO
+	var outline := float(label.get_theme_constant(&"outline_size"))
+	var paragraph := TextParagraph.new()
+	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	paragraph.width = maxf(1.0, width - padding.x - outline - 2.0) if width > 0.0 else -1.0
+	paragraph.add_string(label.text, font, font_size)
+	var lines := paragraph.get_line_count()
+	var text_size := Vector2.ZERO
+	for line in range(lines):
+		var line_size := paragraph.get_line_size(line)
+		text_size.x = maxf(text_size.x, line_size.x)
+		text_size.y += line_size.y
+	text_size.y += float(label.get_theme_constant(&"line_spacing")) * float(lines)
+	if label.has_theme_constant(&"paragraph_spacing"):
+		text_size.y += float(label.get_theme_constant(&"paragraph_spacing")) * float(label.text.count("\n"))
+	return Vector2(ceilf(text_size.x) + outline + padding.x + 2.0, ceilf(text_size.y) + padding.y)
 
 
 func _make_bar(color: Color, height: float) -> ProgressBar:
